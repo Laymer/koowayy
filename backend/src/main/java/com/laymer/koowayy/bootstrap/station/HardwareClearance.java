@@ -211,7 +211,8 @@ final class HardwareClearance {
         }
         case "electric-motor" ->
             axial(0, size("length"), size("axisHeight"), size("frameDiameter") / 2)
-                || axial(-size("shaftLength"), 0, size("axisHeight"), size("shaftDiameter") / 2);
+                || axial(-size("shaftLength"), 0, size("axisHeight"), size("shaftDiameter") / 2)
+                || motorFeet();
         case "ball-valve-body" -> {
           double t = size("flangeThickness"), span = h - 2 * t;
           double neck = (size("boreDiameter") / 2 + 81) / 2;
@@ -223,15 +224,22 @@ final class HardwareClearance {
               || (upright(0, t, size("flangeDiameter") / 2)
                       || upright(h - t, h, size("flangeDiameter") / 2))
                   && !fitsCastHole(x, 0)
-              || axial(0, size("stemHeight"), h / 2, size("stemDiameter") / 2);
+              || stemAndGland(neck, span);
         }
         case "pressure-relief-valve" -> {
           double neck = (size("nominalDiameter") / 2 + 81) / 2;
           double t = size("flangeThickness"),
               reach = size("outletReach"),
               outlet = size("outletHeight");
+          double chamber = outlet - neck;
+          double shoulder = 0.7 * (chamber - t);
+          // Maximum radius of the lower quarter-ellipse within the hardware's Y interval.
+          double offset = Math.clamp((chamber - y.high()) / shoulder, 0, 1);
+          double flare =
+              neck + (size("housingDiameter") / 2 - neck) * Math.sqrt(1 - offset * offset);
           yield upright(0, h, neck)
-              || upright(outlet - neck, h * 0.65, size("housingDiameter") / 2)
+              || upright(t, chamber, flare)
+              || upright(chamber, h * 0.65, size("housingDiameter") / 2)
               || axial(0, reach, outlet, neck)
               || upright(0, t, size("flangeDiameter") / 2) && !fitsCastHole(x, 0)
               || axial(reach - t, reach, outlet, size("flangeDiameter") / 2)
@@ -259,6 +267,48 @@ final class HardwareClearance {
                 && !(vertical() && anchors.contains(pin) && y.low() > 0 && y.high() > h);
         default -> box(-l / 2, l / 2, 0, h, -w / 2, w / 2);
       };
+    }
+
+    /**
+     * Bound the mirrored feet across all three core tessellations used by equipment-machines.ts.
+     */
+    boolean motorFeet() {
+      double length = size("footLength"),
+          edge = size("footWidth") / 2,
+          thickness = size("footThickness");
+      double from = (size("length") - length) / 2, to = from + length;
+      if (!x.overlaps(from, to)) return false;
+      double core = size("frameDiameter") / 2 - size("finHeight");
+      for (int segments : new int[] {16, 32, 48}) {
+        double surface = core * Math.cos(Math.PI / segments);
+        double outer = Math.min(0.8 * surface, 0.9 * edge), inner = 0.6 * outer;
+        double top = size("axisHeight") - 0.9 * Math.sqrt(surface * surface - outer * outer);
+        boolean seated = screw() && vertical() && Math.abs(y.high() - thickness) < EPS;
+        if (!seated
+            && y.overlaps(0, thickness)
+            && z.nearest(0) < edge - EPS
+            && z.farthest(0) > 0.8 * inner + EPS) return true;
+        double inset = 0.05 * length;
+        if (top > thickness
+            && x.overlaps(from + inset, to - inset)
+            && y.overlaps(thickness / 2, top)
+            && z.nearest(0) < outer - EPS
+            && z.farthest(0) > inner + EPS) return true;
+      }
+      return false;
+    }
+
+    /** The spindle narrows beyond the gland, as in equipment-valves.ts. */
+    boolean stemAndGland(double neck, double span) {
+      double bore = size("boreDiameter") / 2, body = size("bodyDiameter") / 2;
+      double inner = bore + 0.3 * (neck - bore);
+      double start = inner + 0.3 * (body - inner);
+      double widest =
+          Math.min(0.3 * span, Math.sqrt(Math.max(0, 0.97 * body * 0.97 * body - start * start)));
+      double stem = size("stemDiameter") / 2, gland = Math.min(1.6 * stem, (stem + widest) / 2);
+      double end = body + 0.35 * (size("stemHeight") - body);
+      return axial(start, end, item.height() / 2, gland)
+          || axial(end, size("stemHeight"), item.height() / 2, stem);
     }
 
     /**

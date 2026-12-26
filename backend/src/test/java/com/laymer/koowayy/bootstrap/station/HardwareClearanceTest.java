@@ -98,6 +98,52 @@ class HardwareClearanceTest {
   }
 
   @Test
+  void motorFeetAndWebReachOutsideTheCylindricalFrame() {
+    var station = Layout.systems();
+    Equipment.pump(station, Layout.SECONDARY, "TEST", Pose.ORIGIN);
+    var motor =
+        station.definitions().stream()
+            .filter(item -> "electric-motor".equals(item.generator()))
+            .findFirst()
+            .orElseThrow();
+    for (var pose : new Pose[] {Pose.at(150, 18, -120), new Pose(335, 24, 90, 0, 0, -90)}) {
+      var check = new HardwareClearance();
+      place(check, motor, Pose.ORIGIN);
+      place(check, Pipework.BOLT, Pose.at(325, 18, -120));
+      check.verify();
+      place(check, Pipework.BOLT, pose);
+      rejects(check, motor.code());
+    }
+  }
+
+  @Test
+  void widerGlandEndsBeforeTheHandle() {
+    var check = new HardwareClearance();
+    place(check, Valves.BODY, Pose.ORIGIN);
+    place(check, Pipework.BOLT, new Pose(195, 115, 24, 0, 0, -90));
+    check.verify();
+    place(check, Pipework.BOLT, new Pose(176, 115, 24, 0, 0, -90));
+    rejects(check, Valves.BODY.code());
+  }
+
+  @Test
+  void reliefValveShoulderFlaresBetweenNeckAndChamber() {
+    var station = Layout.systems();
+    PressureManagement.install(station);
+    var relief =
+        station.definitions().stream()
+            .filter(item -> "pressure-relief-valve".equals(item.generator()))
+            .findFirst()
+            .orElseThrow();
+    var check = new HardwareClearance();
+    place(check, relief, Pose.ORIGIN);
+    place(check, Pipework.BOLT, new Pose(-90, 36, 60, 90, 0, 0));
+    check.verify();
+    place(check, Pipework.BOLT, new Pose(-90, 73, 60, 90, 0, 0));
+    rejects(check, relief.code());
+  }
+
+  @Test
   void strayVerticalBoltEnteringConcreteRequiresAnAlignedAnchorPlate() {
     var slab =
         Stock.generated(
