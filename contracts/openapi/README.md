@@ -27,3 +27,27 @@ access or an invalid CSRF token. A scene 409 requires a new manifest.
 | 403 | ACCESS_DENIED | Keep the session and report forbidden access. |
 | 429 | LOGIN_THROTTLED | Wait for the Retry-After interval. |
 | 503 | SERVICE_UNAVAILABLE | Retry sign-in later. This does not count as a failed password. |
+
+## Check a running station
+
+From `contracts/`, use Node.js 24 or 26 and a provisioned account on a
+trusted `station` deployment. The live check needs the installed impeller
+to exercise binary delivery. Use HTTPS outside loopback. In Bash, enter
+the password at the prompt.
+
+```bash
+npm ci
+read -rs -p 'Viewer password: ' E2E_PASSWORD
+E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD="$E2E_PASSWORD" npm run test:live
+unset E2E_PASSWORD
+```
+
+Set `E2E_USERNAME` to override the default `viewer`. The checker reads the
+operation paths, media types and schemas from OpenAPI. It signs in, checks
+live JSON responses with Ajv, traverses every advertised chunk of the first
+plant, checks a model's GLB header and signs out. Cookies remain in memory.
+A missing operation, unexpected HTTP status or schema violation fails the run.
+
+On 2026-12-26 the local station passed all 18 operations and 46 scene chunks,
+including GLB delivery, HTTP 409 for a mismatched scene revision and HTTP 401
+after logout.
