@@ -106,7 +106,8 @@ jobs:
           docker compose up --wait --wait-timeout 180
           after=$(docker compose exec -T postgres psql -U postgres -d koowayy -Atc 'SELECT id,scene_revision FROM plant ORDER BY id')
           test "$before" = "$after"
-      - name: Test the deployed Angular shell in Chromium
+      - name: Test the Angular shell with simulated responses
+        id: simulated
         working-directory: e2e
         env:
           E2E_BASE_URL: http://127.0.0.1:8080
@@ -116,13 +117,17 @@ jobs:
           npx playwright install --with-deps chromium
           # Keep diagnostic traces for simulated requests only.
           E2E_PASSWORD='' KOOWAYY_VIEWER_PASSWORD='' npx playwright test --project=chromium --grep-invert 'integrated/'
-          npx playwright test --project=chromium --trace=off tests/integrated
+      - name: Verify the deployed application without retaining credentials
+        working-directory: e2e
+        env:
+          E2E_BASE_URL: http://127.0.0.1:8080
+        run: npx playwright test --project=chromium --trace=off --reporter=github --output="$RUNNER_TEMP/joint" tests/integrated
       - if: failure()
         run: docker compose ps --all
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: failure() && steps.simulated.outcome == 'failure'
         with:
-          name: browser-failure
+          name: simulated-browser-failure
           path: |
             e2e/playwright-report/
             e2e/test-results/
