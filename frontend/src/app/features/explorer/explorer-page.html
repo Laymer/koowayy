@@ -4,30 +4,90 @@
     <kw-request-error [error]="error" (retry)="plant.reload()" />
   </div>
 } @else if (plant.hasValue()) {
-  <h1>{{ plant.value().name }}</h1>
-  @if (webgl.supported) {
-    <div class="workspace">
+  <div class="bar">
+    <button
+      type="button"
+      class="kw-button"
+      [attr.aria-expanded]="treeOpen()"
+      (click)="treeOpen.set(!treeOpen())"
+    >
+      Assemblies
+    </button>
+    <h1>{{ plant.value().name }}</h1>
+    @if (path().length > 0) {
+      <nav aria-label="Selected assembly">
+        <ol>
+          @for (step of path(); track step.id) {
+            <li>
+              <button type="button" (click)="selectAssembly(step.id)">{{ step.name }}</button>
+            </li>
+          }
+        </ol>
+      </nav>
+    }
+    @if (selection()) {
+      <button
+        type="button"
+        class="kw-button details"
+        [attr.aria-expanded]="inspectorOpen()"
+        (click)="inspectorOpen.set(!inspectorOpen())"
+      >
+        Details
+      </button>
+    }
+  </div>
+
+  <div class="workspace" [class.with-tree]="treeOpen()">
+    @if (treeOpen()) {
+      <aside class="tree" aria-label="Assemblies">
+        <kw-assembly-tree
+          [plantId]="plantId()"
+          [path]="pathIds()"
+          (selected)="selectAssembly($event.id)"
+          (previewed)="previewed.set($event)"
+        />
+      </aside>
+    }
+
+    @if (webgl.supported) {
       <kw-scene-viewport
         [plantId]="plantId()"
-        [partId]="partId()"
-        (pinned)="pin($event)"
-        (selectionChange)="selection.set($event)"
+        [selection]="selection()"
+        [preview]="previewed()?.bounds ?? null"
+        (pinned)="onPinned($event)"
+        (statusChange)="onStatus($event)"
       />
-      @if (selection(); as hit) {
-        @if (hit.kind === 'part') {
-          <aside aria-label="Selected part">
-            <button type="button" class="kw-button" (click)="pin(null)">Close details</button>
-            <kw-part-inspector [part]="hit.part" [categories]="categories()" />
-          </aside>
+    } @else {
+      <p class="kw-page">
+        The 3D view is not available in this browser. The assembly list and the
+        <a routerLink="/catalogue">catalogue</a> still work.
+      </p>
+    }
+
+    @if (inspectorOpen() && selection(); as selection) {
+      <aside
+        class="inspector"
+        [attr.aria-label]="selection.kind === 'part' ? 'Selected part' : 'Selected assembly'"
+      >
+        <button type="button" class="kw-button" (click)="clear()">Clear selection</button>
+        @if (inspectedPart(); as part) {
+          <kw-part-inspector [part]="part" [categories]="categories()" />
+        } @else if (partMissing()) {
+          <p role="alert">This part is not in the facility.</p>
+        } @else if (pinnedPart.error(); as error) {
+          <kw-request-error [error]="error" (retry)="pinnedPart.reload()" />
+        } @else if (pinnedAssembly(); as assembly) {
+          <kw-assembly-inspector
+            [assembly]="assembly"
+            [parts]="assemblyParts()"
+            (partSelected)="selectPart($event)"
+          />
+        } @else {
+          <p class="kw-muted" role="status">Loading details…</p>
         }
-      }
-    </div>
-  } @else {
-    <p class="kw-page">
-      The 3D view is not available in this browser. The
-      <a routerLink="/catalogue">catalogue</a> shows all components.
-    </p>
-  }
+      </aside>
+    }
+  </div>
 } @else {
   <p class="kw-page kw-muted" role="status">Loading facility…</p>
 }

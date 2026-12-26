@@ -55,11 +55,11 @@ export class ChunkView {
           const parts = instances.map((instance): ScenePart => ({
             instance,
             definition,
-            material,
             assembly: assembliesById.get(instance.parentAssemblyId) ?? null,
           }));
           return new InstanceBatch(
             parts,
+            instances.map(({ worldMatrix }) => worldMatrix),
             geometry,
             materials.acquire(materialDescriptor(material)),
           );

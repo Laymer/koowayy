@@ -81,6 +81,11 @@ reports what the pointer touches. Everything that the tooltip and inspector show
 scene, so hovering never sends a request. The parameters of each generator are listed in
 [docs/geometry-generators.md](docs/geometry-generators.md).
 
+The selected part or assembly is part of the address (`?part=` or `?assembly=`). The explorer reads
+its bounds from the API, so a link works before the 3D view has loaded the object. The assembly tree
+requests each level when it is first opened and follows the ARIA tree pattern: arrow keys move and
+open rows, Enter selects.
+
 | Input                        | Effect                                                       |
 | ---------------------------- | ------------------------------------------------------------ |
 | Left drag, right drag, wheel | Orbit, pan, zoom                                             |

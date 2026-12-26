@@ -1,11 +1,24 @@
-import { BufferGeometry, Group, Matrix4, Mesh, MeshBasicMaterial } from 'three';
+import {
+  Box3,
+  Box3Helper,
+  BufferGeometry,
+  Color,
+  Group,
+  LineBasicMaterial,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+} from 'three';
 
 /** Tints one object by drawing it again on top, so the original is never changed. */
 export class Highlight {
   readonly object = new Group();
   private readonly material: MeshBasicMaterial;
+  private readonly color: Color;
+  private outline: Box3Helper | null = null;
 
   constructor(color: string, opacity: number) {
+    this.color = new Color(color);
     this.material = new MeshBasicMaterial({
       color,
       opacity,
@@ -29,7 +42,17 @@ export class Highlight {
     }
   }
 
+  /** Draws the edges of a box, for assemblies whose parts are not all loaded. */
+  showOutline(bounds: Box3): void {
+    this.clear();
+    this.outline = new Box3Helper(bounds, this.color);
+    (this.outline.material as LineBasicMaterial).toneMapped = false;
+    this.object.add(this.outline);
+  }
+
   clear(): void {
+    this.outline?.dispose();
+    this.outline = null;
     this.object.clear();
   }
 

@@ -140,6 +140,22 @@ export class SceneView {
     }
   }
 
+  outline(kind: 'hover' | 'selection', bounds: Box3): void {
+    this.highlights[kind].showOutline(bounds);
+  }
+
+  /** Loaded parts that belong directly to an assembly. */
+  partsOf(assemblyId: string): ScenePart[] {
+    const parts: ScenePart[] = [];
+    for (const { batch, index } of this.positions.values()) {
+      const part = batch.parts[index];
+      if (part?.instance.parentAssemblyId === assemblyId) parts.push(part);
+    }
+    return parts.sort((a, b) =>
+      a.instance.instanceCode.localeCompare(b.instance.instanceCode, 'en', { numeric: true }),
+    );
+  }
+
   /** Removes the whole facility and releases its resources. */
   clear(): void {
     this.highlights.hover.clear();

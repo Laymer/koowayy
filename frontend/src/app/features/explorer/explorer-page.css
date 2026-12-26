@@ -4,12 +4,50 @@
   height: 100%;
 }
 
-h1 {
+.bar {
+  display: flex;
   flex: none;
-  margin: 0;
-  padding: var(--kw-space-2) var(--kw-space-4);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kw-space-1) var(--kw-space-4);
+  padding: var(--kw-space-1) var(--kw-space-3);
   border-bottom: 1px solid var(--kw-color-border);
+}
+
+h1 {
+  margin: 0;
   font-size: var(--kw-text-md);
+}
+
+ol {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li::before {
+  margin-inline: var(--kw-space-1);
+  color: var(--kw-color-text-muted);
+  content: '/';
+}
+
+li button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--kw-color-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+li button:hover {
+  text-decoration: underline;
+}
+
+.details {
+  margin-left: auto;
 }
 
 .workspace {
@@ -21,30 +59,54 @@ h1 {
   min-height: 0;
 }
 
+.workspace.with-tree {
+  grid-template-columns: 17rem minmax(0, 1fr);
+}
+
 aside {
+  overflow: auto;
+  background: var(--kw-color-surface);
+}
+
+.tree {
+  padding: var(--kw-space-2);
+  border-right: 1px solid var(--kw-color-border);
+}
+
+.inspector {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--kw-space-4);
-  overflow: auto;
   padding: var(--kw-space-4);
   border-left: 1px solid var(--kw-color-border);
-  background: var(--kw-color-surface);
 }
 
-kw-part-inspector {
+.inspector > :not(button) {
   align-self: stretch;
 }
 
 @media (width < 48rem) {
-  .workspace {
+  .workspace,
+  .workspace.with-tree {
     grid-auto-flow: row;
     grid-auto-rows: 45%;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
   }
 
-  aside {
+  /* On a phone, the panels lie above and below the 3D view. */
+  .workspace.with-tree {
+    grid-template-rows: 40% minmax(0, 1fr);
+  }
+
+  .tree {
+    border-right: 0;
+    border-bottom: 1px solid var(--kw-color-border);
+  }
+
+  .inspector {
     border-top: 1px solid var(--kw-color-border);
-    border-left: none;
+    border-left: 0;
   }
 }
