@@ -1,16 +1,31 @@
 import { Routes } from '@angular/router';
+import { requireAnonymous, requireUser } from './core/auth/auth-guards';
 
 export const routes: Routes = [
+  {
+    path: 'login',
+    title: 'Sign in · koowayy',
+    canActivate: [requireAnonymous],
+    loadComponent: () => import('./features/login/login-page').then((m) => m.LoginPage),
+  },
   { path: '', pathMatch: 'full', redirectTo: 'plants' },
   {
-    path: 'plants',
-    title: 'Facilities · koowayy',
-    loadComponent: () => import('./features/plants/plants-page').then((m) => m.PlantsPage),
-  },
-  {
-    path: 'catalogue',
-    title: 'Catalogue · koowayy',
-    loadComponent: () => import('./features/catalogue/catalogue-page').then((m) => m.CataloguePage),
+    path: '',
+    canActivate: [requireUser],
+    loadComponent: () => import('./core/layout/app-shell').then((m) => m.AppShell),
+    children: [
+      {
+        path: 'plants',
+        title: 'Facilities · koowayy',
+        loadComponent: () => import('./features/plants/plants-page').then((m) => m.PlantsPage),
+      },
+      {
+        path: 'catalogue',
+        title: 'Catalogue · koowayy',
+        loadComponent: () =>
+          import('./features/catalogue/catalogue-page').then((m) => m.CataloguePage),
+      },
+    ],
   },
   {
     path: '**',

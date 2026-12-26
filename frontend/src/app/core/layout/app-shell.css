@@ -1,7 +1,8 @@
 :host {
   display: flex;
   flex-direction: column;
-  height: 100dvh;
+  flex: 1;
+  min-height: 0;
 }
 
 .skip-link {
@@ -61,6 +62,47 @@ nav a:hover {
 nav a.active {
   border-bottom-color: var(--kw-color-primary);
   color: var(--kw-color-text);
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: var(--kw-space-3);
+  min-width: 0;
+  margin-left: auto;
+}
+
+.username {
+  overflow: hidden;
+  color: var(--kw-color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account button {
+  flex: none;
+  padding: var(--kw-space-1) var(--kw-space-2);
+  border: 1px solid var(--kw-color-control-border);
+  border-radius: var(--kw-radius);
+  background: transparent;
+  color: var(--kw-color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+@media (width < 30rem) {
+  header {
+    gap: var(--kw-space-2);
+    padding: 0 var(--kw-space-2);
+  }
+
+  nav a {
+    padding: 0 var(--kw-space-2);
+  }
+
+  .username {
+    display: none;
+  }
 }
 
 .notice {
