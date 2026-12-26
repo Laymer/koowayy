@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: application
+  namespace: koowayy
+data:
+  SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/koowayy
+  KOOWAYY_FIXTURE: station
+  KOOWAYY_SESSION_TIMEOUT: 30m
+  SERVER_ADDRESS: 0.0.0.0

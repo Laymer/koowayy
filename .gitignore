@@ -1,1 +1,4 @@
 /.env
+
+# Database backups contain password hashes.
+*.dump

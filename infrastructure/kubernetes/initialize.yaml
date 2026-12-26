@@ -1,0 +1,80 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: initialize
+  namespace: koowayy
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 1800
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: initialize
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: initialize
+          image: koowayy:local
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          envFrom:
+            - configMapRef:
+                name: application
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError"
+            - name: SPRING_CONFIG_IMPORT
+              value: configtree:/credentials/
+            - name: SPRING_DATASOURCE_USERNAME
+              value: migrator
+            - name: SPRING_PROFILES_ACTIVE
+              value: migrate
+            - name: SPRING_MAIN_WEB_APPLICATION_TYPE
+              value: none
+            - name: KOOWAYY_SEED_ENABLED
+              value: "true"
+            - name: KOOWAYY_MODELS_DIRECTORY
+              value: /app/models
+            - name: KOOWAYY_MIGRATION_USER
+              value: migrator
+            - name: KOOWAYY_MIGRATION_PASSWORD
+              value: '${spring.datasource.password}'
+            - name: KOOWAYY_VIEWER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: viewer
+                  key: password
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "3"
+              memory: 3Gi
+          volumeMounts:
+            - name: credentials
+              mountPath: /credentials
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: credentials
+          secret:
+            secretName: migrator
+            defaultMode: 0440
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi

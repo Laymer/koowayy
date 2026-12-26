@@ -89,3 +89,10 @@ See [contributing](CONTRIBUTING.md) for the automated checks and PR process,
 builds, and the [implementation plan](FULL_IMPLEMENTATION_PLAN.md) for scope.
 The Dockerfile pins Node 26.15.1 and Temurin 27 by digest. Local verification
 used Docker Engine 29.8.2, Compose 5.6.0 and Buildx 0.37.2.
+
+## Local Kubernetes
+
+The [kind guide](docs/kubernetes.md) covers a single-node installation,
+loopback access, monitoring, rollout recovery, verified PostgreSQL backups
+and explicit teardown. It uses the Compose application image and the same
+PostgreSQL digest.
