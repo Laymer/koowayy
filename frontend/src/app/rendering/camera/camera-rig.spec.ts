@@ -91,4 +91,23 @@ describe('CameraRig', () => {
     }
     rig.dispose();
   });
+
+  it('returns to the recommended view, further away in a narrow view', () => {
+    const { rig } = setup();
+    rig.setRecommendedView({
+      position: { x: 0, y: 5, z: 300 },
+      target: { x: 0, y: 5, z: 0 },
+      verticalFovDegrees: 55,
+    });
+    rig.showOverview(false);
+    rig.update();
+    expect(rig.camera.fov).toBe(55);
+    expect(rig.camera.position.distanceTo(new Vector3(0, 5, 300))).toBeCloseTo(0);
+
+    rig.resize(400, 800);
+    rig.showOverview(false);
+    rig.update();
+    expect(rig.camera.position.distanceTo(new Vector3(0, 5, 600))).toBeCloseTo(0);
+    rig.dispose();
+  });
 });

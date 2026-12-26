@@ -1,8 +1,9 @@
 import { Box3, PerspectiveCamera, Sphere, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Coordinates } from '../geometry/transforms';
 import { boundingSphere, fitDistance, updateClipping } from './framing';
 
-const VERTICAL_FOV = 45;
+const DEFAULT_VERTICAL_FOV = 45;
 const MIN_DISTANCE = 0.03;
 const TRANSITION_MS = 450;
 const DEFAULT_DIRECTION = new Vector3(1, 0.7, 1).normalize();
@@ -15,6 +16,12 @@ interface Transition {
   readonly toTarget: Vector3;
 }
 
+export interface RecommendedView {
+  readonly position: Coordinates;
+  readonly target: Coordinates;
+  readonly verticalFovDegrees: number;
+}
+
 export interface FrameOptions {
   /** Direction from the target to the camera. Defaults to the current viewing direction. */
   readonly direction?: Vector3;
@@ -23,11 +30,12 @@ export interface FrameOptions {
 
 /** Perspective camera with orbit, pan and zoom, framing and focus transitions. */
 export class CameraRig {
-  readonly camera = new PerspectiveCamera(VERTICAL_FOV, 1, 0.1, 1000);
+  readonly camera = new PerspectiveCamera(DEFAULT_VERTICAL_FOV, 1, 0.1, 1000);
   readonly controls: OrbitControls;
 
   private scene = new Sphere(new Vector3(), 1);
   private overview = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
+  private recommended: RecommendedView | null = null;
   private transition: Transition | null = null;
 
   /** @param onChange called whenever a new frame is needed */
@@ -61,8 +69,21 @@ export class CameraRig {
     this.updateMaxDistance();
   }
 
+  /** Sets the view that showOverview() returns to. Without one it fits the scene bounds. */
+  setRecommendedView(view: RecommendedView): void {
+    this.recommended = view;
+    this.camera.fov = view.verticalFovDegrees;
+    this.camera.updateProjectionMatrix();
+    this.updateMaxDistance();
+  }
+
   showOverview(animate = true): void {
-    this.frame(this.overview, { direction: DEFAULT_DIRECTION, animate });
+    if (!this.recommended) {
+      this.frame(this.overview, { direction: DEFAULT_DIRECTION, animate });
+      return;
+    }
+    const target = toVector(this.recommended.target);
+    this.moveTo(target.clone().add(this.recommendedOffset(this.recommended)), target, animate);
   }
 
   frame(bounds: Box3, { direction, animate = true }: FrameOptions = {}): void {
@@ -72,26 +93,11 @@ export class CameraRig {
       direction?.clone() ?? this.camera.position.clone().sub(this.controls.target)
     ).normalize();
     const distance = Math.max(
-      fitDistance(sphere.radius, VERTICAL_FOV, this.camera.aspect),
+      fitDistance(sphere.radius, this.camera.fov, this.camera.aspect),
       MIN_DISTANCE,
     );
     const toTarget = sphere.center.clone();
-    const toPosition = toTarget.clone().addScaledVector(viewDirection, distance);
-
-    if (animate) {
-      this.transition = {
-        startedAt: this.now(),
-        fromPosition: this.camera.position.clone(),
-        fromTarget: this.controls.target.clone(),
-        toPosition,
-        toTarget,
-      };
-    } else {
-      this.transition = null;
-      this.camera.position.copy(toPosition);
-      this.controls.target.copy(toTarget);
-    }
-    this.onChange();
+    this.moveTo(toTarget.clone().addScaledVector(viewDirection, distance), toTarget, animate);
   }
 
   /** Advances transitions and damping. Call once per rendered frame. */
@@ -118,12 +124,39 @@ export class CameraRig {
   /** A narrow view needs more distance, so this depends on the aspect ratio. */
   private updateMaxDistance(): void {
     this.controls.maxDistance = Math.max(
-      fitDistance(this.scene.radius, VERTICAL_FOV, this.camera.aspect) * 3,
+      fitDistance(this.scene.radius, this.camera.fov, this.camera.aspect) * 3,
+      this.recommended ? this.recommendedOffset(this.recommended).length() : 0,
       MIN_DISTANCE * 2,
     );
+  }
+
+  /** The recommendation assumes a landscape view, so move back when the view is narrower. */
+  private recommendedOffset({ position, target }: RecommendedView): Vector3 {
+    return toVector(position).sub(toVector(target)).divideScalar(Math.min(this.camera.aspect, 1));
+  }
+
+  private moveTo(toPosition: Vector3, toTarget: Vector3, animate: boolean): void {
+    if (animate) {
+      this.transition = {
+        startedAt: this.now(),
+        fromPosition: this.camera.position.clone(),
+        fromTarget: this.controls.target.clone(),
+        toPosition,
+        toTarget,
+      };
+    } else {
+      this.transition = null;
+      this.camera.position.copy(toPosition);
+      this.controls.target.copy(toTarget);
+    }
+    this.onChange();
   }
 
   private readonly cancelTransition = (): void => {
     this.transition = null;
   };
+}
+
+function toVector({ x, y, z }: Coordinates): Vector3 {
+  return new Vector3(x, y, z);
 }

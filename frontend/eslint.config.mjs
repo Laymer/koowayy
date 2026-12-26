@@ -41,8 +41,9 @@ export default defineConfig(
         {
           patterns: [
             {
-              group: ['@angular/*', '**/core/**', '**/features/**'],
-              message: 'src/app/rendering must not depend on Angular or application features.',
+              regex: '^@angular/|/features/|/shared/|/core/(?!contracts/)',
+              message:
+                'src/app/rendering must not depend on Angular or application code, except contract types.',
             },
           ],
         },

@@ -1,14 +1,7 @@
 import { Box3, BufferGeometry, Vector3 } from 'three';
+import { Geometry } from '../../core/contracts/api';
 
-/** Mirrors the `Geometry` contract. The engine does not import application code. */
-export type GeometryDescriptor =
-  | {
-      readonly type: 'GENERATED';
-      readonly generator: string;
-      readonly version: number;
-      readonly parameters: Readonly<Record<string, unknown>>;
-    }
-  | { readonly type: 'MODEL_FILE'; readonly url: string };
+export type GeometryDescriptor = Geometry;
 
 /** Semantic detail levels from plan section 9.4: 0 is the facility overview, 4 is fasteners. */
 export type DetailLevel = 0 | 1 | 2 | 3 | 4;
