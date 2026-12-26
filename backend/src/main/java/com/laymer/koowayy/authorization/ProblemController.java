@@ -16,6 +16,7 @@ class ProblemController implements ErrorController {
     String code =
         switch (status) {
           case 404 -> "NOT_FOUND";
+          case 409 -> "SCENE_REVISION_CHANGED";
           case 503 -> "SERVICE_UNAVAILABLE";
           default -> status >= 500 ? "INTERNAL_ERROR" : "INVALID_REQUEST";
         };

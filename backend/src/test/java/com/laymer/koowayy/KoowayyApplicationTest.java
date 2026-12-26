@@ -2,6 +2,7 @@ package com.laymer.koowayy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.laymer.koowayy.scene.SceneBuilder;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -10,10 +11,13 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.ObjectMapper;
 
@@ -42,6 +46,7 @@ class KoowayyApplicationTest {
     String viewerPassword = UUID.randomUUID().toString();
     String firstAccount = null;
     String jointSnapshot = null;
+    long firstRevision = 0;
     for (int startup = 0; startup < 2; startup++) {
       try (var initialization =
           SpringApplication.run(
@@ -67,6 +72,15 @@ class KoowayyApplicationTest {
           jointSnapshot = snapshot;
         } else {
           assertThat(snapshot).isEqualTo(jointSnapshot);
+        }
+        long revision =
+            jdbc.sql("SELECT scene_revision FROM plant WHERE code='KDH-001'")
+                .query(Long.class)
+                .single();
+        if (startup == 0) firstRevision = revision;
+        else {
+          assertThat(revision).isEqualTo(firstRevision);
+          verifyProjectionRollback(flyway.getConfiguration().getDataSource(), jdbc, revision);
         }
         String account =
             jdbc.sql(
@@ -140,6 +154,29 @@ class KoowayyApplicationTest {
       new SessionChecks(root.resolve("/api/v1/"), context.getBean(ObjectMapper.class))
           .verify(http, viewerPassword);
     }
+  }
+
+  private void verifyProjectionRollback(DataSource source, JdbcClient jdbc, long revision) {
+    var plant = jdbc.sql("SELECT id FROM plant WHERE code='KDH-001'").query(UUID.class).single();
+    var chunk = jdbc.sql("SELECT payload::text FROM scene_chunk WHERE plant_id=?").param(plant);
+    String original = chunk.query(String.class).single();
+    new TransactionTemplate(new JdbcTransactionManager(source))
+        .executeWithoutResult(tx -> {
+          jdbc.sql(
+                  "UPDATE part_instance SET position_x=2 WHERE plant_id=? AND instance_code='J-101-B01'")
+              .param(plant)
+              .update();
+          new SceneBuilder(jdbc).rebuild(plant);
+          assertThat(
+                  jdbc.sql("SELECT scene_revision FROM scene_manifest WHERE plant_id=?")
+                      .param(plant)
+                      .query(Long.class)
+                      .single())
+              .isEqualTo(revision + 1);
+          assertThat(chunk.query(String.class).single()).isNotEqualTo(original);
+          tx.setRollbackOnly();
+        });
+    assertThat(chunk.query(String.class).single()).isEqualTo(original);
   }
 
   private HttpResponse<String> get(HttpClient http, URI uri)

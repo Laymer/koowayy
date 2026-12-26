@@ -17,9 +17,16 @@ import tools.jackson.databind.ObjectMapper;
 /** Exercises the deployed security filters over HTTP, including real servlet session cookies. */
 record SessionChecks(URI api, ObjectMapper json) {
   void verify(HttpClient anonymous, String password) throws Exception {
+    String plant = "plants/" + UUID.randomUUID();
     for (String path :
         new String[] {
-          "auth/me", "plants", "catalogue/definitions", "models/" + UUID.randomUUID()
+          "auth/me",
+          "plants",
+          "catalogue/definitions",
+          "models/" + UUID.randomUUID(),
+          plant + "/scene",
+          plant + "/scene/chunks/" + UUID.randomUUID() + "?revision=1",
+          plant + "/parts/" + UUID.randomUUID() + "/location"
         }) {
       problem(send(anonymous, request(path)), 401, "AUTHENTICATION_REQUIRED");
     }
@@ -59,6 +66,7 @@ record SessionChecks(URI api, ObjectMapper json) {
       problem(send(browser, request("/actuator/env")), 403, "ACCESS_DENIED");
       problem(send(browser, request("unknown-resource")), 404, "NOT_FOUND");
       new CatalogueChecks(api, json, browser).verify();
+      new SceneChecks(api, json, browser).verify();
 
       var signedOut = send(browser, logout.header("X-XSRF-TOKEN", refreshed));
       assertThat(signedOut.statusCode()).isEqualTo(204);

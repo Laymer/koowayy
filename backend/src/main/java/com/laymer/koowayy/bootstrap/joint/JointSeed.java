@@ -44,6 +44,7 @@ public class JointSeed {
     installHierarchy(jdbc);
     installParts(jdbc);
     DefinitionValidator.validate(jdbc);
+    new com.laymer.koowayy.scene.SceneBuilder(jdbc).rebuild(PLANT);
   }
 
   private static void installHierarchy(JdbcClient jdbc) {
