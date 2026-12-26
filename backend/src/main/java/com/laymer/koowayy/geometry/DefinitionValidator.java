@@ -70,6 +70,15 @@ public final class DefinitionValidator {
         });
   }
 
+  /** Check a generated item before a template is installed in PostgreSQL. */
+  public static void validateParameters(String generator, int version, JsonNode parameters) {
+    if (!generator.matches("[a-z][a-z0-9-]*") || version < 1)
+      throw new IllegalArgumentException("Invalid generator");
+    String key = generator + "-v" + version;
+    validateSchema(key, load(key), parameters);
+    checkDimensions(key, parameters);
+  }
+
   static Schema load(String key) {
     try (var stream =
         DefinitionValidator.class.getResourceAsStream("/geometry/" + key + ".schema.json")) {

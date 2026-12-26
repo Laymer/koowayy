@@ -1,6 +1,7 @@
 package com.laymer.koowayy.scene;
 
 import com.laymer.koowayy.catalogue.Definition;
+import tools.jackson.databind.JsonNode;
 
 /** World coordinates are metres. Matrix arrays store four columns, as in the scene contract. */
 final class SceneMath {
@@ -73,23 +74,67 @@ final class SceneMath {
     double hx = dimensions.length().doubleValue() / 2000;
     double hy = dimensions.height().doubleValue() / 2000;
     double hz = dimensions.width().doubleValue() / 2000;
-    double centreY = 0;
-    if (definition.geometry() instanceof Definition.GeneratedGeometry generated) {
-      centreY =
-          switch (generated.generator()) {
-            case "flange" -> -hy; // sealing face at the top
-            case "washer", "gasket", "hex-nut" -> hy; // bottom face
-            case "hex-bolt" -> hy - generated.parameters().get("lengthMm").doubleValue() / 1000;
-            default -> 0;
-          };
-    }
-
-    double x = world[12] + world[4] * centreY;
-    double y = world[13] + world[5] * centreY;
-    double z = world[14] + world[6] * centreY;
+    Point c = localCentre(definition.geometry(), hx, hy, hz);
+    double x = world[12] + world[0] * c.x + world[4] * c.y + world[8] * c.z;
+    double y = world[13] + world[1] * c.x + world[5] * c.y + world[9] * c.z;
+    double z = world[14] + world[2] * c.x + world[6] * c.y + world[10] * c.z;
     double dx = Math.abs(world[0]) * hx + Math.abs(world[4]) * hy + Math.abs(world[8]) * hz;
     double dy = Math.abs(world[1]) * hx + Math.abs(world[5]) * hy + Math.abs(world[9]) * hz;
     double dz = Math.abs(world[2]) * hx + Math.abs(world[6]) * hy + Math.abs(world[10]) * hz;
     return new Bounds(new Point(x - dx, y - dy, z - dz), new Point(x + dx, y + dy, z + dz));
+  }
+
+  /** Locate the box relative to the generator's attachment origin, per contracts/geometry. */
+  private static Point localCentre(Definition.Geometry geometry, double hx, double hy, double hz) {
+    // Approved impeller models are normalised at the centre of the hub underside.
+    if (geometry instanceof Definition.ModelGeometry) return new Point(0, hy, 0);
+    var generated = (Definition.GeneratedGeometry) geometry;
+    var p = generated.parameters();
+    String key = generated.generator() + "-v" + generated.version();
+    return switch (key) {
+      case "flange-v1", "flange-v2", "blind-flange-v1" -> new Point(0, -hy, 0);
+      case "hex-bolt-v1", "socket-screw-v1" -> new Point(0, hy - metres(p, "lengthMm"), 0);
+      case "steel-beam-v1", "railing-segment-v1" -> new Point(hx, 0, 0);
+      case "support-bracket-v1", "stair-tread-v1" -> new Point(hx, -hy, 0);
+      case "exchanger-plate-v1", "exchanger-frame-v1" -> new Point(hx, hy, 0);
+      case "pipe-clamp-v1" -> new Point(0, 0, hz);
+      case "pipe-elbow-v1" -> new Point(hx - metres(p, "outerDiameterMm") / 2, hy, 0);
+      case "pipe-tee-v1" -> new Point(hx - metres(p, "mainOuterDiameterMm") / 2, 0, 0);
+      case "handwheel-v1" -> new Point(0, metres(p, "hubHeightMm") / 2, 0);
+      case "electric-motor-v1" -> new Point(hx - metres(p, "shaftLengthMm"), hy, 0);
+      case "ball-valve-body-v1", "pressure-relief-valve-v1" -> {
+        String body = key.equals("ball-valve-body-v1") ? "bodyDiameterMm" : "housingDiameterMm";
+        double radius = Math.max(metres(p, body), metres(p, "flangeDiameterMm")) / 2;
+        yield new Point(hx - radius, hy, 0);
+      }
+      case "pump-casing-v1" -> {
+        // Either the suction face or the discharge flange sets the negative X limit.
+        double reach =
+            Math.max(metres(p, "suctionReachMm"), metres(p, "dischargeFlangeDiameterMm") / 2);
+        double radius =
+            Math.max(metres(p, "casingDiameterMm"), metres(p, "suctionFlangeDiameterMm")) / 2;
+        yield new Point(hx - reach, metres(p, "axisHeightMm") - radius + hy, 0);
+      }
+      case "washer-v1",
+          "gasket-v1",
+          "hex-nut-v1",
+          "threaded-rod-v1",
+          "straight-pipe-v1",
+          "pipe-reducer-v1",
+          "pipe-support-v1",
+          "steel-column-v1",
+          "baseplate-v1",
+          "concrete-slab-v1",
+          "round-cover-v1",
+          "box-enclosure-v1",
+          "pressure-vessel-v1",
+          "pressure-gauge-v1" ->
+          new Point(0, hy, 0);
+      default -> throw new IllegalArgumentException("Unknown geometry origin for " + key);
+    };
+  }
+
+  private static double metres(JsonNode parameters, String name) {
+    return parameters.get(name).doubleValue() / 1000;
   }
 }
