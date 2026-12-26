@@ -50,30 +50,24 @@ export class SceneView {
 
   addProxies(layer: ProxyLayer): void {
     this.proxies.add(layer);
-    for (const mesh of layer.meshes) {
-      this.objects.add(mesh);
-      this.proxiesByMesh.set(mesh, layer);
-    }
+    this.objects.add(layer.object);
+    for (const mesh of layer.meshes) this.proxiesByMesh.set(mesh, layer);
   }
 
   removeProxies(layer: ProxyLayer): void {
     this.proxies.delete(layer);
-    for (const mesh of layer.meshes) {
-      mesh.removeFromParent();
-      this.proxiesByMesh.delete(mesh);
-    }
+    this.objects.remove(layer.object);
+    for (const mesh of layer.meshes) this.proxiesByMesh.delete(mesh);
   }
 
   addChunks(chunks: readonly ChunkView[]): void {
     for (const chunk of chunks) {
       const { batches, proxies } = chunk;
       this.chunks.add(chunk);
+      this.objects.add(chunk.object);
       this.addProxies(proxies);
       for (const batch of batches) {
-        for (const mesh of batch.meshes) {
-          this.objects.add(mesh);
-          this.batchByMesh.set(mesh, batch);
-        }
+        for (const mesh of batch.meshes) this.batchByMesh.set(mesh, batch);
         batch.parts.forEach(({ instance }, index) => {
           this.positions.set(instance.id, { batch, index });
         });
@@ -86,12 +80,10 @@ export class SceneView {
     for (const chunk of chunks) {
       const { batches, proxies } = chunk;
       this.chunks.delete(chunk);
+      this.objects.remove(chunk.object);
       this.removeProxies(proxies);
       for (const batch of batches) {
-        for (const mesh of batch.meshes) {
-          mesh.removeFromParent();
-          this.batchByMesh.delete(mesh);
-        }
+        for (const mesh of batch.meshes) this.batchByMesh.delete(mesh);
         for (const { instance } of batch.parts) this.positions.delete(instance.id);
       }
     }

@@ -3,6 +3,7 @@ import { Material, SceneAssembly, SceneProxy } from '../../core/contracts/api';
 import { Lease } from '../lease-cache';
 import { MaterialRegistry, materialDescriptor } from '../materials/material-registry';
 import { toBox } from './bounds';
+import { CombinedMesh, SurfaceMesh } from './combined-mesh';
 
 interface Proxy {
   readonly assembly: SceneAssembly;
@@ -11,7 +12,7 @@ interface Proxy {
 }
 
 interface Batch {
-  readonly mesh: InstancedMesh;
+  readonly mesh: SurfaceMesh;
   readonly proxies: readonly Proxy[];
   /** The proxies that are drawn now, in the order of their instance indexes. */
   shown: readonly Proxy[];
@@ -20,6 +21,8 @@ interface Batch {
 
 /** Simple boxes for the assemblies of one manifest or chunk. Each can be hidden by itself. */
 export class ProxyLayer {
+  /** Draws all visible boxes. */
+  readonly object: CombinedMesh;
   private readonly geometry = new BoxGeometry();
   private readonly batches: readonly Batch[];
   private readonly byAssembly = new Map<string, Proxy>();
@@ -59,11 +62,13 @@ export class ProxyLayer {
       );
       const mesh = new InstancedMesh(this.geometry, material.value, proxies.length);
       mesh.castShadow = true;
-      mesh.receiveShadow = true;
       const batch: Batch = { mesh, proxies, shown: [], material };
       this.refresh(batch);
       return batch;
     });
+    this.object = new CombinedMesh(
+      this.batches.map(({ mesh }) => ({ mesh, geometries: [this.geometry] })),
+    );
   }
 
   get meshes(): readonly InstancedMesh[] {
@@ -80,7 +85,9 @@ export class ProxyLayer {
     if (visible) this.hidden.delete(assemblyId);
     else this.hidden.add(assemblyId);
     const batch = this.batches.find(({ proxies }) => proxies.includes(proxy));
-    if (batch) this.refresh(batch);
+    if (!batch) return;
+    this.refresh(batch);
+    this.object.update(batch.mesh);
   }
 
   assemblyAt(mesh: Object3D, index: number): SceneAssembly | null {
@@ -95,9 +102,8 @@ export class ProxyLayer {
   }
 
   dispose(): void {
-    this.batches.forEach(({ mesh, material }) => {
-      mesh.removeFromParent();
-      mesh.dispose();
+    this.object.dispose();
+    this.batches.forEach(({ material }) => {
       material.release();
     });
     this.geometry.dispose();
@@ -112,7 +118,6 @@ export class ProxyLayer {
     });
     mesh.count = batch.shown.length;
     mesh.visible = mesh.count > 0;
-    mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingBox();
     mesh.computeBoundingSphere();
   }
