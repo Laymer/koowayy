@@ -16,6 +16,14 @@ install_scanner() {
 
 case "${1:-}" in
   secrets)
+    # Opaque session IDs can escape pattern-based detection. Check paths
+    # without reading the session, including files deleted in a later commit.
+    staged=$(git ls-files --cached -- e2e/.auth/)
+    history=$(git rev-list -1 --full-history HEAD -- e2e/.auth/)
+    if [[ -n $staged || -n $history ]]; then
+      echo 'Browser session files in the index or commit history. Remove them before pushing.' >&2
+      exit 1
+    fi
     install_scanner gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
       551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb gitleaks
     "$work/gitleaks" git --redact=100 --no-banner --log-opts='HEAD -m' .

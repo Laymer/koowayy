@@ -59,7 +59,12 @@ From a full Linux amd64 checkout with Docker running, run
 `scripts/security.sh secrets` for the reachable commit history and
 `scripts/security.sh image` for dependency files and the built runtime.
 The scripts download checksum-pinned scanners. Trivy also downloads current
-advisory databases. Run the scans before opening a PR and rerun after changes
+advisory databases. Before pushing, run the secrets check. It rejects
+`e2e/.auth/` in the index or any reachable commit, even if a later commit
+deletes the session. If a session is committed, invalidate it and remove it
+from every affected unpublished commit. Do not share the session file.
+
+Run the scans before opening a PR and rerun after changes
 to dependencies or container images. Gitleaks redacts matches. Never copy a
 credential into an issue or test report.
 
