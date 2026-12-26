@@ -65,6 +65,7 @@ facility. "Before" is version `3744812`.
 | Largest scene chunk           |   3.7 / 2.9 | 0.64 / 0.63 |        0.21 |
 | Facilities                    |   1.0 / 4.4 | 0.71 / 0.68 |        0.20 |
 | One part                      |   1.4 / 1.4 | 0.73 / 0.71 |        0.20 |
+| Occurrences of a component    |   1.8 / 3.6 | 0.86 / 1.08 |        0.20 |
 | Scene manifest                |   0.8 / 0.8 | 0.62 / 0.61 |        0.20 |
 | 3D model, 232 KB, now 52 KB   |         0.8 |        0.65 |        0.21 |
 | Signed-in user, for comparing | 0.45 / 0.45 | 0.46 / 0.44 |        0.20 |
@@ -74,7 +75,7 @@ facility. "Before" is version `3744812`.
   data may be shown and is still current, which takes another 0.2 ms.
 - **A factor of 100 is impossible here too.** The slowest request became 40 times faster. For a factor of
   100 it would need 0.31 ms, less than the smallest request of this server.
-- Requests of the catalogue are unchanged and take 0.7 to 3.6 ms.
+- Searching the component list takes 1.4 / 1.0 ms, because it compares the text of every component.
 
 | Change                                                               | Effect                              |
 | -------------------------------------------------------------------- | ----------------------------------- |
@@ -83,6 +84,7 @@ facility. "Before" is version `3744812`.
 | Compressed scene data stays in memory while its revision is current  | 3.7 → 0.64 ms                       |
 | Totals come from the published summary instead of counting all parts | 31 → 1.3 ms                         |
 | One query for each request of the tree instead of two or three       | 1.3 → 0.8 ms                        |
+| The database keeps the number of occurrences of every component      | 3.6 → 1.08 ms                       |
 | Models are sent compressed                                           | 232 → 52 KB                         |
 
 Not used: Brotli for scene data, for which Java has no compressor, and virtual threads, which only help

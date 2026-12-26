@@ -3,7 +3,6 @@ package com.laymer.koowayy.delivery;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -13,6 +12,7 @@ import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.function.ThrowingSupplier;
 
 /**
  * Keeps compressed answers in memory. Reading, converting and compressing a large answer takes
@@ -46,7 +46,8 @@ public final class CompressedAnswers {
       byte[] known = answers.get(key);
       if (known != null) return known;
     }
-    byte[] answer = compress(content.get());
+    byte[] original = content.get();
+    byte[] answer = ThrowingSupplier.of(() -> compress(original)).get();
     synchronized (this) {
       if (answers.putIfAbsent(key, answer) == null) size += answer.length;
       for (var unused = answers.values().iterator(); size > limit; unused.remove()) {
@@ -62,24 +63,20 @@ public final class CompressedAnswers {
     response.varyBy(HttpHeaders.ACCEPT_ENCODING);
     return GZIP.matcher(acceptEncoding).find()
         ? response.header(HttpHeaders.CONTENT_ENCODING, "gzip").body(answer)
-        : response.body(expand(answer));
+        : response.body(ThrowingSupplier.of(() -> expand(answer)).get());
   }
 
-  private static byte[] compress(byte[] content) {
+  private static byte[] compress(byte[] content) throws IOException {
     var result = new ByteArrayOutputStream(content.length / 4);
     try (var gzip = new SmallestGzip(result)) {
       gzip.write(content);
-    } catch (IOException failure) {
-      throw new UncheckedIOException(failure);
     }
     return result.toByteArray();
   }
 
-  private static byte[] expand(byte[] answer) {
+  private static byte[] expand(byte[] answer) throws IOException {
     try (var gzip = new GZIPInputStream(new ByteArrayInputStream(answer))) {
       return gzip.readAllBytes();
-    } catch (IOException failure) {
-      throw new UncheckedIOException(failure);
     }
   }
 
