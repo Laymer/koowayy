@@ -49,15 +49,36 @@ record CatalogueChecks(URI api, ObjectMapper json, HttpClient browser) {
     assertThat(get(definitions + "?q=bolt&sort=code" + filters).get("totalElements").asInt())
         .isOne();
     assertThat(get(definitions + "?q=%25").get("totalElements").asInt()).isZero();
-    for (String invalid : new String[] {"?size=101", "?page=-1", "?sort=invalid"}) {
+    for (String invalid :
+        new String[] {
+          "?size=0", "?size=101", "?page=-1", "?sort=invalid", "?q=" + "a".repeat(201)
+        }) {
       response(definitions + invalid, 400);
     }
+    get(definitions + "?q=" + "a".repeat(200));
     response(definitions + "/" + UUID.randomUUID(), 404);
 
     String occurrences = definitions + "/" + id + "/instances";
     var all = get(occurrences);
     assertThat(all.get("totalElements").asInt()).isEqualTo(8);
-    assertThat(get(occurrences + "?page=1&size=4").at("/items/0")).isEqualTo(all.at("/items/4"));
+    for (int size : new int[] {1, 3, 4, 5, 8, 100}) {
+      for (int page = 0; page <= 1 + 8 / size; page++) {
+        var slice = get(occurrences + "?page=" + page + "&size=" + size);
+        assertThat(slice.get("totalElements").asInt()).isEqualTo(8);
+        var items = slice.get("items");
+        int start = page * size;
+        assertThat(items.size()).isEqualTo(Math.clamp(8 - start, 0, size));
+        for (int j = 0; j < items.size(); j++)
+          assertThat(items.get(j)).isEqualTo(all.get("items").get(start + j));
+      }
+    }
+    var beyond = get(occurrences + "?page=2147483647&size=100");
+    assertThat(beyond.get("totalElements").asInt()).isEqualTo(8);
+    assertThat(beyond.get("items").isEmpty()).isTrue();
+    var empty = get(definitions + "?q=hb-m16&page=1&size=1");
+    assertThat(empty.get("totalElements").asInt()).isOne();
+    assertThat(empty.get("items").isEmpty()).isTrue();
+    response(definitions + "/" + UUID.randomUUID() + "/instances", 404);
     var unique = new HashSet<String>();
     boolean inherited = false;
     boolean zero = false;
