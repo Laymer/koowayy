@@ -1,6 +1,7 @@
 import {
   Box3,
   Box3Helper,
+  BoxGeometry,
   BufferGeometry,
   Color,
   Group,
@@ -9,6 +10,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  Object3D,
 } from 'three';
 
 const COAT_BRIGHTNESS = 0.5;
@@ -18,7 +20,7 @@ export class Highlight {
   readonly object = new Group();
   private readonly material: MeshBasicMaterial | MeshStandardMaterial;
   private readonly color: Color;
-  private outline: Box3Helper | null = null;
+  private readonly outline: Box3Helper;
 
   /**
    * A `tint` lets the original colour through. A `coat` replaces it with a lit surface: the colour is
@@ -51,6 +53,13 @@ export class Highlight {
             color: this.color.clone().multiplyScalar(COAT_BRIGHTNESS),
             roughness: 0.7,
           });
+    this.outline = new Box3Helper(new Box3(), this.color);
+    (this.outline.material as LineBasicMaterial).toneMapped = false;
+  }
+
+  /** One object for each way in which something can be marked. */
+  get samples(): readonly Object3D[] {
+    return [new Mesh(new BoxGeometry(), this.material), this.outline];
   }
 
   show(geometries: readonly BufferGeometry[], matrix: Matrix4): void {
@@ -66,20 +75,18 @@ export class Highlight {
   /** Draws the edges of a box, for assemblies whose parts are not all loaded. */
   showOutline(bounds: Box3): void {
     this.clear();
-    this.outline = new Box3Helper(bounds, this.color);
-    (this.outline.material as LineBasicMaterial).toneMapped = false;
+    this.outline.box.copy(bounds);
     this.object.add(this.outline);
   }
 
   clear(): void {
-    this.outline?.dispose();
-    this.outline = null;
     this.object.clear();
   }
 
   dispose(): void {
     this.clear();
     this.object.removeFromParent();
+    this.outline.dispose();
     this.material.dispose();
   }
 }

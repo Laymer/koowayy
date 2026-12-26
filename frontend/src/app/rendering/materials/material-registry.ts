@@ -1,5 +1,6 @@
 import { Material as CatalogueMaterial } from '../../core/contracts/api';
 import { MeshStandardMaterial } from 'three';
+import { MIN_ROUGHNESS } from '../engine/environment';
 import { Lease, LeaseCache } from '../lease-cache';
 
 export interface MaterialDescriptor {
@@ -19,7 +20,9 @@ export class MaterialRegistry {
     return this.cache.size;
   }
 
-  acquire({ baseColor, metalness, roughness }: MaterialDescriptor): Lease<MeshStandardMaterial> {
+  acquire(descriptor: MaterialDescriptor): Lease<MeshStandardMaterial> {
+    const { baseColor, metalness } = descriptor;
+    const roughness = Math.max(descriptor.roughness, MIN_ROUGHNESS);
     const key = `${baseColor.toLowerCase()}|${String(metalness)}|${String(roughness)}`;
     return this.cache.acquire(
       key,

@@ -7,11 +7,15 @@ const box = (center: Vector3, size: number) =>
 function setup() {
   let time = 0;
   const onChange = vi.fn();
-  const rig = new CameraRig(document.createElement('div'), onChange, () => time);
+  const element = document.createElement('div');
+  Object.defineProperty(element, 'clientHeight', { value: 900 });
+  element.setPointerCapture = () => undefined; // The simulated pointer is not a real one.
+  const rig = new CameraRig(element, onChange, () => time);
   rig.resize(1600, 900);
   rig.setSceneBounds(box(new Vector3(), 40));
   return {
     rig,
+    element,
     onChange,
     advance: (ms: number) => {
       time += ms;
@@ -81,6 +85,28 @@ describe('CameraRig', () => {
     const stopped = rig.controls.target.clone();
     advance(1000);
     expect(rig.controls.target.distanceTo(stopped)).toBeCloseTo(0);
+    rig.dispose();
+  });
+
+  it('ends a drag and its swing when it is stopped', () => {
+    const { rig, element } = setup();
+    rig.showOverview(false);
+    rig.update();
+    const overview = rig.camera.position.clone();
+    const moveTo = (clientX: number) => {
+      document.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX }));
+    };
+    element.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, clientX: 100 }));
+    moveTo(300);
+    rig.update();
+    expect(rig.camera.position.distanceTo(overview)).toBeGreaterThan(1);
+
+    rig.stop();
+    rig.showOverview(false);
+    moveTo(500);
+    rig.update();
+    rig.update();
+    expect(rig.camera.position.distanceTo(overview)).toBeCloseTo(0);
     rig.dispose();
   });
 

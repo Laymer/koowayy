@@ -3,7 +3,7 @@
     <h1>Facility</h1>
     <kw-request-error [error]="error" (retry)="plant.reload()" />
   </div>
-} @else if (plant.hasValue()) {
+} @else {
   <div class="bar">
     <button
       type="button"
@@ -13,7 +13,7 @@
     >
       Assemblies
     </button>
-    <h1>{{ plant.value().name }}</h1>
+    <h1>{{ plant.hasValue() ? plant.value().name : 'Loading facility…' }}</h1>
     @if (path().length > 0) {
       <nav aria-label="Selected assembly">
         <ol>
@@ -49,7 +49,7 @@
       </aside>
     }
 
-    @if (webgl.supported) {
+    @if (webgl() !== false) {
       <kw-scene-viewport
         [plantId]="plantId()"
         [selection]="selection()"
@@ -88,6 +88,4 @@
       </aside>
     }
   </div>
-} @else {
-  <p class="kw-page kw-muted" role="status">Loading facility…</p>
 }

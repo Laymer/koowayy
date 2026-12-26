@@ -11,16 +11,15 @@ import {
   viewChild,
 } from '@angular/core';
 import { Bounds } from '../../core/contracts/api';
-import { ApiClient } from '../../core/http/api-client';
 import { ScenePart } from '../../rendering/scene/instance-batch';
 import { SceneHit } from '../../rendering/scene/scene-view';
-import { SceneStatus, SceneViewer, Selection } from '../../rendering/scene-viewer';
+import { SceneListener, SceneStatus, SceneViewer, Selection } from '../../rendering/scene-viewer';
 import { formatNumber } from '../../shared/format/format';
 import { FailureProbability } from '../../shared/failure-probability/failure-probability';
 import { toError } from '../../shared/to-error';
 import { RequestError } from '../../shared/request-error/request-error';
 import { RenderDiagnostics } from './render-diagnostics';
-import { apiSceneSource } from './api-scene-source';
+import { FacilityViewers } from './facility-viewers';
 
 const LOADING: SceneStatus = { phase: 'loading', loadedParts: 0, totalParts: 0, failedParts: 0 };
 
@@ -43,7 +42,7 @@ export class SceneViewport {
   readonly pinned = output<SceneHit | null>();
   readonly statusChange = output<SceneStatus>();
 
-  private readonly api = inject(ApiClient);
+  private readonly viewers = inject(FacilityViewers);
   private readonly container = viewChild.required<ElementRef<HTMLElement>>('container');
   protected readonly viewer = signal<SceneViewer | null>(null);
 
@@ -69,12 +68,11 @@ export class SceneViewport {
     effect((onCleanup) => {
       const plantId = this.plantId();
       const container = this.container().nativeElement;
-      const viewer = untracked(() => this.createViewer(container, plantId));
+      const viewer = untracked(() => this.openViewer(container, plantId));
       this.viewer.set(viewer);
-      void viewer?.load();
       onCleanup(() => {
         this.viewer.set(null);
-        viewer?.destroy();
+        if (viewer) this.viewers.hide(plantId, viewer);
       });
     });
 
@@ -152,42 +150,40 @@ export class SceneViewport {
     }
   }
 
-  private createViewer(container: HTMLElement, plantId: string): SceneViewer | null {
+  private openViewer(container: HTMLElement, plantId: string): SceneViewer | null {
     this.status.set(LOADING);
     this.contextLost.set(false);
-    const style = getComputedStyle(container);
-    const color = (name: string) => style.getPropertyValue(`--kw-color-${name}`).trim();
     try {
-      return new SceneViewer(container, {
-        source: apiSceneSource(this.api, plantId),
-        backgroundColor: color('canvas'),
-        highlightColors: { hover: color('primary'), selection: color('selection') },
-        animate: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-        onStatus: (status) => {
-          this.status.set(status);
-        },
-        onHover: (hit, position) => {
-          this.hovered.set(hit);
-          if (!hit || !position) return;
-          // Keep the tooltip inside the view.
-          this.pointer.set({
-            x: position.x,
-            y: position.y,
-            left: position.x > container.clientWidth / 2,
-            above: position.y > container.clientHeight / 2,
-          });
-        },
-        onPin: (hit) => {
-          this.pinnedHere = hit?.id ?? null;
-          this.pinned.emit(hit);
-        },
-        onContextChange: (available) => {
-          this.contextLost.set(!available);
-        },
-      });
+      return this.viewers.show(plantId, container, this.listenTo(container));
     } catch (error) {
       this.status.set({ ...LOADING, phase: 'failed', error: toError(error) });
       return null;
     }
+  }
+
+  private listenTo(container: HTMLElement): SceneListener {
+    return {
+      onStatus: (status) => {
+        this.status.set(status);
+      },
+      onHover: (hit, position) => {
+        this.hovered.set(hit);
+        if (!hit || !position) return;
+        // Keep the tooltip inside the view.
+        this.pointer.set({
+          x: position.x,
+          y: position.y,
+          left: position.x > container.clientWidth / 2,
+          above: position.y > container.clientHeight / 2,
+        });
+      },
+      onPin: (hit) => {
+        this.pinnedHere = hit?.id ?? null;
+        this.pinned.emit(hit);
+      },
+      onContextChange: (available) => {
+        this.contextLost.set(!available);
+      },
+    };
   }
 }

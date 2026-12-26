@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
 /** Opens a visible Chromium that draws with the graphics card. */
-export function launchHardwareBrowser(environment) {
+export function launchHardwareBrowser(environment, extraArgs = []) {
   // WSL offers the graphics card to X11 programs through Direct3D.
   const wslLibraries = '/usr/lib/wsl/lib';
   const wsl = existsSync(wslLibraries);
@@ -13,6 +13,7 @@ export function launchHardwareBrowser(environment) {
       '--ignore-gpu-blocklist',
       '--disable-software-rasterizer',
       ...(wsl ? ['--ozone-platform=x11', '--use-gl=angle', '--use-angle=gl'] : []),
+      ...extraArgs,
     ],
     env: {
       ...environment,

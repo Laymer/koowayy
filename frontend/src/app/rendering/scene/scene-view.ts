@@ -42,6 +42,12 @@ export class SceneView {
     return [...this.chunks].reduce((sum, chunk) => sum + chunk.failedParts, 0);
   }
 
+  /** Objects with every material that highlight() and outline() use. */
+  get highlightSamples(): Object3D {
+    const { hover, selection } = this.highlights;
+    return new Group().add(...hover.samples, ...selection.samples);
+  }
+
   addProxies(layer: ProxyLayer): void {
     this.proxies.add(layer);
     for (const mesh of layer.meshes) {

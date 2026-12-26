@@ -42,10 +42,11 @@ const backend: GraphicsBackend = {
     ({
       shadowMap: {},
       info: { reset: () => undefined, render: { calls: 7, triangles: 900 } },
-      getContext: () => ({ SAMPLES: 1, getParameter: () => 4 }),
+      getContext: () => ({ SAMPLES: 1, getParameter: () => 4, flush: () => undefined }),
       render: () => undefined,
-      setSize: () => undefined,
-      setPixelRatio: () => undefined,
+      compile: () => undefined,
+      setRenderTarget: () => undefined,
+      setDrawingBufferSize: () => undefined,
       dispose: () => undefined,
       forceContextLoss: () => undefined,
     }) as unknown as WebGLRenderer,
@@ -85,7 +86,6 @@ function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => Sce
   const manifest = vi.fn(source.manifest ?? (() => jointManifest(PLANT)));
   const chunk = vi.fn(source.chunk ?? (() => jointChunk(PLANT)));
   const viewer = new SceneViewer(
-    container,
     {
       source: {
         manifest: () => Promise.resolve().then(manifest),
@@ -95,6 +95,8 @@ function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => Sce
       backgroundColor: '#1b2024',
       highlightColors: { hover: '#3cc4b4', selection: '#f2b33d' },
       animate: false,
+    },
+    {
       onStatus: (status) => statuses.push(status),
       onHover: (hit) => {
         hovered = hit;
@@ -104,6 +106,7 @@ function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => Sce
     },
     backend,
   );
+  viewer.attach(container);
   const canvas = container.querySelector('canvas');
   if (!canvas) throw new Error('missing canvas');
   canvas.setPointerCapture = () => undefined; // The simulated pointer is not a real one.
@@ -142,6 +145,7 @@ function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => Sce
   };
   return {
     viewer,
+    container,
     statuses,
     pins,
     manifest,
@@ -501,6 +505,77 @@ describe('SceneViewer', () => {
     viewer.select(null);
     expect(marked()).toBe(false);
     viewer.destroy();
+  });
+
+  it('returns to an unmarked overview when it is taken out of the page', async () => {
+    const { viewer, container, statuses, camera, send, hovered, draw } = setup();
+    await viewer.load();
+    draw();
+    const overview = camera.position.clone();
+    viewer.select({ kind: 'part', id: BOLT_IDS[4] ?? '', bounds: null });
+    viewer.focusSelection();
+    send('pointermove', boltHead(4));
+    expect(hovered()).not.toBeNull();
+    expect(camera.position.distanceTo(overview)).toBeGreaterThan(0.1);
+
+    viewer.detach();
+    draw();
+    expect(container.childElementCount).toBe(0);
+    expect(camera.position.distanceTo(overview)).toBeCloseTo(0);
+    expect(hovered()).toBeNull();
+    const marks = internals(viewer).engine.content.children.flatMap(({ children }) =>
+      children.filter((child) => !(child instanceof InstancedMesh)),
+    );
+    expect(marks).toEqual([]);
+
+    // A new page learns at once that everything is there.
+    const [latest] = statuses.splice(0).slice(-1);
+    viewer.listen({
+      onStatus: (status) => statuses.push(status),
+      onHover: () => undefined,
+      onPin: () => undefined,
+      onContextChange: () => undefined,
+    });
+    viewer.attach(container);
+    expect(statuses).toEqual([latest]);
+    expect(latest?.phase).toBe('ready');
+    expect(container.childElementCount).toBe(1);
+    viewer.destroy();
+  });
+
+  it('loads a kept scene again only if it has changed', async () => {
+    let revision = 1;
+    let offline = false;
+    const { viewer, chunk, statuses } = setup({
+      manifest: () => {
+        if (offline) throw new Error('offline');
+        return jointManifest(PLANT, revision);
+      },
+      chunk: () => jointChunk(PLANT, revision),
+    });
+    await viewer.load();
+    await viewer.refresh();
+    expect(chunk).toHaveBeenCalledTimes(1);
+    revision = 2;
+    await viewer.refresh();
+    expect(chunk).toHaveBeenCalledTimes(2);
+    // What is already here stays usable.
+    offline = true;
+    await viewer.refresh();
+    expect(statuses.at(-1)).toMatchObject({ phase: 'ready', loadedParts: 35 });
+    viewer.destroy();
+  });
+
+  it('loads nothing any more when it is destroyed while it looks for changes', async () => {
+    let revision = 1;
+    const { viewer, chunk } = setup({ manifest: () => jointManifest(PLANT, revision) });
+    await viewer.load();
+    revision = 2;
+    const refreshed = viewer.refresh();
+    viewer.destroy(); // The answer has not arrived yet.
+    await refreshed;
+    expect(chunk).toHaveBeenCalledTimes(1);
+    expect(viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
   });
 
   it('focuses an assembly by its bounds and lists its loaded parts', async () => {

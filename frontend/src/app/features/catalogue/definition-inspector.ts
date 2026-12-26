@@ -1,6 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { WEBGL_CAPABILITY } from '../../core/configuration/webgl-capability.token';
+import { WebglSupport } from '../../core/configuration/webgl-support';
 import { Category, Material } from '../../core/contracts/api';
 import { ApiClient } from '../../core/http/api-client';
 import {
@@ -28,7 +28,7 @@ export class DefinitionInspector {
   readonly materials = input<readonly Material[]>([]);
 
   private readonly api = inject(ApiClient);
-  protected readonly webgl = inject(WEBGL_CAPABILITY);
+  protected readonly webgl = inject(WebglSupport).available;
 
   protected readonly definition = rxResource({
     params: () => this.definitionId(),

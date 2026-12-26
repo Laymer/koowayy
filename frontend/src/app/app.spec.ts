@@ -5,8 +5,7 @@ import { Router, Routes } from '@angular/router';
 import { App } from './app';
 import { appConfig } from './app.config';
 import { routes } from './app.routes';
-import { WebglCapability } from './rendering/diagnostics/webgl-capability';
-import { WEBGL_CAPABILITY } from './core/configuration/webgl-capability.token';
+import { WebglSupport } from './core/configuration/webgl-support';
 import { User } from './core/contracts/api';
 import { UNEXPECTED_ERROR_MESSAGE } from './core/errors/global-error-handler';
 import { ApiClient } from './core/http/api-client';
@@ -39,13 +38,9 @@ describe('App', () => {
     await settle();
   };
 
-  const open = async (url: string, webgl: WebglCapability = { supported: false }) => {
+  const open = async (url: string) => {
     TestBed.configureTestingModule({
-      providers: [
-        ...appConfig.providers,
-        provideHttpClientTesting(),
-        { provide: WEBGL_CAPABILITY, useValue: webgl },
-      ],
+      providers: [...appConfig.providers, provideHttpClientTesting()],
     });
     fixture = TestBed.createComponent(App);
     http = TestBed.inject(HttpTestingController);
@@ -198,12 +193,19 @@ describe('App', () => {
   it('explains missing WebGL 2 support only when it is missing', async () => {
     await open('/plants');
     await answer('/auth/me', viewer);
-    expect(text('[role=note]')).toContain('WebGL 2 is unavailable');
+    expect(text('[role=note]')).toBeUndefined(); // Not known yet.
 
-    TestBed.resetTestingModule();
-    await open('/plants', { supported: true, maxTextureSize: 16384, maxSamples: 8 });
-    await answer('/auth/me', viewer);
+    const support = TestBed.inject(WebglSupport);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    support.check();
+    await settle();
+    expect(text('[role=note]')).toContain('WebGL 2 is unavailable');
+    expect(text('footer')).toBe('WebGL 2 unavailable');
+
+    support.confirm();
+    await settle();
     expect(text('[role=note]')).toBeUndefined();
+    expect(text('footer')).toBe('WebGL 2 available');
   });
 
   it('presents unhandled errors safely and lets the user dismiss them', async () => {

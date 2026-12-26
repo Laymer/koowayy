@@ -4,6 +4,7 @@
 !frontend/angular.json
 !frontend/tsconfig*.json
 !frontend/package*.json
+!frontend/announce-explorer.mjs
 !backend/src/main/**
 !backend/.mvn/**
 !backend/mvnw

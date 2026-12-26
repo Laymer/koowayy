@@ -18,6 +18,16 @@ const toVector = ({ x, y, z }: { x: number; y: number; z: number }): Vector => [
 
 export const canvas = (page: Page): Locator => page.locator('kw-scene-viewport canvas');
 
+/** Tells whether the 3D view that is open now has been released, also after its page is closed. */
+export async function watchRelease(page: Page): Promise<() => Promise<boolean>> {
+  const context = await canvas(page).evaluateHandle((element) => {
+    const gl = (element as HTMLCanvasElement).getContext('webgl2');
+    if (!gl) throw new Error('The canvas has no graphics context');
+    return gl;
+  });
+  return () => context.evaluate((gl) => gl.isContextLost());
+}
+
 /**
  * Page position of a world position in the manifest's recommended view. Calculated independently
  * of the application, so that tests also cover its camera setup. Landscape views only.

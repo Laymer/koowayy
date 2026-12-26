@@ -1,8 +1,11 @@
-import { Component, inject, signal } from '@angular/core';
+import { afterNextRender, Component, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthSession } from '../auth/auth-session';
-import { WEBGL_CAPABILITY } from '../configuration/webgl-capability.token';
+import { WebglSupport } from '../configuration/webgl-support';
 import { ErrorNotifications } from '../errors/error-notifications';
+
+/** By then a 3D view has usually answered whether WebGL works. */
+const WEBGL_CHECK_MS = 1000;
 
 /** Navigation and status bar around every page that requires a signed-in user. */
 @Component({
@@ -12,7 +15,8 @@ import { ErrorNotifications } from '../errors/error-notifications';
   styleUrl: './app-shell.css',
 })
 export class AppShell {
-  protected readonly webgl = inject(WEBGL_CAPABILITY);
+  private readonly support = inject(WebglSupport);
+  protected readonly webgl = this.support.available;
   protected readonly signingOut = signal(false);
 
   private readonly session = inject(AuthSession);
@@ -20,6 +24,14 @@ export class AppShell {
   private readonly errors = inject(ErrorNotifications);
 
   protected readonly user = this.session.user;
+
+  constructor() {
+    afterNextRender(() => {
+      setTimeout(() => {
+        this.support.check();
+      }, WEBGL_CHECK_MS);
+    });
+  }
 
   protected async signOut(): Promise<void> {
     if (this.signingOut()) return;

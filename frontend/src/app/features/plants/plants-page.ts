@@ -1,8 +1,9 @@
-import { Component, inject } from '@angular/core';
+import { Component, effect, inject, Injector } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { ApiClient } from '../../core/http/api-client';
 import { formatNumber } from '../../shared/format/format';
+import { prepareFacility } from '../explorer/prepare-facility';
 import { RequestError } from '../../shared/request-error/request-error';
 
 @Component({
@@ -17,4 +18,17 @@ export class PlantsPage {
 
   protected readonly plants = rxResource({ stream: () => this.api.get('/plants') });
   protected readonly formatNumber = formatNumber;
+  private readonly injector = inject(Injector);
+
+  constructor() {
+    effect(() => {
+      const [first] = this.plants.hasValue() ? this.plants.value() : [];
+      if (first) this.prepare(first.id);
+    });
+  }
+
+  /** Whoever looks at a facility will probably open it. */
+  protected prepare(plantId: string): void {
+    void prepareFacility(this.injector, plantId);
+  }
 }

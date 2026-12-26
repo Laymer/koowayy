@@ -7,6 +7,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <!-- Every page needs to know who is signed in. The answer arrives while the program loads. -->
+    <link rel="preload" as="fetch" href="/api/v1/auth/me" crossorigin />
   </head>
   <body>
     <kw-root></kw-root>
