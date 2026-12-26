@@ -63,6 +63,11 @@ export class ApiClient {
       .pipe(catchError(rethrowAsApiError));
   }
 
+  /** Downloads a protected file from an address that the API supplied. */
+  download(url: string): Observable<ArrayBuffer> {
+    return this.http.get(url, { responseType: 'arraybuffer' }).pipe(catchError(rethrowAsApiError));
+  }
+
   login(username: string, password: string): Observable<GetResponse<'/auth/me'>> {
     const form = new HttpParams().set('username', username).set('password', password);
     return this.http

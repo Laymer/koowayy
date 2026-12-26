@@ -4,6 +4,7 @@ import { PointerInput, PointerPosition } from './engine/pointer-input';
 import { GraphicsBackend, ViewerEngine } from './engine/viewer-engine';
 import { GeometryCache } from './geometry/geometry-cache';
 import { ProceduralGeometryProvider } from './geometry/generators';
+import { ModelGeometryProvider } from './geometry/model-geometry-provider';
 import { MaterialRegistry } from './materials/material-registry';
 import { ChunkView } from './scene/chunk-view';
 import { HighlightColors, SceneHit, SceneView, toBox } from './scene/scene-view';
@@ -38,7 +39,10 @@ export interface SceneViewerOptions {
 
 /** Interactive view of one facility: loads its scene, draws it and reports what is pointed at. */
 export class SceneViewer {
-  private readonly geometries = new GeometryCache([new ProceduralGeometryProvider()]);
+  private readonly geometries = new GeometryCache([
+    new ProceduralGeometryProvider(),
+    new ModelGeometryProvider((url) => this.options.source.model(url)),
+  ]);
   private readonly materials = new MaterialRegistry();
   private readonly raycaster = new Raycaster();
   private readonly engine: ViewerEngine;

@@ -3,6 +3,8 @@ import { SceneChunk, SceneManifest } from '../../core/contracts/api';
 /** Delivers one facility's scene. Implementations reject when the signal is aborted. */
 export interface SceneSource {
   manifest(signal: AbortSignal): Promise<SceneManifest>;
+  /** Downloads a model file from the address in a catalogue definition. */
+  model(url: string): Promise<ArrayBuffer>;
   chunk(chunkId: string, revision: number, signal: AbortSignal): Promise<SceneChunk>;
 }
 

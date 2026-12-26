@@ -68,6 +68,7 @@ function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => Sce
     {
       source: {
         manifest: () => Promise.resolve().then(manifest),
+        model: () => Promise.reject(new Error('This scene has no models')),
         chunk: () => Promise.resolve().then(chunk),
       },
       backgroundColor: '#1b2024',
