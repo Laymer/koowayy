@@ -98,14 +98,30 @@ class KoowayyApplicationTest {
         assertThat(health.path("status").asString()).isEqualTo("UP");
         assertThat(health.propertyNames()).isSubsetOf("status", "groups");
       }
-      for (String path : new String[] {"/", "/plants", "/catalogue", "/no-such-page"}) {
+      for (String path :
+          new String[] {
+            "/",
+            "/plants",
+            "/plants/3f2b8c1e-5d4a-4f6b-9a7c-1e2d3c4b5a69",
+            "/catalogue/item",
+            "/catalogue",
+            "/no-such-page"
+          }) {
         var response = get(http, root.resolve(path));
         assertThat(response.statusCode()).as(path).isEqualTo(200);
         assertThat(response.body()).contains("<kw-root>");
       }
       assertThat(get(http, root.resolve("/main-test.js")).body()).contains("// frontend bundle");
       for (String path :
-          new String[] {"/api", "/models/part.glb", "/actuator", "/actuator/env", "/part.glb"}) {
+          new String[] {
+            "/plants/part.glb",
+            "/catalogue/part.js",
+            "/api",
+            "/models/part.glb",
+            "/actuator",
+            "/actuator/env",
+            "/part.glb"
+          }) {
         var response = get(http, root.resolve(path));
         assertThat(response.statusCode()).as(path).isIn(401, 403);
         assertThat(response.body()).doesNotContain("<kw-root>");

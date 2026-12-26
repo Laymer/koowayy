@@ -87,7 +87,8 @@ class SecurityConfiguration {
                     "/favicon.svg",
                     "/*.js",
                     "/*.css",
-                    ShellController.CLIENT_ROUTE)
+                    ShellController.CLIENT_ROUTE,
+                    ShellController.DETAIL_ROUTE)
                 .permitAll()
                 .anyRequest()
                 .denyAll())
