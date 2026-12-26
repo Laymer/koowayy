@@ -62,10 +62,25 @@ record SceneChecks(URI api, ObjectMapper json, HttpClient browser) {
     get("plants/" + UUID.randomUUID() + "/scene", 404);
     get(chunks + UUID.randomUUID() + query, 404);
     get(path + "/parts/" + UUID.randomUUID() + "/location", 404);
-    get(chunkPath, 400);
-    get(chunkPath + "?revision=0", 400);
-    var stale = get(chunkPath + "?revision=" + (revision + 1), 409);
-    assertThat(stale.get("code").asString()).isEqualTo("SCENE_REVISION_CHANGED");
+    for (String suffix :
+        new String[] {
+          "",
+          "?revision=",
+          "?revision=0",
+          "?revision=-1",
+          "?revision=1.5",
+          "?revision=invalid",
+          "?revision=9223372036854775808"
+        }) {
+      var invalid = get(chunkPath + suffix, 400);
+      assertThat(invalid.path("code").asString()).as(suffix).isEqualTo("INVALID_REQUEST");
+    }
+    // A client with a stale descriptor must refresh even if its chunk no longer exists.
+    for (String target : new String[] {chunkPath, chunks + UUID.randomUUID()}) {
+      var stale = get(target + "?revision=" + (revision + 1), 409);
+      assertThat(stale.path("code").asString()).isEqualTo("SCENE_REVISION_CHANGED");
+    }
+    assertThat(get(chunkPath + query, 200)).isEqualTo(chunk);
   }
 
   private static void checkJointBounds(JsonNode bounds) {

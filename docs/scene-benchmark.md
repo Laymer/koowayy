@@ -136,3 +136,12 @@ hit counts show the top plan node and serialization separately, excluding planni
 Both manifest lookups used the primary key. For the station, PostgreSQL
 used `scene_chunk_children` and filtered 23 rows by ID. For the larger
 stress fixture it used the unique index on plant, revision and chunk ID.
+
+## Repeat the stress check in CI
+
+The **Stress fixture** workflow runs weekly or from Actions on demand.
+It initializes a new database twice, expects revision 1 after the second
+initialization, and checks all 100,000 parts and the three HTTP budgets.
+Download the `stress-traversal` artifact within 30 days for the measured report.
+A failed run may have only a partial report. Runner timings show server
+regressions. Use a hardware-enabled browser for rendering measurements.

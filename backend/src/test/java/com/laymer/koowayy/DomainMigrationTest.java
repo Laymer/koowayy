@@ -3,6 +3,7 @@ package com.laymer.koowayy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.laymer.koowayy.bootstrap.joint.JointSeed;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -13,6 +14,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.condition.DisabledIfEnvironmentVariable;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -34,6 +38,10 @@ class DomainMigrationTest {
         var sql = admin.createStatement()) {
       sql.execute("CREATE ROLE migrator LOGIN PASSWORD '" + secret + "'");
       sql.execute("CREATE ROLE runtime LOGIN PASSWORD '" + secret + "'");
+      sql.execute("REVOKE ALL ON DATABASE " + postgres.getDatabaseName() + " FROM PUBLIC");
+      sql.execute(
+          "GRANT CONNECT ON DATABASE " + postgres.getDatabaseName() + " TO migrator, runtime");
+      sql.execute("CREATE SCHEMA previous AUTHORIZATION migrator");
       sql.execute("REVOKE ALL ON SCHEMA public FROM PUBLIC");
       sql.execute("GRANT CREATE, USAGE ON SCHEMA public TO migrator");
       sql.execute("GRANT USAGE ON SCHEMA public TO runtime");
@@ -49,8 +57,9 @@ class DomainMigrationTest {
           INSERT INTO assembly (id, plant_id, code, name, assembly_type)
             SELECT gen_random_uuid(), id, code, name, 'SYSTEM' FROM plant;
           INSERT INTO assembly (id, plant_id, parent_assembly_id, code, name, assembly_type)
-            SELECT gen_random_uuid(), plant_id, id, 'P', 'Pump', 'EQUIPMENT'
-            FROM assembly WHERE code = 'A';
+            SELECT gen_random_uuid(), plant_id, id, child.code, child.name, 'EQUIPMENT'
+            FROM assembly CROSS JOIN (VALUES ('P','Pump'), ('V','Valve')) child(code,name)
+            WHERE assembly.code = 'A';
           INSERT INTO assembly (id, plant_id, parent_assembly_id, code, name, assembly_type)
             SELECT gen_random_uuid(), plant_id, id, 'J', 'Joint', 'CONNECTION'
             FROM assembly WHERE code = 'P';
@@ -78,6 +87,102 @@ class DomainMigrationTest {
   @AfterAll
   void stopDatabase() {
     postgres.stop();
+  }
+
+  @Test
+  void upgradesPopulatedV5WithoutLosingJointOrPublishedScene() {
+    String url =
+        postgres.getJdbcUrl()
+            + (postgres.getJdbcUrl().contains("?") ? "&" : "?")
+            + "currentSchema=previous";
+    var before = Flyway.configure().dataSource(url, "migrator", secret).target("5").load();
+    before.migrate();
+    assertThat(before.info().current().getVersion().getVersion()).isEqualTo("5");
+    var source = before.getConfiguration().getDataSource();
+    var jdbc = JdbcClient.create(source);
+    new TransactionTemplate(new JdbcTransactionManager(source))
+        .executeWithoutResult(tx -> JointSeed.seed(jdbc));
+    String snapshot =
+        """
+        SELECT jsonb_build_array(
+          (SELECT jsonb_agg(p ORDER BY id) FROM part_instance p),
+          (SELECT jsonb_agg(d ORDER BY id) FROM part_definition d),
+          (SELECT payload FROM scene_manifest),
+          (SELECT jsonb_agg(payload ORDER BY id) FROM scene_chunk))::text
+        """;
+    String expected = jdbc.sql(snapshot).query(String.class).single();
+    var current = Flyway.configure().dataSource(source).load();
+    assertThat(current.migrate().migrationsExecuted).isPositive();
+    current.validate();
+    assertThat(jdbc.sql(snapshot).query(String.class).single()).isEqualTo(expected);
+    assertThat(jdbc.sql("SELECT count(*) FROM scene_chunk_member").query(Integer.class).single())
+        .isEqualTo(35);
+    assertThat(jdbc.sql("SELECT count(*) FROM model_content").query(Integer.class).single())
+        .isZero();
+    assertThat(current.migrate().migrationsExecuted).isZero();
+  }
+
+  @Test
+  void staleHierarchyEditCannotCommitAnOpposingEdge() throws SQLException {
+    String valveUnderPump =
+        "UPDATE assembly SET parent_assembly_id=(SELECT id FROM assembly WHERE code='P') WHERE code='V'";
+    try (var writer = DriverManager.getConnection(postgres.getJdbcUrl(), "migrator", secret);
+        var reader = DriverManager.getConnection(postgres.getJdbcUrl(), "migrator", secret);
+        var first = writer.createStatement();
+        var stale = reader.createStatement()) {
+      reader.setTransactionIsolation(java.sql.Connection.TRANSACTION_REPEATABLE_READ);
+      reader.setAutoCommit(false);
+      // Establish the snapshot while P and V are still siblings.
+      stale.execute("SELECT id FROM assembly WHERE code='P'");
+      try {
+        assertThat(
+                first.executeUpdate(
+                    "UPDATE assembly SET parent_assembly_id=(SELECT id FROM assembly WHERE code='V') WHERE code='P'"))
+            .isOne();
+        rejected(stale, "40001", valveUnderPump);
+        reader.rollback();
+        rejected(stale, "23514", valveUnderPump);
+      } finally {
+        reader.rollback();
+        first.executeUpdate(
+            "UPDATE assembly SET parent_assembly_id=(SELECT id FROM assembly WHERE code='A') WHERE code='P'");
+      }
+    }
+  }
+
+  @Test
+  void rejectsMalformedBoundsAndDuplicateOrMissingReferences() throws SQLException {
+    try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), "migrator", secret);
+        var sql = connection.createStatement()) {
+      rejected(sql, "23514", "UPDATE plant SET scene_revision=0");
+      rejected(sql, "23514", "UPDATE assembly SET bounds='{}'");
+      rejected(
+          sql,
+          "23514",
+          """
+          UPDATE plant SET bounds='{"min":{"x":1,"y":0,"z":0},"max":{"x":0,"y":1,"z":1}}'
+          """);
+      rejected(sql, "23514", "UPDATE part_instance SET properties='[]'");
+      rejected(sql, "23514", "UPDATE material SET roughness='NaN'");
+      rejected(sql, "23514", "UPDATE material SET base_colour='blue'");
+      rejected(sql, "23505", "UPDATE assembly SET code='P' WHERE code='V'");
+      rejected(
+          sql,
+          "23505",
+          """
+          INSERT INTO part_instance(id,plant_id,parent_assembly_id,definition_id,instance_code)
+          SELECT gen_random_uuid(),plant_id,parent_assembly_id,definition_id,instance_code FROM part_instance
+          """);
+      rejected(
+          sql, "23503", "UPDATE assembly SET parent_assembly_id=gen_random_uuid() WHERE code='J'");
+      rejected(sql, "23503", "UPDATE part_instance SET definition_id=gen_random_uuid()");
+      rejected(sql, "23503", "UPDATE part_definition SET category_id=gen_random_uuid()");
+      rejected(sql, "23503", "UPDATE part_definition SET material_id=gen_random_uuid()");
+      rejected(sql, "23503", "UPDATE part_definition SET geometry_version=2");
+      rejected(sql, "23503", "UPDATE material SET texture_id=gen_random_uuid()");
+      rejected(sql, "23001", "DELETE FROM material");
+      rejected(sql, "23001", "DELETE FROM part_category");
+    }
   }
 
   @Test
@@ -203,13 +308,28 @@ class DomainMigrationTest {
             "part_definition",
             "part_instance",
             "app_user",
-            "user_role"
+            "user_role",
+            "assembly_summary",
+            "scene_manifest",
+            "scene_chunk",
+            "scene_chunk_member"
           }) {
         sql.execute("SELECT * FROM " + table + " LIMIT 0");
         rejected(sql, "42501", "DELETE FROM " + table + " WHERE false");
+        rejected(sql, "42501", "INSERT INTO " + table + " DEFAULT VALUES");
+        try (var rows =
+            sql.executeQuery(
+                "SELECT has_table_privilege(current_user, '"
+                    + table
+                    + "', 'UPDATE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')")) {
+          assertThat(rows.next()).isTrue();
+          assertThat(rows.getBoolean(1)).as(table).isFalse();
+        }
       }
       rejected(sql, "42501", "UPDATE part_instance SET instance_code = 'changed'");
-      rejected(sql, "42501", "INSERT INTO plant DEFAULT VALUES");
+      rejected(sql, "42501", "SELECT * FROM flyway_schema_history");
+      rejected(sql, "42501", "CREATE TEMP TABLE extra (id uuid)");
+      rejected(sql, "42501", "CREATE SCHEMA extra");
       rejected(sql, "42501", "CREATE TABLE public.extra (id uuid)");
     }
   }

@@ -190,14 +190,17 @@ record SceneStore(JdbcClient jdbc, JsonMapper json) {
   private void replace(Manifest manifest, String payload) {
     UUID plant = manifest.plantId();
     long revision = manifest.sceneRevision();
-    if (jdbc.sql("DELETE FROM scene_manifest WHERE plant_id=?").param(plant).update() > 0)
-      revision = Math.incrementExact(revision);
-    jdbc.sql(
-            """
-            DELETE FROM assembly_summary s USING assembly a WHERE s.assembly_id=a.id AND a.plant_id=?
-            """)
-        .param(plant)
-        .update();
+    int manifests = jdbc.sql("DELETE FROM scene_manifest WHERE plant_id=?").param(plant).update();
+    int summaries =
+        jdbc.sql(
+                """
+                DELETE FROM assembly_summary s USING assembly a WHERE s.assembly_id=a.id AND a.plant_id=?
+                """)
+            .param(plant)
+            .update();
+    // A missing manifest cascades to its chunks, but leaves the published summaries.
+    // Reusing that revision could combine old browser data with repaired projections.
+    if (manifests > 0 || summaries > 0 || revision > 1) revision = Math.incrementExact(revision);
     jdbc.sql(
             """
             INSERT INTO scene_manifest(plant_id,scene_revision,payload)
