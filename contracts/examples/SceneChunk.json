@@ -1,0 +1,146 @@
+{
+  "plantId": "3f2b8c1e-5d4a-4f6b-9a7c-1e2d3c4b5a69",
+  "sceneRevision": 1,
+  "chunk": {
+    "id": "c026b753-9634-45ce-9f35-4cb7de3ff6a8",
+    "assemblyId": "a1b2c3d4-1111-4222-8333-444455556666",
+    "bounds": {
+      "min": {
+        "x": 12,
+        "y": 2,
+        "z": -9
+      },
+      "max": {
+        "x": 13,
+        "y": 4,
+        "z": -7
+      }
+    },
+    "geometricErrorM": 0,
+    "level": "L3",
+    "instanceCount": 1
+  },
+  "children": [],
+  "proxies": [],
+  "assemblies": [
+    {
+      "id": "a1b2c3d4-1111-4222-8333-444455556666",
+      "code": "SA-201",
+      "name": "Safety assembly",
+      "description": "Secondary circuit overpressure protection.",
+      "assemblyType": "SAFETY",
+      "bounds": {
+        "min": {
+          "x": 12,
+          "y": 2,
+          "z": -9
+        },
+        "max": {
+          "x": 13,
+          "y": 4,
+          "z": -7
+        }
+      },
+      "properties": {},
+      "directChildCount": 0,
+      "descendantAssemblyCount": 0,
+      "descendantPartCount": 1,
+      "worldMatrix": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    }
+  ],
+  "definitions": {
+    "b7e23ec2-9f1a-4c3d-8e5f-6a7b8c9d0e1f": {
+      "id": "b7e23ec2-9f1a-4c3d-8e5f-6a7b8c9d0e1f",
+      "name": "Pressure relief valve DN50",
+      "category": "VALVE",
+      "dimensionsMm": {
+        "length": 230,
+        "width": 165,
+        "height": 310
+      },
+      "weightKg": 14.2,
+      "material": "Stainless steel 316L",
+      "geometry": {
+        "type": "GENERATED",
+        "generator": "pressure-relief-valve",
+        "version": 1,
+        "parameters": {
+          "nominalDiameterMm": 50,
+          "flangeBoltCount": 4
+        }
+      },
+      "specificProperties": {
+        "maxPressureBar": 16
+      },
+      "defaultFailureProbability": {
+        "percent": 0.2,
+        "period": "YEAR"
+      },
+      "code": "PRV-DN50",
+      "description": "Spring-loaded overpressure protection.",
+      "categoryId": "38972acf-ac57-43de-9aef-b07272a64a2e",
+      "materialId": "38972acf-ac57-43de-9aef-b07272a64a2f",
+      "revision": 1
+    }
+  },
+  "instances": [
+    {
+      "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "parentAssemblyId": "a1b2c3d4-1111-4222-8333-444455556666",
+      "instanceCode": "PRV-201",
+      "failureProbability": {
+        "percent": 0.35,
+        "period": "YEAR",
+        "source": "INSTANCE_OVERRIDE"
+      },
+      "properties": {},
+      "definitionId": "b7e23ec2-9f1a-4c3d-8e5f-6a7b8c9d0e1f",
+      "worldMatrix": [
+        0,
+        0,
+        -1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        12.4,
+        3.1,
+        -7.8,
+        1
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "id": "38972acf-ac57-43de-9aef-b07272a64a2f",
+      "code": "SS316L",
+      "name": "Stainless steel 316L",
+      "description": "Low-carbon corrosion-resistant alloy.",
+      "baseColour": "#BFC4C8",
+      "metalness": 0.9,
+      "roughness": 0.4
+    }
+  ]
+}

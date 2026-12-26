@@ -1,0 +1,40 @@
+{
+  "page": 0,
+  "size": 25,
+  "totalElements": 1,
+  "items": [
+    {
+      "id": "b7e23ec2-9f1a-4c3d-8e5f-6a7b8c9d0e1f",
+      "name": "Pressure relief valve DN50",
+      "category": "VALVE",
+      "dimensionsMm": {
+        "length": 230,
+        "width": 165,
+        "height": 310
+      },
+      "weightKg": 14.2,
+      "material": "Stainless steel 316L",
+      "geometry": {
+        "type": "GENERATED",
+        "generator": "pressure-relief-valve",
+        "version": 1,
+        "parameters": {
+          "nominalDiameterMm": 50,
+          "flangeBoltCount": 4
+        }
+      },
+      "specificProperties": {
+        "maxPressureBar": 16
+      },
+      "defaultFailureProbability": {
+        "percent": 0.2,
+        "period": "YEAR"
+      },
+      "code": "PRV-DN50",
+      "description": "Spring-loaded overpressure protection.",
+      "categoryId": "38972acf-ac57-43de-9aef-b07272a64a2e",
+      "materialId": "38972acf-ac57-43de-9aef-b07272a64a2f",
+      "revision": 1
+    }
+  ]
+}

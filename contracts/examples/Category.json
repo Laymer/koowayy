@@ -1,0 +1,21 @@
+{
+  "id": "38972acf-ac57-43de-9aef-b07272a64a2e",
+  "code": "VALVE",
+  "name": "Valve",
+  "description": "Controls flow or relieves pressure.",
+  "propertySchema": {
+    "type": "object",
+    "properties": {
+      "maxPressureBar": {
+        "type": "number",
+        "exclusiveMinimum": 0
+      }
+    }
+  },
+  "propertyMetadata": {
+    "maxPressureBar": {
+      "label": "Maximum pressure",
+      "unit": "bar"
+    }
+  }
+}

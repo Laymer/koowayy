@@ -1,0 +1,33 @@
+{
+  "id": "a1b2c3d4-1111-4222-8333-444455556666",
+  "plantId": "3f2b8c1e-5d4a-4f6b-9a7c-1e2d3c4b5a69",
+  "parentAssemblyId": null,
+  "code": "SA-201",
+  "name": "Safety assembly",
+  "description": "Secondary circuit overpressure protection.",
+  "assemblyType": "SAFETY",
+  "position": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+  },
+  "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+  },
+  "bounds": {
+    "min": {
+      "x": 12,
+      "y": 2,
+      "z": -9
+    },
+    "max": {
+      "x": 13,
+      "y": 4,
+      "z": -7
+    }
+  },
+  "properties": {},
+  "sortOrder": 1
+}

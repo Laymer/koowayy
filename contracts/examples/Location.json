@@ -1,0 +1,23 @@
+{
+  "plantId": "3f2b8c1e-5d4a-4f6b-9a7c-1e2d3c4b5a69",
+  "partId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "assemblyPath": [
+    {
+      "id": "a1b2c3d4-1111-4222-8333-444455556666",
+      "code": "SA-201",
+      "name": "Safety assembly"
+    }
+  ],
+  "bounds": {
+    "min": {
+      "x": 12.31,
+      "y": 2.94,
+      "z": -7.92
+    },
+    "max": {
+      "x": 12.49,
+      "y": 3.26,
+      "z": -7.68
+    }
+  }
+}

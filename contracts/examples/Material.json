@@ -1,0 +1,9 @@
+{
+  "id": "38972acf-ac57-43de-9aef-b07272a64a2f",
+  "code": "SS316L",
+  "name": "Stainless steel 316L",
+  "description": "Low-carbon corrosion-resistant alloy.",
+  "baseColour": "#BFC4C8",
+  "metalness": 0.9,
+  "roughness": 0.4
+}
