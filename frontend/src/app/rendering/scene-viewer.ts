@@ -37,7 +37,7 @@ export interface ViewerDiagnostics extends EngineDiagnostics {
   /** In memory, including those outside the view. */
   readonly chunks: number;
   readonly parts: number;
-  /** Estimated graphics memory in use. */
+  /** Estimated graphics memory, including loaded geometry that is not drawn now. */
   readonly gpuBytes: number;
 }
 
@@ -149,12 +149,15 @@ export class SceneViewer {
       ...batches.flatMap((batch) => batch.meshes),
       ...proxies.meshes,
     ]);
+    const retained = chunks.flatMap(({ batches }) =>
+      batches.flatMap((batch) => batch.retainedGeometries),
+    );
     return {
       ...engine,
       pickP95Ms: this.pickTimes.p95,
       chunks: chunks.length,
       parts: this.streamer.loadedParts,
-      gpuBytes: engine.targetBytes + bufferBytes(meshes),
+      gpuBytes: engine.targetBytes + bufferBytes(meshes, retained),
     };
   }
 

@@ -70,6 +70,12 @@ export class InstanceBatch {
     return this.geometry.value.primitives.map(({ geometry }) => geometry);
   }
 
+  /** Every geometry that stays in memory with this batch, whether or not it is drawn now. */
+  get retainedGeometries(): readonly BufferGeometry[] {
+    const simpler = this.simpler?.value.primitives.map(({ geometry }) => geometry) ?? [];
+    return [...this.detailedGeometries, ...simpler];
+  }
+
   /** Draws all details only if at least one part is large enough on the screen to show them. */
   updateDetail(screenSize: ScreenSize): void {
     const [mesh] = this.meshes;

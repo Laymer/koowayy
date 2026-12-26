@@ -60,4 +60,33 @@ describe('ChunkView', () => {
     await Promise.resolve();
     expect(geometries.size).toBe(0);
   });
+
+  it('keeps both geometries inside the same bounds and releases both after a swap', async () => {
+    const chunk = jointChunk('3f2b8c1e-5d4a-4f6b-9a7c-1e2d3c4b5a69');
+    const geometries = new GeometryCache([new ProceduralGeometryProvider()]);
+    const view = await ChunkView.create(
+      { ...chunk, chunk: { ...chunk.chunk, level: 'L4' } },
+      { geometries, materials: new MaterialRegistry() },
+    );
+    const retained = new Set(view.batches.flatMap((batch) => batch.retainedGeometries));
+    // Two geometries for each of the five definitions.
+    expect(retained.size).toBe(10);
+    for (const batch of view.batches) {
+      // Picking and culling use the bounds of the detailed geometry for both.
+      const bounds = batch.detailedGeometries[0]?.boundingBox?.clone().expandByScalar(1e-6);
+      for (const { boundingBox } of batch.retainedGeometries) {
+        expect(boundingBox && bounds?.containsBox(boundingBox)).toBe(true);
+      }
+      batch.updateDetail(() => 100);
+    }
+
+    const disposed = new Set<unknown>();
+    for (const geometry of retained) {
+      geometry.addEventListener('dispose', () => disposed.add(geometry));
+    }
+    view.dispose();
+    await Promise.resolve();
+    expect(disposed).toEqual(retained);
+    expect(geometries.size).toBe(0);
+  });
 });

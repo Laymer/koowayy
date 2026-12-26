@@ -18,6 +18,19 @@ describe('GPU memory', () => {
     expect(bufferBytes([])).toBe(0);
   });
 
+  it('counts each buffer of retained geometries once, also if no mesh draws them', () => {
+    const position = new Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3);
+    const drawn = new BufferGeometry().setAttribute('position', position);
+    const retained = new BufferGeometry()
+      .setAttribute('position', position)
+      .setAttribute('normal', new Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+    const mesh = new InstancedMesh(drawn, new MeshBasicMaterial(), 1);
+    const attribute = 9 * 4;
+    const matrix = 16 * 4;
+    expect(bufferBytes([mesh])).toBe(attribute + matrix);
+    expect(bufferBytes([mesh], [drawn, retained, retained])).toBe(2 * attribute + matrix);
+  });
+
   it('includes antialiasing in the drawing buffer', () => {
     expect(drawingBufferBytes(100, 10, 0)).toBe(1000 * 16);
     expect(drawingBufferBytes(100, 10, 4)).toBe(1000 * 40);

@@ -112,7 +112,8 @@ that, those that were unused for the longest time are removed.
 - **No workers:** the 182 generated shapes of the station take 61 ms together and at most 8 ms each, so
   creating them does not interrupt the camera.
 
-"Diagnostics" above the 3D view shows frame times, draw calls and the estimated graphics memory.
+"Diagnostics" above the 3D view shows frame times, draw calls and the estimated graphics memory. The
+estimate includes both geometries of each fastener batch, even before the detailed one is drawn.
 
 ### Navigation
 
