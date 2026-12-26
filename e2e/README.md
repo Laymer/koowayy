@@ -6,6 +6,8 @@ Run `npm ci` in `frontend` and `e2e`, and `npx playwright install chromium` firs
 | ----------------------- | --------------------------------------------------------------- |
 | `npm test`              | Everything in Chromium, with a simulated API and a local server |
 | `npm run test:browsers` | Signing in and the catalogue in Firefox and WebKit              |
+| `npm run test:visual`   | Approved pictures of the 3D view, see below                     |
+| `node benchmark.mjs`    | Speed of the 3D view on graphics hardware, see below            |
 | `npm run typecheck`     | Types of the tests                                              |
 
 ## Against a deployment
@@ -21,6 +23,74 @@ E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD=… npm test
   the other one, so a complete run needs both.
 - All integrated tests share one session, because the server limits sign-ins. It is stored in `.auth`,
   which must not be published. Traces and the HTML report are off, because they would contain the password. Run only one browser at a time against a deployment.
+
+## Approved pictures
+
+`visual.sh` compares six views of the station with the pictures in `tests/visual/approved`. It needs
+Docker with host networking, `npm ci` in `e2e`, and a deployment with the standard station:
+
+```bash
+read -rs E2E_PASSWORD && export E2E_PASSWORD
+export E2E_BASE_URL=http://127.0.0.1:8080
+npm run test:visual
+npm run test:visual -- --update-snapshots
+```
+
+The last command replaces the approved pictures. Look at every changed picture before committing it.
+
+- The browser, fonts and software renderer come from a Playwright image pinned by digest. When
+  updating `@playwright/test`, update the image in `visual.sh` too.
+- Up to 0.2% of the pixels may differ, so a very small change can pass.
+- Software draws the pictures. They say nothing about speed or about faults of a graphics driver.
+- Pictures of a failed comparison are in `test-results`. The session is stored in `.auth`, as above.
+
+## Benchmark on graphics hardware
+
+`benchmark.mjs` follows section 14.2 of the plan. It opens a visible Chromium window, so it needs a
+display and a graphics card. With the variables from above:
+
+```bash
+node benchmark.mjs station.json
+```
+
+Repeat it with a deployment of the stress facility. The report file is optional, and an existing one is
+overwritten.
+
+| Variable              | Default | Allowed | Meaning                             |
+| --------------------- | ------- | ------- | ----------------------------------- |
+| `BENCH_RUNS`          | 5       | 1–20    | Runs, each in a new browser context |
+| `BENCH_REPEATS`       | 10      | 1–50    | Cycles in each run                  |
+| `BENCH_ORBIT_SECONDS` | 15      | 1–60    | Length of the orbit in each cycle   |
+
+Smaller values are for trying it out. Only the defaults or more satisfy the plan. They take more than
+15 minutes, during which the window must stay visible and the computer otherwise idle.
+
+Each cycle orbits the facility, zooms into an assembly, hovers ten times over one bolt and returns to
+the overview.
+
+- **Frame times** are the times between consecutive frames that drew something. Pauses between two
+  draws count as slow frames. The display's refresh rate limits the frame rate.
+- **Zooming** uses one synthetic wheel event per frame, because Playwright's own arrive only 30 times
+  per second. This leaves out the browser's handling of real wheel input.
+- **Hover latency** is the time from the pointer event until the tooltip with the code of that bolt is
+  in the page. It leaves out the time until the display shows it.
+- **Requests while hovering** are the API requests that the page sent during these hovers.
+- **Scene requests at once** includes cancelled requests until the browser has closed them, which can
+  briefly exceed the viewer's limit of four. The second number leaves out all cancelled ones.
+- **Close view** is the last frame after zooming. The values "with shadows" are the highest of any
+  frame in the run.
+- **Graphics memory** is the viewer's own estimate, not a value of the driver. The number of WebGL
+  objects and the JS heap after each cycle show whether something is not released.
+- **Median and p95** in the summary compare the runs, by nearest rank. With five runs, p95 is the
+  worst run for times, but the best one for frames per second. `results` contains every run.
+
+The benchmark stops with an error and writes no report if samples are missing or the browser draws in
+software. The report contains the number of samples of each cycle. It does not compare the results with
+the budgets in section 14.1. Counting adds a little work to each frame.
+
+The password is not passed to the browser process, and the session is kept only in memory. Addresses
+other than this computer need HTTPS. Do not set Playwright's `DEBUG` variable, because its log can
+contain the password.
 
 ## Conventions
 

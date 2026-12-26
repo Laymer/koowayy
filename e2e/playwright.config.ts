@@ -27,10 +27,22 @@ export default defineConfig({
     ...(hasPassword ? [{ name: 'session', testMatch: '**/session.setup.ts' }] : []),
     {
       name: 'chromium',
+      testIgnore: '**/visual/**',
       dependencies,
       use: {
         ...devices['Desktop Chrome'],
         // Headless machines have no GPU, so WebGL 2 runs on SwiftShader.
+        launchOptions: { args: ['--enable-unsafe-swiftshader'] },
+      },
+    },
+    // Fonts, drivers and versions change pictures, so run this only through visual.sh.
+    {
+      name: 'visual',
+      dependencies,
+      testMatch: '**/visual/*.spec.ts',
+      snapshotPathTemplate: '{testDir}/visual/approved/{arg}{ext}',
+      use: {
+        ...devices['Desktop Chrome'],
         launchOptions: { args: ['--enable-unsafe-swiftshader'] },
       },
     },
