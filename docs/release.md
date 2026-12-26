@@ -88,7 +88,7 @@ frame submission and tooltip updates in the browser. Physical display
 latency is outside these measurements. Zoom uses a synthetic wheel event
 on each animation frame. Orbit and hover use Playwright pointer input.
 
-| Metric | Station, 10,937 parts | Stress, 100,000 parts |
+| Standard five-run benchmark | Station, 10,937 parts | Stress, 100,000 parts |
 | --- | ---: | ---: |
 | Interactive overview, median / p95 | 406 / 600 ms | 418 / 510 ms |
 | Orbit, median FPS | 59.9 | 59.9 |
@@ -104,8 +104,8 @@ on each animation frame. Orbit and hover use Playwright pointer input.
 | Peak triangles including shadows | 1,983,748 | 2,231,112 |
 | Highest graphics memory estimate | 99 MiB | 98 MiB |
 
-Close-view samples stayed within the typical budgets of 500 calls and
-two million triangles. Shadow redraws exceeded the call budget on both
+In the standard five runs, close-view samples stayed within the typical
+budgets of 500 calls and two million triangles. Shadow redraws exceeded the call budget on both
 fixtures and the triangle budget on stress. The stress run also exceeded
 four simultaneous requests when counting requests the browser was still
 cancelling. The [scheduler](../frontend/src/app/rendering/streaming/scene-streamer.ts)
@@ -131,6 +131,20 @@ completed with every required hover sample.
 | Backing storage, MiB | 3.80 / 3.80 / 3.80 | 2.85 / 2.86 / 2.88 |
 | Live buffers | 914 / 915 / 915 | 1,635 / 1,668 / 1,668 |
 | Vertex arrays | 789 / 792 / 792 | 2,918 / 3,058 / 3,103 |
+
+The supplemental runs produced different close views and peak frames.
+The station reached 523 calls in a close view, above the 500-call
+target. The highest stress frame counts across all tests came from this
+run, with 1,031 calls and 2,637,192 triangles including shadows. These
+are independent maxima and can occur on different frames.
+
+| Supplemental 30-cycle check | Station | Stress |
+| --- | ---: | ---: |
+| Maximum close-view draw calls | 523 | 45 |
+| Maximum close-view triangles | 1,559,656 | 296,640 |
+| Peak draw calls including shadows | 633 | 1,031 |
+| Peak triangles including shadows | 1,821,292 | 2,637,192 |
+| Most overlapping requests including / excluding cancellations | 4 / 4 | 5 / 4 |
 
 The stress viewer retained additional chunks. At cycle 11 it added three
 chunks, 240 parts and 33 buffers. The station heap grew by 0.67 MiB even

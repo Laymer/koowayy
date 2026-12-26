@@ -15,8 +15,8 @@ results and caveats. All files here describe the public synthetic fixtures.
 ## Repeat-route memory check
 
 [memory-station.json](memory-station.json) and [memory-stress.json](memory-stress.json)
-are supplemental, with one context per fixture. Use a disposable copy
-of `e2e/benchmark.mjs` alongside the original. For this test change the
+are supplemental, with one context per fixture. Copy
+`e2e/benchmark.mjs` to `e2e/repeat.mjs`. In the copy, change the
 assembly index in `measure` from `i % children.length` to
 `(i % 10) % children.length`. This revisits the same destinations on
 passes two and three even when the stress fixture has more than ten
