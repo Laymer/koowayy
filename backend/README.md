@@ -178,6 +178,7 @@ individual triangles or collisions between pairs of fasteners. Visually
 inspect remaining intersections. The four discharge supports retain their
 original `SUP-3250` tags for existing links, with their centres now at
 3,100 mm along the run to clear the flange bolts. The joint browser journeys in CI run with
-`KOOWAYY_FIXTURE=joint`. The backend suite also upgrades a disposable joint
+`KOOWAYY_FIXTURE=joint`. The startup test selects the joint explicitly even if
+the shell exports a different fixture. The backend suite also upgrades a disposable joint
 database, installs the station twice and verifies scene membership, HTTP
 navigation, catalogue occurrences and model delivery.

@@ -63,6 +63,7 @@ class KoowayyApplicationTest {
               KoowayyApplication.class,
               "--spring.profiles.active=migrate",
               "--koowayy.seed.enabled=true",
+              "--koowayy.fixture=joint",
               "--koowayy.models.directory=" + models,
               "--spring.main.web-application-type=none",
               "--spring.datasource.url=" + url,
