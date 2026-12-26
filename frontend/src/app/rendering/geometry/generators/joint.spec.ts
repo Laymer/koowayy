@@ -1,5 +1,13 @@
 import { Vector3 } from 'three';
-import { expectClosed, expectSoundMesh, generate, geometryOf, rayHits, volumeMm3 } from './testing';
+import {
+  expectClosed,
+  expectSoundMesh,
+  generate,
+  geometryOf,
+  grooveVolumeMm3,
+  rayHits,
+  volumeMm3,
+} from './testing';
 
 const CASES = {
   flange: {
@@ -60,7 +68,10 @@ describe.each(Object.entries(CASES))('%s generator', (name, expected) => {
 
   it.each([2, 3, 4] as const)('is a closed solid with outward faces at level %d', async (level) => {
     const measured = volumeMm3(geometryOf(await generate(name, expected.parameters, { level })));
-    expect(Math.abs(measured / expected.volume - 1)).toBeLessThan(level === 4 ? 0.02 : 0.12);
+    const grooves = name === 'hex-bolt' && level === 4 ? grooveVolumeMm3(16, 2, 44) : 0;
+    expect(Math.abs(measured / (expected.volume - grooves) - 1)).toBeLessThan(
+      level === 4 ? 0.02 : 0.12,
+    );
   });
 
   it('is a sound, closed mesh', async () => {

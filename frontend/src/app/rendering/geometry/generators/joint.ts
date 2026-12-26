@@ -6,6 +6,7 @@ import {
   Generator,
   GeneratorGroup,
 } from './generator';
+import { chamferedHexagon, showsFastenerDetail, threadedShank } from './hardware';
 import { readParameters, requireThat } from './parameters';
 import { circle, hexagon, prism } from './prism';
 import { combine } from './solids';
@@ -81,12 +82,14 @@ const hexBolt: Generator = (parameters, level) => {
   requireThat(p.headAcrossFlatsMm > p.threadDiameterMm, 'the head is narrower than the shank');
   requireThat(p.threadLengthMm <= p.lengthMm, 'the thread is longer than the bolt');
   requireThat(p.pitchMm < p.threadDiameterMm, 'the pitch is larger than the thread');
-  const head = prism(hexagon(p.headAcrossFlatsMm), [], 0, p.headHeightMm);
-  const shank = prism(
-    circle(p.threadDiameterMm / 2, circleSegments(level) / 2),
-    [],
+  const head = showsFastenerDetail(level)
+    ? chamferedHexagon(p.headAcrossFlatsMm, p.headHeightMm)
+    : prism(hexagon(p.headAcrossFlatsMm), [], 0, p.headHeightMm);
+  const shank = threadedShank(
+    { diameter: p.threadDiameterMm, pitch: p.pitchMm, threadLength: p.threadLengthMm },
     -p.lengthMm,
     0,
+    level,
   );
   return {
     geometry: fromMillimetres(combine([head, shank])),
@@ -106,12 +109,17 @@ const hexNut: Generator = (parameters, level) => {
   requireThat(p.pitchMm < p.threadDiameterMm, 'the pitch is larger than the thread');
   return {
     geometry: fromMillimetres(
-      prism(
-        hexagon(p.acrossFlatsMm),
-        [circle(p.threadDiameterMm / 2, circleSegments(level) / 2)],
-        0,
-        p.heightMm,
-      ),
+      showsFastenerDetail(level)
+        ? chamferedHexagon(p.acrossFlatsMm, p.heightMm, {
+            bore: p.threadDiameterMm,
+            chamferBottom: true,
+          })
+        : prism(
+            hexagon(p.acrossFlatsMm),
+            [circle(p.threadDiameterMm / 2, circleSegments(level) / 2)],
+            0,
+            p.heightMm,
+          ),
     ),
     attachments: [axisAttachment('bearing', 0, false), axisAttachment('top', p.heightMm, true)],
   };
