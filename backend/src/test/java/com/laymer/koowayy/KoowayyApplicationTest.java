@@ -19,7 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 
 class KoowayyApplicationTest {
   // Official postgres:19 multi-platform manifest.
-  private static final String POSTGRES =
+  static final String POSTGRES =
       "postgres@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8";
 
   @Test
