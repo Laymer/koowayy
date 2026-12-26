@@ -1,0 +1,154 @@
+# Koowayy architecture
+
+Koowayy serves a read-only 3D plant viewer and a shared parts catalogue.
+Spring Boot serves the Angular shell and the API from [one origin](adr/0001-single-origin.md).
+PostgreSQL holds the engineering records, approved model bytes and prepared scenes.
+
+```text
+Flyway + reviewed models + fixture builders
+                    │ migrator writes during initialization
+                    ▼
+                PostgreSQL
+                    ▲ runtime reads via JDBC
+                    │
+              Spring Boot
+                    ▲ session cookie, JSON and GLB over HTTP
+                    │
+             Angular + Three.js
+```
+
+The same application image runs twice. The non-web `migrate` profile applies
+[Flyway migrations](../backend/src/main/resources/db/migration), provisions the
+viewer when configured, imports reviewed models and optionally seeds a plant.
+The HTTP process starts after initialization succeeds. It runs with Flyway
+disabled and a [separate database login](adr/0002-postgresql.md). Readiness
+includes database connectivity. Liveness stays independent of the database.
+
+## From catalogue to physical part
+
+```text
+plant ──< assembly ──< part_instance >── part_definition >── part_category
+            │                                  ├────────> material
+            └──< child assembly                └────────> geometry_generator
+                                                          or model_asset ── model_content
+```
+
+The fork marks the many side. A root assembly has no parent. Composite
+foreign keys keep children and instances within their plant. PostgreSQL
+checks the final hierarchy after each insert or update statement and
+serializes competing parent changes per plant to prevent cycles.
+
+A definition describes a reusable design. For example, four installed
+impellers and the spare on the maintenance bench share one definition
+and one GLB. Each instance has its own UUID, engineering code, local pose
+and properties. A category supplies a schema and display metadata for
+definition-specific properties. Geometry comes from a registered generator
+and version with validated parameters, or from an approved model with
+verified content.
+
+Failure probabilities are synthetic percentages per day, month or year.
+An instance overrides both percentage and period together. Zero is a valid
+override. Otherwise the server returns the definition default. The API
+identifies the source as `INSTANCE_OVERRIDE` or `DEFINITION_DEFAULT`.
+
+## Coordinates and geometry
+
+Use right-handed coordinates with +Y up. The station origin lies on the
+floor, X runs along the headers and +Z points toward maintenance.
+Seed builders use millimetres. The writer divides positions by 1,000 for
+storage. Database and API positions, bounds and model coordinates use
+metres. Definition length, height and width span X, Y and Z in millimetres.
+
+Local rotations use XYZ Euler angles in degrees. Convert to radians for
+trigonometry. With column vectors, `local = T × Rx × Ry × Rz` and
+`world = parentWorld × local`. Scene matrices contain 16 column-major
+numbers with translation at indices 12–14. Apply a scene world matrix
+directly. Applying ancestor transforms again would move the part twice.
+
+The [geometry contracts](../contracts/geometry/README.md) specify each
+origin and connection direction. For example, a flange starts at its
+sealing face and extends along −Y. Transform connection points with the
+full matrix and directions with its rotation. The
+[nested transform fixture](../contracts/examples/TransformFixture.json)
+checks the order of rotations and translations.
+
+## Deterministic generation
+
+Set `KOOWAYY_SEED_ENABLED=true` on the initializer and choose
+`KOOWAYY_FIXTURE`. Compose selects `station` by default.
+
+| Fixture | Inventory and purpose |
+| --- | --- |
+| `joint` | 35 parts in one DN100 joint for integration tests |
+| `station` | Seven systems covering the heating circuits, heat transfer, pressure management, structure, instruments and maintenance |
+| `stress` | 100,000 parts (10 rows × 25 bays × 5 valve lines × 80 parts) for [scene benchmarks](scene-benchmark.md) |
+
+The [builders](../backend/src/main/java/com/laymer/koowayy/bootstrap)
+derive UUIDs from the entity kind and stable code. Assembly and instance
+keys include the plant code. Upgrading the joint to the station preserves
+links such as `J-101-B01` while moving the joint to the maintenance bench.
+Use an isolated database for the stress fixture.
+
+`StationInventory` checks the station hierarchy, stock references,
+geometry, counts and connection alignment. It hashes sorted inventory
+records for comparison across runs. `StationWriter` writes parents and
+places parts in batches of 1,000. The stress generator builds one row at a
+time. The seed transaction includes scene publication.
+
+## Scene publication and retrieval
+
+[SceneBuilder](../backend/src/main/java/com/laymer/koowayy/scene/SceneBuilder.java)
+composes transforms from roots to leaves, then accumulates counts and
+world bounds back up the tree. `assembly_summary` stores those results.
+The scene tree groups assemblies and splits oversized groups along their
+widest world axis.
+
+1. Fetch `GET /api/v1/plants/{id}/scene`. The `scene_manifest` supplies the
+   camera, root assemblies, box proxies and root chunk descriptors.
+2. Follow `/api/v1/plants/{id}/scene/chunks/{chunkId}?revision={sceneRevision}`.
+   Each `scene_chunk` contains its own assembly, definition and material
+   references. A descriptor counts direct instances only, at most 512.
+3. Refine visible regions using child bounds and `geometricErrorM`.
+   Replace a coarse proxy as its assembly loads. Keep parent instances
+   visible when adding child detail such as L4 fasteners. Each physical
+   part belongs to exactly one chunk. Leaves have zero geometric error.
+
+`SceneStore` stages the projections, checks complete coverage and publishes
+them atomically. An unchanged rebuild preserves the revision. Changes or
+repairs advance it, even if all scene tables lost their rows and the plant
+still carries its published bounds. A failed rebuild rolls back. On HTTP
+409 `SCENE_REVISION_CHANGED`, discard stale chunks and fetch a new manifest.
+
+## API and access control
+
+The [OpenAPI contract](../contracts/openapi/openapi.yaml) defines UUIDs,
+payloads and errors under `/api/v1`. Run `npm ci && npm test` in
+`contracts/` to validate the schemas, examples and transforms.
+
+| Viewer action | GET path relative to the API root |
+| --- | --- |
+| Browse plant roots and children | `/plants`, `/plants/{id}/assemblies` with optional `parentId` |
+| Inspect a placement | `/plants/{id}/parts/{partId}` |
+| Locate a selection | Append `/location` for current `scene_chunk_member` bounds and the root-to-parent assembly path |
+| Find reusable designs | `/catalogue/definitions` with `q`, `categoryId`, `materialId` and `sort` |
+| Find placements of a design | `/catalogue/definitions/{id}/instances` |
+| Load an approved GLB | `/models/{assetId}` returns `model/gltf-binary` with private, no-store caching |
+
+Definition and occurrence pages start at zero and default to 25 entries
+with a maximum of 100. Errors use `application/problem+json`.
+
+Spring Security allows public access to the shell, CSRF bootstrap and
+health probes. Engineering data and model requests require `VIEWER`.
+The [session flow](../contracts/openapi/README.md) uses form login,
+an HttpOnly session cookie and an `X-XSRF-TOKEN` header for POST requests.
+Login rotates the session ID. Refresh CSRF after login and clear private
+client data on logout or expiry. Sessions and login throttling are local
+to one process. Five failed attempts from an address within a minute
+trigger HTTP 429 with `Retry-After`.
+
+The initializer stores a salted PBKDF2-HMAC-SHA256 password hash in
+`app_user` and grants membership through `user_role`. The runtime role
+has SELECT access. [Model registration](../backend/ASSETS.md) checks
+the processed digest and embedded GLB data before storing immutable bytes.
+The serving endpoint checks approval on each request. Missing or revoked
+models return HTTP 404 to an authenticated viewer.

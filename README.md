@@ -8,40 +8,33 @@ Angular and Spring Boot serve the application on one origin with PostgreSQL 19.
 ## Start locally
 
 Use Linux containers with Docker Engine or Docker Desktop, Buildx and
-Docker Compose. WSL users should enable Docker Desktop integration for
-their distribution. Set a viewer password as described below before the first launch.
-Run these commands in the repository root.
+Docker Compose. On WSL, enable Docker Desktop integration for your distribution.
+The container build supplies Java and Node. Choose a unique viewer password
+of at least 12 characters. In Bash, run the following from the directory
+where you want the checkout.
 
-```sh
+```bash
+git clone https://github.com/Laymer/koowayy.git
+cd koowayy
 ./scripts/preflight.sh
-docker compose up --build --wait
-docker compose ps
-```
-
-Open [Facilities](http://127.0.0.1:8080/plants) or check
-[readiness](http://127.0.0.1:8080/actuator/health/readiness).
-The default port is bound to loopback. For parallel installations, copy
-`.env.example` to `.env` and choose a unique project name and port.
-Host Java, Node, kind and kubectl are optional for this demonstration.
-
-PostgreSQL generates separate passwords for the migrator and runtime roles
-during provisioning. The database and passwords live in three project-scoped
-volumes. Keep these volumes together. PostgreSQL has no published host port.
-The one-shot `initialize` service runs Flyway before the web process starts.
-An exit code of zero is expected.
-
-## Provision a local viewer
-
-Set `KOOWAYY_VIEWER_PASSWORD` in the shell or your ignored `.env` file before
-starting Compose. Use a unique random value of at least 12 characters. For
-example, in Bash or Zsh, read the password without saving it in shell history.
-
-```sh
-read -rs KOOWAYY_VIEWER_PASSWORD
+read -rsp 'Viewer password: ' KOOWAYY_VIEWER_PASSWORD
 export KOOWAYY_VIEWER_PASSWORD
 docker compose up --build --wait
 unset KOOWAYY_VIEWER_PASSWORD
+docker compose ps --all
 ```
+
+Open [Facilities](http://127.0.0.1:8080/plants) and sign in as **viewer**.
+If the page is unavailable, check [readiness](http://127.0.0.1:8080/actuator/health/readiness)
+and inspect the logs below. A successful `initialize` service exits with
+code zero. The web service and PostgreSQL should be healthy.
+
+The default port binds to loopback. For parallel installations, copy
+`.env.example` to `.env` and choose a unique project name and port.
+PostgreSQL has no published host port. Its data and the two generated
+database passwords live in three volumes. Keep them together.
+
+## Viewer accounts
 
 Initialization creates the `viewer` account or updates its password. An empty
 value leaves existing accounts unchanged and creates no account on a fresh
@@ -96,3 +89,16 @@ The [kind guide](docs/kubernetes.md) covers a single-node installation,
 loopback access, monitoring, rollout recovery, verified PostgreSQL backups
 and explicit teardown. It uses the Compose application image and the same
 PostgreSQL digest.
+
+## Guides
+
+- [Architecture and API](docs/architecture.md) covers data ownership, transforms,
+  geometry generation, progressive loading and security.
+- [Development and operations](docs/operations.md) covers host builds, version
+  pins, Compose troubleshooting and a restore into a fresh project.
+- [Benchmarking](docs/scene-benchmark.md) runs authenticated traversals of
+  both the station and a separate 100,000-part stress fixture.
+- [Model provenance](assets/README.md) records the original impeller, its
+  reproducible build and current licensing status.
+- [Release notes and verification](docs/release.md) tracks limitations,
+  acceptance evidence and outstanding release decisions.
