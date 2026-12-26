@@ -120,8 +120,8 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
     await page.emulateMedia({ reducedMotion });
     await page.goto(`/plants/${api.catalogue.plant.id}?part=${BOLT_IDS[4]}`);
     await expect(partsShown(page)).toBeVisible();
-    // Count the pictures that are drawn between two standing views.
-    const frames = await page.evaluate(async () => {
+    // Observe the pictures that are drawn between two standing views.
+    const { frames, lastMs } = await page.evaluate(async () => {
       const draw = WebGL2RenderingContext.prototype.clear;
       const times = new Set<number>();
       const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -132,17 +132,21 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
         requestAnimationFrame(count);
       };
       requestAnimationFrame(count);
+      const started = performance.now();
+      let lastMs = 0;
       WebGL2RenderingContext.prototype.clear = function (mask: number) {
         times.add(frame);
+        lastMs = performance.now() - started;
         draw.call(this, mask);
       };
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
       await pause(1200);
       WebGL2RenderingContext.prototype.clear = draw;
-      return times.size;
+      return { frames: times.size, lastMs };
     });
     expect(frames).toBeGreaterThan(0);
     if (reducedMotion === 'reduce') expect(frames).toBeLessThanOrEqual(3);
-    else expect(frames).toBeGreaterThan(3);
+    // A movement takes 450 ms. How many pictures fit into it depends on the speed of the computer.
+    else expect(lastMs).toBeGreaterThan(400);
   });
 }
