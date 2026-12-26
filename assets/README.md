@@ -33,13 +33,13 @@ and [pump skid](https://www.innerscene.com/tools/library/3d-parts/centrifugal-pu
 from plan section 10.3 were reviewed on 26 December 2026. The part page and the
 [library terms](https://www.innerscene.com/tools/library/terms) state CC0 1.0. The server answered
 the scripted download with a placeholder that says "Bulk downloads are not allowed", so nothing from
-the library is used here. Plan section 10.4 still asks for a free model with a verified licence.
-To close this gap, a person can download a part in the browser and add it with its record.
+the library is used here. Laymer dropped the requirement for a freely licensed model on
+26 December 2026, so none is missing.
 
 ## Licences
 
-The project has no source-code licence yet (plan section 2.3), and this also applies to its own
-models. Records of such models use `LicenseRef-koowayy-original`: no public licence has been granted.
+Laymer decided on 26 December 2026 that the project stays without a public licence. This also
+applies to its own models. Records of such models use `LicenseRef-koowayy-original`: no public licence has been granted.
 
 ## Adding a model
 
