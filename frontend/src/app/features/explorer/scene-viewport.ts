@@ -55,11 +55,13 @@ export class SceneViewport {
   protected readonly statusText = computed(() => {
     const { phase, loadedParts, totalParts, failedParts } = this.status();
     if (phase === 'failed') return 'Loading failed';
-    if (phase === 'loading') {
-      return `Loading ${formatNumber(loadedParts)} of ${formatNumber(totalParts)} parts…`;
-    }
+    const loaded =
+      loadedParts === totalParts
+        ? formatNumber(loadedParts)
+        : `${formatNumber(loadedParts)} of ${formatNumber(totalParts)}`;
+    if (phase === 'loading') return `Loading, ${loaded} parts shown…`;
     const failed = failedParts > 0 ? `, ${formatNumber(failedParts)} cannot be shown` : '';
-    return `${formatNumber(loadedParts)} parts loaded${failed}`;
+    return `${loaded} parts shown${failed}`;
   });
   constructor() {
     effect((onCleanup) => {
@@ -114,7 +116,7 @@ export class SceneViewport {
   }
 
   protected retry(): void {
-    void this.viewer()?.load();
+    this.viewer()?.retry();
   }
 
   protected showOverview(): void {

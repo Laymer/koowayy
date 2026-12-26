@@ -110,15 +110,33 @@ function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => Sce
     const { x, y } = world.clone().project(camera);
     return { clientX: ((x + 1) / 2) * WIDTH, clientY: ((1 - y) / 2) * HEIGHT };
   };
-  const send = (type: string, world: Vector3, offset = 0) => {
+  const send = (type: string, world: Vector3, offset = 0, detail = 0) => {
     draw(); // The camera turns to its target when a frame is drawn.
     const { clientX, clientY } = toScreen(world);
     canvas.dispatchEvent(
-      new PointerEvent(type, { clientX: clientX + offset, clientY, pointerType: 'mouse' }),
+      new PointerEvent(type, { clientX: clientX + offset, clientY, pointerType: 'mouse', detail }),
     );
     draw();
   };
-  return { viewer, statuses, pins, manifest, chunk, draw, send, camera, hovered: () => hovered };
+  /** Like a browser, which also sends `click` after dragging. */
+  const click = (world: Vector3, { offset = 0, count = 1 } = {}) => {
+    send('pointerdown', world);
+    send('pointerup', world, offset);
+    send('click', world, offset, count);
+    if (count === 2) send('dblclick', world, offset, count);
+  };
+  return {
+    viewer,
+    statuses,
+    pins,
+    manifest,
+    chunk,
+    draw,
+    send,
+    click,
+    camera,
+    hovered: () => hovered,
+  };
 }
 
 /** Centre of the top of a bolt head. */
@@ -202,14 +220,30 @@ describe('SceneViewer', () => {
     viewer.destroy();
   });
 
-  it('pins on click but not after a drag', async () => {
-    const { viewer, send, pins } = setup();
+  it('focuses what the first click of a double click hit, even if the canvas moved since', async () => {
+    const { viewer, click, pins, draw, camera } = setup();
     await viewer.load();
-    send('pointerdown', boltHead(1));
-    send('pointerup', boltHead(1), 40);
+    const { canvas } = internals(viewer).engine;
+    click(boltHead(1));
+    // The inspector opens, so the same place on the screen shows something else.
+    canvas.getBoundingClientRect = () => new DOMRect(300, 0, WIDTH, HEIGHT);
+    click(boltHead(1), { count: 2 });
+    draw();
+    expect(pins.map(hitId)).toEqual([BOLT_IDS[1]]);
+    const { x, z } = boltOffset(1);
+    const { target } = internals(viewer).engine.rig.controls;
+    expect(target.x - JOINT_POSITION[0]).toBeCloseTo(x, 3);
+    expect(target.z - JOINT_POSITION[2]).toBeCloseTo(z, 3);
+    expect(camera.position.distanceTo(target)).toBeLessThan(0.3);
+    viewer.destroy();
+  });
+
+  it('pins on click but not after a drag', async () => {
+    const { viewer, click, pins } = setup();
+    await viewer.load();
+    click(boltHead(1), { offset: 40 });
     expect(pins).toHaveLength(0);
-    send('pointerdown', boltHead(1));
-    send('pointerup', boltHead(1), 1);
+    click(boltHead(1), { offset: 1 });
     expect(pins.map(hitId)).toEqual([BOLT_IDS[1]]);
     viewer.destroy();
   });
@@ -265,14 +299,27 @@ describe('SceneViewer', () => {
   });
 
   it('gives up when the scene revision keeps changing', async () => {
-    const { viewer, statuses, manifest } = setup({
+    let stale = true;
+    const { viewer, statuses, manifest, draw } = setup({
       chunk: () => {
-        throw new StaleSceneError();
+        if (stale) throw new StaleSceneError();
+        return jointChunk(PLANT);
       },
     });
     await viewer.load();
     expect(manifest).toHaveBeenCalledTimes(4);
     expect(statuses.at(-1)?.phase).toBe('failed');
+
+    // Drawing further frames must not start again. Only the user can.
+    draw();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(manifest).toHaveBeenCalledTimes(4);
+    expect(statuses.at(-1)?.phase).toBe('failed');
+    stale = false;
+    viewer.retry();
+    await vi.waitFor(() => {
+      expect(statuses.at(-1)).toMatchObject({ phase: 'ready', loadedParts: 35 });
+    });
     viewer.destroy();
   });
 
@@ -360,6 +407,33 @@ describe('SceneViewer', () => {
     expect(viewer.partsOf(JOINT_ID)).toHaveLength(35);
     expect(viewer.partsOf(JOINT_ID)[0]?.instance.instanceCode).toBe('J-101-B01');
     expect(viewer.partsOf('other')).toHaveLength(0);
+    viewer.destroy();
+  });
+
+  it('removes the tint of a box that is replaced under the pointer', async () => {
+    let deliver: (chunk: SceneChunk) => void = () => undefined;
+    const { viewer, send, draw, hovered } = setup({
+      chunk: () =>
+        new Promise<SceneChunk>((resolve) => (deliver = resolve)) as unknown as SceneChunk,
+    });
+    const tints = () => {
+      let count = 0;
+      internals(viewer).engine.content.traverse((object) => {
+        if (object instanceof Mesh && object.material instanceof MeshBasicMaterial) count++;
+      });
+      return count;
+    };
+    const loaded = viewer.load();
+    await new Promise((resolve) => setTimeout(resolve));
+    // A corner of the box, where the round flange leaves empty space.
+    send('pointermove', new Vector3(1.895, 1.034, -2.895));
+    expect(hovered()?.kind).toBe('assembly');
+    expect(tints()).toBe(1);
+    deliver(jointChunk(PLANT));
+    await loaded;
+    draw();
+    expect(hovered()).toBeNull();
+    expect(tints()).toBe(0);
     viewer.destroy();
   });
 });

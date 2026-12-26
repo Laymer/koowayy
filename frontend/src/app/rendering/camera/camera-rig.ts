@@ -148,6 +148,7 @@ export class CameraRig {
       this.transition = null;
       this.camera.position.copy(toPosition);
       this.controls.target.copy(toTarget);
+      this.camera.lookAt(toTarget);
     }
     this.onChange();
   }

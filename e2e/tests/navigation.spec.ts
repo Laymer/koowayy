@@ -18,7 +18,7 @@ const assemblyInspector = (page: Page) =>
 async function open(page: Page, query = ''): Promise<MockApi> {
   const api = await MockApi.install(page, { signedIn: true });
   await page.goto(`/plants/${api.catalogue.plant.id}${query}`);
-  await expect(page.getByText('35 parts loaded', { exact: true })).toBeVisible();
+  await expect(page.getByText('35 parts shown', { exact: true })).toBeVisible();
   return api;
 }
 
