@@ -299,14 +299,27 @@ describe('SceneViewer', () => {
   });
 
   it('gives up when the scene revision keeps changing', async () => {
-    const { viewer, statuses, manifest } = setup({
+    let stale = true;
+    const { viewer, statuses, manifest, draw } = setup({
       chunk: () => {
-        throw new StaleSceneError();
+        if (stale) throw new StaleSceneError();
+        return jointChunk(PLANT);
       },
     });
     await viewer.load();
     expect(manifest).toHaveBeenCalledTimes(4);
     expect(statuses.at(-1)?.phase).toBe('failed');
+
+    // Drawing further frames must not start again. Only the user can.
+    draw();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(manifest).toHaveBeenCalledTimes(4);
+    expect(statuses.at(-1)?.phase).toBe('failed');
+    stale = false;
+    viewer.retry();
+    await vi.waitFor(() => {
+      expect(statuses.at(-1)).toMatchObject({ phase: 'ready', loadedParts: 35 });
+    });
     viewer.destroy();
   });
 

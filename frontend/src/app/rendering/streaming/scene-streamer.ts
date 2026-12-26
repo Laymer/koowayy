@@ -6,7 +6,7 @@ import { ChunkView, SceneResources } from '../scene/chunk-view';
 import { ProxyLayer } from '../scene/proxy-layer';
 import { SceneView } from '../scene/scene-view';
 import { limitConcurrency } from './concurrency';
-import { SceneSource } from './scene-source';
+import { SceneSource, StaleSceneError } from './scene-source';
 import { Visibility } from './visibility';
 
 const MAX_CONCURRENT_REQUESTS = 4;
@@ -196,16 +196,23 @@ export class SceneStreamer {
     const views = results.flatMap((result) =>
       result.status === 'fulfilled' ? [result.value] : [],
     );
-    const failed = results.find((result) => result.status === 'rejected');
-    if (failed || signal.aborted) {
+    const errors = results.flatMap((result) =>
+      result.status === 'rejected' ? [toError(result.reason)] : [],
+    );
+    if (errors.length > 0 || signal.aborted) {
       // A cancelled group may already be loading again, so leave its state alone.
       views.forEach((view) => {
         view.dispose();
       });
-      if (!signal.aborted && failed) {
+      if (!signal.aborted) {
         group.state = 'failed';
         group.request = null;
-        this.failure ??= toError(failed.reason);
+        // A changed scene has to be loaded again, so it matters more than any other failure.
+        this.failure =
+          errors.find((error) => error instanceof StaleSceneError) ??
+          this.failure ??
+          errors[0] ??
+          null;
       }
     } else {
       group.state = 'loaded';

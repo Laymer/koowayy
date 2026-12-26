@@ -73,6 +73,8 @@ export class SceneViewer {
   private positioned = false;
   private sceneBounds: Box3 | null = null;
   private totalParts = 0;
+  /** The scene kept changing while it was loaded. Only the user starts again. */
+  private gaveUp = false;
   private status: SceneStatus | null = null;
   private readonly settled: (() => void)[] = [];
   /** The engine draws its first frame during construction, before anything can be picked. */
@@ -132,6 +134,7 @@ export class SceneViewer {
     this.loading?.abort();
     const loading = new AbortController();
     this.loading = loading;
+    this.gaveUp = false;
     const { signal } = loading;
     try {
       for (let retries = 0; ; retries++) {
@@ -151,13 +154,14 @@ export class SceneViewer {
     } catch (error) {
       if (signal.aborted) return;
       this.loading = null;
+      this.gaveUp = error instanceof StaleSceneError;
       this.report('failed', toError(error));
     }
   }
 
   /** Repeats what failed. Parts that are already shown stay. */
   retry(): void {
-    if (this.sceneBounds) {
+    if (this.sceneBounds && !this.gaveUp) {
       this.streamer.retry();
       this.stream();
     } else {
@@ -246,7 +250,7 @@ export class SceneViewer {
       this.hovered = null;
       if (!this.previewed) this.view.highlight('hover', null);
     }
-    if (streamer.error instanceof StaleSceneError && !this.loading) {
+    if (streamer.error instanceof StaleSceneError && !this.loading && !this.gaveUp) {
       void this.load();
       return;
     }

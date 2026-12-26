@@ -11,6 +11,7 @@ import {
   StationScene,
   systemChunkId,
 } from '../testing/station-scene';
+import { StaleSceneError } from './scene-source';
 import { SceneStreamer } from './scene-streamer';
 
 const HEIGHT = 800;
@@ -22,7 +23,7 @@ interface Request {
   readonly id: string;
   readonly signal: AbortSignal;
   readonly answer: () => Promise<void>;
-  readonly fail: () => Promise<void>;
+  readonly fail: (error?: Error) => Promise<void>;
 }
 
 function setup({ size = SIZE, maxLoadedParts = 100_000 } = {}) {
@@ -56,9 +57,9 @@ function setup({ size = SIZE, maxLoadedParts = 100_000 } = {}) {
                 if (chunk) resolve(chunk);
                 else reject(new Error(`Unknown chunk ${id}`));
               }),
-            fail: () =>
+            fail: (error = new Error('offline')) =>
               finish(() => {
-                reject(new Error('offline'));
+                reject(error);
               }),
           };
           signal.addEventListener('abort', () => {
@@ -251,6 +252,16 @@ describe('SceneStreamer', () => {
     expect(streamer.error).toBeNull();
     expect(visible().parts).toBe(JOINT_PARTS + FASTENERS);
     expect(requested.filter((id) => id === jointChunkId(1, 0))).toHaveLength(2);
+  });
+
+  it('reports a changed scene even after another request failed', async () => {
+    const { look, open, streamer } = setup();
+    await look(joint(0, 0), 6);
+    await open[0]?.fail();
+    expect(streamer.error?.message).toBe('offline');
+    await look(joint(2, 0), 6);
+    await open[0]?.fail(new StaleSceneError());
+    expect(streamer.error).toBeInstanceOf(StaleSceneError);
   });
 
   it('releases everything when it is closed', async () => {
