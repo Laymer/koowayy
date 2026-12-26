@@ -16,7 +16,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** A single triangle with no external resources. */
 public final class TestModel {
-  public static final UUID ID = UUID.fromString("fc40d91c-9c31-45c5-9296-c134ab94b903");
+  public static final UUID ID = UUID.fromString("22b22c0f-d3cb-4339-9eb3-18eb9aa02cba");
 
   private TestModel() {}
 
