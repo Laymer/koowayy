@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import {
   boltOffset,
   JOINT_ID,
@@ -68,15 +68,24 @@ test('an imported model is hovered and pinned like a generated part', async ({ p
   expect(downloads).toBe(1);
 });
 
-test('a failed model download leaves the other parts usable', async ({ page }) => {
-  const api = await installImpeller(page);
-  api.on(`GET /models/${MODEL}`, (route) => MockApi.problem(route, 503, 'SERVICE_UNAVAILABLE'));
-  await open(page, api);
-  await expect(page.getByText('35 of 36 parts shown, 1 cannot be shown')).toBeVisible();
+const failures: Record<string, (route: Route) => Promise<void>> = {
+  'a failed model download': (route) => MockApi.problem(route, 503, 'SERVICE_UNAVAILABLE'),
+  'a file that is not a model': (route) =>
+    route.fulfill({ body: 'not a model', contentType: 'model/gltf-binary' }),
+  'an incomplete model': (route) =>
+    route.fulfill({ body: glb.subarray(0, 4000), contentType: 'model/gltf-binary' }),
+};
+for (const [failure, respond] of Object.entries(failures)) {
+  test(`${failure} leaves the other parts usable`, async ({ page }) => {
+    const api = await installImpeller(page);
+    api.on(`GET /models/${MODEL}`, respond);
+    await open(page, api);
+    await expect(page.getByText('35 of 36 parts shown, 1 cannot be shown')).toBeVisible();
 
-  const { x, z } = boltOffset(0);
-  const bolt = await locate(page, api.catalogue.manifest, [jx + x, jy + 0.035, jz + z]);
-  await page.mouse.move(bolt.x, bolt.y);
-  await expect(page.getByRole('tooltip')).toContainText('J-101-B01');
-  await expect(canvas(page)).toBeVisible();
-});
+    const { x, z } = boltOffset(0);
+    const bolt = await locate(page, api.catalogue.manifest, [jx + x, jy + 0.035, jz + z]);
+    await page.mouse.move(bolt.x, bolt.y);
+    await expect(page.getByRole('tooltip')).toContainText('J-101-B01');
+    await expect(canvas(page)).toBeVisible();
+  });
+}

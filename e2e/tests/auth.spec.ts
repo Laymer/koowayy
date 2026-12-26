@@ -20,6 +20,17 @@ test('signs in, survives a reload and signs out', async ({ page }) => {
   await expect(page).toHaveURL(/\/login\?returnUrl=%2Fcatalogue$/);
 });
 
+for (const path of ['/plants', '/plants/1?part=2', '/catalogue?q=bolt', '/']) {
+  test(`${path} asks anonymous visitors to sign in and requests no data`, async ({ page }) => {
+    const api = await MockApi.install(page);
+    await page.goto(path);
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    await expect(page).toHaveURL(/\/login/);
+    await page.waitForLoadState('networkidle');
+    expect(api.requests.filter((request) => !request.includes(' /auth/'))).toEqual([]);
+  });
+}
+
 test('rejects wrong credentials without saying which part was wrong', async ({ page }) => {
   await MockApi.install(page);
   await page.goto('/login');

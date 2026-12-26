@@ -1,15 +1,11 @@
 import { expect, test } from '@playwright/test';
 import type { Schemas } from '../../support/examples';
-import { signIn } from '../../support/login';
+import { useDeployment } from '../../support/facility';
 
-const password = process.env['E2E_PASSWORD'];
-const username = process.env['E2E_USERNAME'] ?? 'viewer';
-
-test.skip(!password, 'E2E_PASSWORD is not set');
+useDeployment();
 
 test('the tree opens every level down to an assembly with parts', async ({ page }) => {
   await page.goto('/plants');
-  await signIn(page, username, password ?? '');
   await page.getByRole('link', { name: /^Open / }).click();
   await expect(page.getByRole('tree').getByRole('treeitem').first()).toBeVisible();
   const assemblies = `/api/v1${new URL(page.url()).pathname}/assemblies`;

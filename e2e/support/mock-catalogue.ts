@@ -20,8 +20,9 @@ export const PUMP_TRAIN = uuid(6, 2);
 /** A small catalogue with enough bolts for two result pages. Test data only. */
 export class MockCatalogue {
   readonly plant = example('Plant');
-  readonly manifest = jointManifest(this.plant.id);
-  readonly chunk = jointChunk(this.plant.id);
+  // Copies, because tests change them and the originals are shared by all tests of a worker.
+  readonly manifest = structuredClone(jointManifest(this.plant.id));
+  readonly chunk = structuredClone(jointChunk(this.plant.id));
   private readonly categories: Schemas['Category'][] = [
     example('Category'),
     {

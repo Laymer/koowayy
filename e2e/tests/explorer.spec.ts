@@ -147,7 +147,7 @@ test('loads the scene again when its revision changed', async ({ page }) => {
   api.on(chunk, (route) => {
     if (!stale) return route.fulfill({ json: api.catalogue.chunk });
     stale = false;
-    return MockApi.problem(route, 409, 'STALE_SCENE_REVISION');
+    return MockApi.problem(route, 409, 'SCENE_REVISION_CHANGED');
   });
   await page.goto(`/plants/${id}`);
   await expect(page.getByText('35 parts shown', { exact: true })).toBeVisible();
