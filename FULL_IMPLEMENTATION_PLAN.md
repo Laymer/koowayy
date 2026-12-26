@@ -76,7 +76,7 @@ The application must accomplish this without downloading the entire detailed pla
 | Catalogue | Authenticated, browsable and searchable |
 | Authentication | Local Spring Security accounts |
 | Deployment | Docker Compose and kind with kubectl |
-| Sample distribution | Public synthetic seed data and approved free assets |
+| Sample distribution | Public synthetic seed data and approved original or freely licensed assets |
 | Agent ownership | Stable ownership with cross-review |
 | Application permissions | Read-only |
 | Initial repository contents | `FULL_IMPLEMENTATION_PLAN.md` exclusively |
