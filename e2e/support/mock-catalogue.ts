@@ -1,12 +1,14 @@
+import {
+  jointChunk,
+  jointManifest,
+  testId as uuid,
+} from '../../frontend/src/app/rendering/testing/joint-scene';
 import { example, type Schemas } from './examples';
 
 type Definition = Schemas['Definition'];
 type Occurrence = Schemas['Occurrence'];
 
 const occurrence = example('OccurrencePage').items[0] as Occurrence;
-
-const uuid = (group: number, index: number) =>
-  `00000000-0000-4000-8${String(group).padStart(3, '0')}-${String(index).padStart(12, '0')}`;
 
 export const FASTENER = uuid(1, 1);
 export const VALVE = example('Category').id;
@@ -15,6 +17,8 @@ export const BOLT_M16 = uuid(2, 16);
 /** A small catalogue with enough bolts for two result pages. Test data only. */
 export class MockCatalogue {
   readonly plant = example('Plant');
+  readonly manifest = jointManifest(this.plant.id);
+  readonly chunk = jointChunk(this.plant.id);
   private readonly categories: Schemas['Category'][] = [
     example('Category'),
     {
@@ -48,6 +52,8 @@ export class MockCatalogue {
     const path = pathname.replace('/api/v1', '');
     if (path === '/plants') return [this.plant];
     if (path === `/plants/${this.plant.id}`) return this.plant;
+    if (path === `/plants/${this.plant.id}/scene`) return this.manifest;
+    if (path.startsWith(`/plants/${this.plant.id}/scene/chunks/`)) return this.chunk;
     if (path === '/catalogue/categories') return this.categories;
     if (path === '/catalogue/materials') return [example('Material')];
     if (path === '/catalogue/definitions') return this.search(query);

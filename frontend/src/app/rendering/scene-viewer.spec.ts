@@ -1,0 +1,327 @@
+import { InstancedMesh, Matrix4, Texture, Vector3, WebGLRenderer } from 'three';
+import { SceneChunk, SceneManifest } from '../core/contracts/api';
+import { GraphicsBackend, ViewerEngine } from './engine/viewer-engine';
+import { SceneHit, SceneView } from './scene/scene-view';
+import { SceneStatus, SceneViewer } from './scene-viewer';
+import { StaleSceneError } from './streaming/scene-source';
+import {
+  BOLT_IDS,
+  BOLT_PERCENTAGES,
+  boltOffset,
+  JOINT_ID,
+  JOINT_POSITION,
+  jointChunk,
+  jointManifest,
+} from './testing/joint-scene';
+
+const PLANT = '3f2b8c1e-5d4a-4f6b-9a7c-1e2d3c4b5a69';
+const WIDTH = 1000;
+const HEIGHT = 800;
+
+class FakeResizeObserver {
+  observe(): void {
+    // Tests never resize.
+  }
+  disconnect(): void {
+    // Nothing to stop.
+  }
+}
+
+const backend: GraphicsBackend = {
+  createRenderer: () =>
+    ({
+      shadowMap: {},
+      render: () => undefined,
+      setSize: () => undefined,
+      setPixelRatio: () => undefined,
+      dispose: () => undefined,
+      forceContextLoss: () => undefined,
+    }) as unknown as WebGLRenderer,
+  createEnvironment: () => ({ texture: new Texture(), dispose: () => undefined }),
+};
+
+/** Private parts that these tests look at directly. */
+const internals = (viewer: SceneViewer) =>
+  viewer as unknown as { readonly engine: ViewerEngine; readonly view: SceneView };
+
+function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => SceneChunk }> = {}) {
+  let frame: FrameRequestCallback | null = null;
+  vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    frame = callback;
+    return 1;
+  });
+  vi.stubGlobal('cancelAnimationFrame', () => {
+    frame = null;
+  });
+  const container = document.createElement('div');
+  Object.defineProperty(container, 'clientWidth', { value: WIDTH });
+  Object.defineProperty(container, 'clientHeight', { value: HEIGHT });
+
+  const statuses: SceneStatus[] = [];
+  const pins: (SceneHit | null)[] = [];
+  let hovered: SceneHit | null = null;
+  const manifest = vi.fn(source.manifest ?? (() => jointManifest(PLANT)));
+  const chunk = vi.fn(source.chunk ?? (() => jointChunk(PLANT)));
+  const viewer = new SceneViewer(
+    container,
+    {
+      source: {
+        manifest: () => Promise.resolve().then(manifest),
+        chunk: () => Promise.resolve().then(chunk),
+      },
+      backgroundColor: '#1b2024',
+      highlightColors: { hover: '#3cc4b4', selection: '#f2b33d' },
+      animate: false,
+      onStatus: (status) => statuses.push(status),
+      onHover: (hit) => {
+        hovered = hit;
+      },
+      onPin: (hit) => pins.push(hit),
+      onContextChange: () => undefined,
+    },
+    backend,
+  );
+  const canvas = container.querySelector('canvas');
+  if (!canvas) throw new Error('missing canvas');
+  canvas.setPointerCapture = () => undefined; // The simulated pointer is not a real one.
+  canvas.releasePointerCapture = () => undefined;
+  canvas.getBoundingClientRect = () => new DOMRect(0, 0, WIDTH, HEIGHT);
+
+  const draw = () => {
+    for (let i = 0; i < 300 && frame; i++) {
+      const current = frame;
+      frame = null;
+      current(0);
+    }
+  };
+  const { camera } = internals(viewer).engine.rig;
+  const toScreen = (world: Vector3) => {
+    camera.updateMatrixWorld();
+    const { x, y } = world.clone().project(camera);
+    return { clientX: ((x + 1) / 2) * WIDTH, clientY: ((1 - y) / 2) * HEIGHT };
+  };
+  const send = (type: string, world: Vector3, offset = 0) => {
+    draw(); // The camera turns to its target when a frame is drawn.
+    const { clientX, clientY } = toScreen(world);
+    canvas.dispatchEvent(
+      new PointerEvent(type, { clientX: clientX + offset, clientY, pointerType: 'mouse' }),
+    );
+    draw();
+  };
+  return { viewer, statuses, pins, manifest, chunk, draw, send, camera, hovered: () => hovered };
+}
+
+/** Centre of the top of a bolt head. */
+const boltHead = (index: number) => {
+  const { x, z } = boltOffset(index);
+  return new Vector3(x, 0.035, z).add(new Vector3(...JOINT_POSITION));
+};
+const hitId = (hit: SceneHit | null | undefined) => hit?.id;
+
+describe('SceneViewer', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('loads all 35 parts of the joint', async () => {
+    const { viewer, statuses } = setup();
+    await viewer.load();
+    expect(statuses[0]).toMatchObject({ phase: 'loading', loadedParts: 0 });
+    expect(statuses.at(-1)).toEqual({
+      phase: 'ready',
+      loadedParts: 35,
+      totalParts: 35,
+      failedParts: 0,
+    });
+    viewer.destroy();
+  });
+
+  it('places each bolt in a flange hole', async () => {
+    const { viewer } = setup();
+    await viewer.load();
+    const origin = new Vector3(...JOINT_POSITION);
+    BOLT_IDS.forEach((id, i) => {
+      const hit = internals(viewer).view.findPart(id);
+      const center =
+        hit && internals(viewer).view.boundsOf(hit)?.getCenter(new Vector3()).sub(origin);
+      expect(center?.x).toBeCloseTo(boltOffset(i).x, 6);
+      expect(center?.z).toBeCloseTo(boltOffset(i).z, 6);
+    });
+    viewer.destroy();
+  });
+
+  it('identifies every bolt under the pointer, with its own probability', async () => {
+    const { viewer, send, hovered, manifest, chunk } = setup();
+    await viewer.load();
+    BOLT_IDS.forEach((id, i) => {
+      send('pointermove', boltHead(i));
+      const hit = hovered();
+      expect(hitId(hit)).toBe(id);
+      expect(hit?.kind === 'part' && hit.part.instance.failureProbability.percent).toBe(
+        BOLT_PERCENTAGES[i],
+      );
+    });
+    expect(manifest).toHaveBeenCalledTimes(1);
+    expect(chunk).toHaveBeenCalledTimes(1);
+    viewer.destroy();
+  });
+
+  it('does not report a part in empty space inside its bounds', async () => {
+    const { viewer, send, hovered, camera } = setup();
+    await viewer.load();
+    // Look straight down through the bore of both flanges and the gasket.
+    const center = new Vector3(...JOINT_POSITION);
+    camera.position.copy(center).add(new Vector3(0, 1, 0.0001));
+    internals(viewer).engine.rig.controls.target.copy(center);
+    internals(viewer).engine.requestRender();
+    send('pointermove', center);
+    send('pointermove', center);
+    expect(hovered()).toBeNull();
+    viewer.destroy();
+  });
+
+  it('updates the hover when the camera moves under a still pointer', async () => {
+    const { viewer, send, hovered, draw } = setup();
+    await viewer.load();
+    send('pointermove', boltHead(0));
+    expect(hitId(hovered())).toBe(BOLT_IDS[0]);
+    viewer.selectPart(BOLT_IDS[4] ?? null);
+    viewer.focusSelection();
+    draw();
+    expect(hitId(hovered())).not.toBe(BOLT_IDS[0]);
+    viewer.destroy();
+  });
+
+  it('pins on click but not after a drag', async () => {
+    const { viewer, send, pins } = setup();
+    await viewer.load();
+    send('pointerdown', boltHead(1));
+    send('pointerup', boltHead(1), 40);
+    expect(pins).toHaveLength(0);
+    send('pointerdown', boltHead(1));
+    send('pointerup', boltHead(1), 1);
+    expect(pins.map(hitId)).toEqual([BOLT_IDS[1]]);
+    viewer.destroy();
+  });
+
+  it('never changes instance colours or matrices for highlights', async () => {
+    const { viewer, send } = setup();
+    await viewer.load();
+    const meshes: InstancedMesh[] = [];
+    internals(viewer).engine.content.traverse((object) => {
+      if (object instanceof InstancedMesh) meshes.push(object as InstancedMesh);
+    });
+    const versions = meshes.map(({ instanceMatrix }) => instanceMatrix.version);
+    BOLT_IDS.forEach((_, i) => {
+      send('pointermove', boltHead(i));
+    });
+    viewer.selectPart(BOLT_IDS[0] ?? null);
+    expect(meshes.map(({ instanceMatrix }) => instanceMatrix.version)).toEqual(versions);
+    expect(meshes.every(({ instanceColor }) => instanceColor === null)).toBe(true);
+    viewer.destroy();
+  });
+
+  it('shows the assembly as a box until its parts are loaded', async () => {
+    let deliver: (chunk: SceneChunk) => void = () => undefined;
+    const { viewer, send, hovered } = setup({
+      chunk: () =>
+        new Promise<SceneChunk>((resolve) => (deliver = resolve)) as unknown as SceneChunk,
+    });
+    const loaded = viewer.load();
+    await new Promise((resolve) => setTimeout(resolve));
+    send('pointermove', new Vector3(...JOINT_POSITION));
+    expect(hovered()).toMatchObject({ kind: 'assembly', id: JOINT_ID });
+
+    deliver(jointChunk(PLANT));
+    await loaded;
+    send('pointermove', boltHead(0));
+    expect(hovered()?.kind).toBe('part');
+    viewer.destroy();
+  });
+
+  it('starts again when the scene revision changed', async () => {
+    let revision = 1;
+    const { viewer, statuses, manifest } = setup({
+      manifest: () => jointManifest(PLANT, revision),
+      chunk: () => {
+        if (revision++ === 1) throw new StaleSceneError();
+        return jointChunk(PLANT, revision);
+      },
+    });
+    await viewer.load();
+    expect(manifest).toHaveBeenCalledTimes(2);
+    expect(statuses.at(-1)).toMatchObject({ phase: 'ready', loadedParts: 35 });
+    viewer.destroy();
+  });
+
+  it('gives up when the scene revision keeps changing', async () => {
+    const { viewer, statuses, manifest } = setup({
+      chunk: () => {
+        throw new StaleSceneError();
+      },
+    });
+    await viewer.load();
+    expect(manifest).toHaveBeenCalledTimes(4);
+    expect(statuses.at(-1)?.phase).toBe('failed');
+    viewer.destroy();
+  });
+
+  it('reports a failed request and can load again', async () => {
+    let fail = true;
+    const { viewer, statuses } = setup({
+      chunk: () => {
+        if (fail) throw new Error('offline');
+        return jointChunk(PLANT);
+      },
+    });
+    await viewer.load();
+    expect(statuses.at(-1)).toMatchObject({ phase: 'failed', error: new Error('offline') });
+    fail = false;
+    await viewer.load();
+    expect(statuses.at(-1)).toMatchObject({ phase: 'ready', loadedParts: 35 });
+    viewer.destroy();
+  });
+
+  it('draws the other parts when one geometry is unknown', async () => {
+    const report = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const chunk = structuredClone(jointChunk(PLANT));
+    for (const definition of Object.values(chunk.definitions)) {
+      if (definition.code === 'WA-M16') {
+        definition.geometry = { type: 'GENERATED', generator: 'none', version: 1, parameters: {} };
+      }
+    }
+    const { viewer, statuses } = setup({ chunk: () => chunk });
+    await viewer.load();
+    expect(statuses.at(-1)).toMatchObject({ phase: 'ready', loadedParts: 19, failedParts: 16 });
+    expect(report).toHaveBeenCalledTimes(1);
+    report.mockRestore();
+    viewer.destroy();
+  });
+
+  it('releases every resource when destroyed, also while loading', async () => {
+    const complete = setup();
+    await complete.viewer.load();
+    expect(complete.viewer.resourceCounts).toEqual({ geometries: 5, materials: 3 });
+    complete.viewer.destroy();
+    expect(complete.viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
+
+    const interrupted = setup();
+    const loading = interrupted.viewer.load();
+    interrupted.viewer.destroy();
+    await loading;
+    expect(interrupted.viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
+    expect(interrupted.statuses.at(-1)?.phase).toBe('loading');
+  });
+
+  it('keeps the upper flange upside down, facing the gasket', async () => {
+    const { viewer } = setup();
+    await viewer.load();
+    const upper = jointChunk(PLANT).instances.find((part) => part.instanceCode === 'J-101-F02');
+    const axis = new Vector3(0, 1, 0).transformDirection(
+      new Matrix4().fromArray(upper?.worldMatrix ?? []),
+    );
+    expect(axis.y).toBeCloseTo(-1);
+    viewer.destroy();
+  });
+});

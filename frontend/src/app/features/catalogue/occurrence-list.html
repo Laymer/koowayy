@@ -11,7 +11,19 @@
   <ul>
     @for (occurrence of occurrences.value().items; track occurrence.id) {
       <li>
-        <span class="code">{{ occurrence.instanceCode }}</span>
+        <span>
+          <a
+            class="code"
+            [routerLink]="['/plants', occurrence.plantId]"
+            [queryParams]="{ part: occurrence.id }"
+            [attr.aria-label]="'Show ' + occurrence.instanceCode + ' in 3D'"
+            >{{ occurrence.instanceCode }}</a
+          >
+          <span class="place">
+            {{ occurrence.plantName }} · {{ occurrence.parentAssemblyCode }}
+            {{ occurrence.parentAssemblyName }}
+          </span>
+        </span>
         <kw-failure-probability [probability]="occurrence.failureProbability" />
       </li>
     } @empty {
