@@ -37,6 +37,7 @@ services:
       SPRING_PROFILES_ACTIVE: migrate
       SPRING_MAIN_WEB_APPLICATION_TYPE: none
       KOOWAYY_MIGRATION_USER: migrator
+      KOOWAYY_VIEWER_PASSWORD: ${KOOWAYY_VIEWER_PASSWORD:-}
       KOOWAYY_MIGRATION_PASSWORD: '$${spring.datasource.password}'
     volumes:
       - migrator:/credentials:ro
@@ -50,6 +51,7 @@ services:
       <<: *database
       SPRING_DATASOURCE_USERNAME: runtime
       SERVER_ADDRESS: 0.0.0.0
+      KOOWAYY_SESSION_TIMEOUT: ${KOOWAYY_SESSION_TIMEOUT:-30m}
     volumes:
       - runtime:/credentials:ro
     ports:

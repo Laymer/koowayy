@@ -9,6 +9,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
@@ -38,17 +39,40 @@ class KoowayyApplicationTest {
   }
 
   private void verifyStartup(String url, String user, String password) throws Exception {
-    try (var initialization =
-        SpringApplication.run(
-            KoowayyApplication.class,
-            "--spring.profiles.active=migrate",
-            "--spring.main.web-application-type=none",
-            "--spring.datasource.url=" + url,
-            "--KOOWAYY_MIGRATION_USER=" + user,
-            "--KOOWAYY_MIGRATION_PASSWORD=" + password)) {
-      var flyway = initialization.getBean(Flyway.class);
-      flyway.validate();
-      assertThat(flyway.migrate().migrationsExecuted).isZero();
+    String viewerPassword = UUID.randomUUID().toString();
+    String firstAccount = null;
+    for (int startup = 0; startup < 2; startup++) {
+      try (var initialization =
+          SpringApplication.run(
+              KoowayyApplication.class,
+              "--spring.profiles.active=migrate",
+              "--spring.main.web-application-type=none",
+              "--spring.datasource.url=" + url,
+              "--spring.datasource.username=" + user,
+              "--spring.datasource.password=" + password,
+              "--koowayy.viewer.password=" + viewerPassword,
+              "--KOOWAYY_MIGRATION_USER=" + user,
+              "--KOOWAYY_MIGRATION_PASSWORD=" + password)) {
+        var flyway = initialization.getBean(Flyway.class);
+        flyway.validate();
+        assertThat(flyway.migrate().migrationsExecuted).isZero();
+        var jdbc = JdbcClient.create(flyway.getConfiguration().getDataSource());
+        String account =
+            jdbc.sql(
+                    """
+                    SELECT u.id || ':' || u.password_hash
+                    FROM app_user u JOIN user_role r ON r.user_id = u.id
+                    WHERE u.username = 'viewer' AND r.role_name = 'VIEWER'
+                    """)
+                .query(String.class)
+                .single();
+        assertThat(account.contains(viewerPassword)).isFalse();
+        if (startup == 0) {
+          firstAccount = account;
+        } else {
+          assertThat(account.equals(firstAccount)).as("Preserve viewer ID and hash").isTrue();
+        }
+      }
     }
 
     try (var context =
@@ -81,19 +105,13 @@ class KoowayyApplicationTest {
       }
       assertThat(get(http, root.resolve("/main-test.js")).body()).contains("// frontend bundle");
       for (String path :
-          new String[] {
-            "/api",
-            "/api/v1/plants",
-            "/api/v1/models/test",
-            "/models/part.glb",
-            "/actuator",
-            "/actuator/env",
-            "/part.glb"
-          }) {
+          new String[] {"/api", "/models/part.glb", "/actuator", "/actuator/env", "/part.glb"}) {
         var response = get(http, root.resolve(path));
         assertThat(response.statusCode()).as(path).isIn(401, 403);
         assertThat(response.body()).doesNotContain("<kw-root>");
       }
+      new SessionChecks(root.resolve("/api/v1/"), context.getBean(ObjectMapper.class))
+          .verify(http, viewerPassword);
     }
   }
 

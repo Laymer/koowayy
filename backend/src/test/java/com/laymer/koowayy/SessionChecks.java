@@ -1,0 +1,133 @@
+package com.laymer.koowayy;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.net.CookieManager;
+import java.net.HttpCookie;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.UUID;
+import tools.jackson.databind.ObjectMapper;
+
+/** Exercises the deployed security filters over HTTP, including real servlet session cookies. */
+record SessionChecks(URI api, ObjectMapper json) {
+  void verify(HttpClient anonymous, String password) throws Exception {
+    for (String path :
+        new String[] {
+          "auth/me", "plants", "catalogue/definitions", "models/" + UUID.randomUUID()
+        }) {
+      problem(send(anonymous, request(path)), 401, "AUTHENTICATION_REQUIRED");
+    }
+
+    var cookies = new CookieManager();
+    try (var browser = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+      String csrf = bootstrap(browser, cookies);
+      var initial = cookie(cookies, "JSESSIONID");
+      assertThat(initial.isHttpOnly()).isTrue();
+      String originalId = initial.getValue();
+      problem(send(browser, login(password)), 403, "INVALID_CSRF_TOKEN");
+      problem(
+          send(browser, login(password).header("X-XSRF-TOKEN", "invalid")),
+          403,
+          "INVALID_CSRF_TOKEN");
+
+      var login = send(browser, login(password).header("X-XSRF-TOKEN", csrf));
+      assertThat(login.statusCode()).isEqualTo(200);
+      var user = json.readTree(login.body());
+      assertThat(user.propertyNames()).containsExactlyInAnyOrder("id", "username", "roles");
+      UUID.fromString(user.path("id").asString());
+      assertThat(user.path("username").asString()).isEqualTo("viewer");
+      assertThat(user.path("roles")).isEqualTo(json.readTree("[\"VIEWER\"]"));
+
+      String authenticatedId = cookie(cookies, "JSESSIONID").getValue();
+      assertThat(authenticatedId).isNotEqualTo(originalId);
+      assertSessionInvalid(anonymous, originalId);
+      String refreshed = bootstrap(browser, cookies);
+      assertThat(refreshed).isNotEqualTo(csrf);
+
+      var logout = request("auth/logout").POST(HttpRequest.BodyPublishers.noBody());
+      problem(send(browser, logout), 403, "INVALID_CSRF_TOKEN");
+      var me = send(browser, request("auth/me"));
+      assertThat(me.statusCode()).isEqualTo(200);
+      assertThat(json.readTree(me.body())).isEqualTo(user);
+
+      problem(send(browser, request("/actuator/env")), 403, "ACCESS_DENIED");
+
+      var signedOut = send(browser, logout.header("X-XSRF-TOKEN", refreshed));
+      assertThat(signedOut.statusCode()).isEqualTo(204);
+      assertSessionInvalid(anonymous, authenticatedId);
+      problem(send(browser, request("auth/me")), 401, "AUTHENTICATION_REQUIRED");
+
+      String newToken = bootstrap(browser, cookies);
+      for (int attempt = 0; attempt < 5; attempt++) {
+        problem(
+            send(browser, login(password + "-wrong").header("X-XSRF-TOKEN", newToken)),
+            401,
+            "INVALID_CREDENTIALS");
+      }
+      problem(
+          send(browser, login(password).header("X-XSRF-TOKEN", newToken)), 429, "LOGIN_THROTTLED");
+    }
+  }
+
+  private void assertSessionInvalid(HttpClient client, String sessionId) throws Exception {
+    problem(
+        send(client, request("auth/me").header("Cookie", "JSESSIONID=" + sessionId)),
+        401,
+        "AUTHENTICATION_REQUIRED");
+  }
+
+  private String bootstrap(HttpClient browser, CookieManager cookies) throws Exception {
+    var response = send(browser, request("auth/csrf"));
+    assertThat(response.statusCode()).isEqualTo(200);
+    var body = json.readTree(response.body());
+    assertThat(body.path("headerName").asString()).isEqualTo("X-XSRF-TOKEN");
+    var token = cookie(cookies, "XSRF-TOKEN");
+    assertThat(token.isHttpOnly()).isFalse();
+    assertThat(token.getValue()).isNotBlank().isEqualTo(body.path("token").asString());
+    return token.getValue();
+  }
+
+  private static HttpCookie cookie(CookieManager cookies, String name) {
+    return cookies.getCookieStore().getCookies().stream()
+        .filter(cookie -> cookie.getName().equals(name))
+        .findFirst()
+        .orElseThrow(() -> new AssertionError("Missing cookie " + name));
+  }
+
+  private HttpRequest.Builder request(String path) {
+    return HttpRequest.newBuilder(api.resolve(path)).timeout(Duration.ofSeconds(10));
+  }
+
+  private HttpRequest.Builder login(String password) {
+    return request("auth/login")
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .POST(
+            HttpRequest.BodyPublishers.ofString(
+                "username=viewer&password=" + URLEncoder.encode(password, StandardCharsets.UTF_8)));
+  }
+
+  private static HttpResponse<String> send(HttpClient client, HttpRequest.Builder request)
+      throws Exception {
+    return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  private void problem(HttpResponse<String> response, int status, String code) {
+    assertThat(response.statusCode())
+        .as("%s %s", response.request().method(), response.uri())
+        .isEqualTo(status);
+    assertThat(response.headers().firstValue("Content-Type").orElse(""))
+        .startsWith("application/problem+json");
+    var body = json.readTree(response.body());
+    assertThat(body.path("status").asInt()).isEqualTo(status);
+    assertThat(body.path("code").asString()).isEqualTo(code);
+    for (String key : new String[] {"type", "title", "detail"}) {
+      assertThat(body.path(key).asString()).isNotBlank();
+    }
+  }
+}

@@ -2,7 +2,7 @@
 
 Koowayy is an industrial facility explorer under development. The first
 milestone serves the Angular shell from Spring Boot with PostgreSQL 19.
-Facilities and Catalogue are placeholders pending the domain and login work.
+Facilities and Catalogue are placeholders pending the domain work.
 
 ## Start locally
 
@@ -26,7 +26,32 @@ PostgreSQL generates separate passwords for the migrator and runtime roles
 during provisioning. The database and passwords live in three project-scoped
 volumes. Keep these volumes together. PostgreSQL has no published host port.
 The one-shot `initialize` service runs Flyway before the web process starts.
-An exit code of zero is expected. No production migrations exist yet.
+An exit code of zero is expected.
+
+## Provision a local viewer
+
+Set `KOOWAYY_VIEWER_PASSWORD` in the shell or your ignored `.env` file before
+starting Compose. Use a unique random value of at least 12 characters. For
+example, in Bash or Zsh, read the password without saving it in shell history.
+
+```sh
+read -rs KOOWAYY_VIEWER_PASSWORD
+export KOOWAYY_VIEWER_PASSWORD
+docker compose up --build --wait
+unset KOOWAYY_VIEWER_PASSWORD
+```
+
+Initialization creates the `viewer` account or updates its password. An empty
+value leaves existing accounts unchanged and creates no account on a fresh
+database. Only the initializer receives the password. Users with Docker
+access can inspect its environment. Treat this as a local deployment.
+Restart the application to invalidate existing sessions after rotation.
+
+The idle timeout defaults to 30 minutes. Override `KOOWAYY_SESSION_TIMEOUT`
+with a duration such as `15m`. See the [API guide](contracts/openapi/README.md)
+for cookie handling and failure codes.
+
+## Inspect or stop the deployment
 
 ```sh
 docker compose logs --tail 100 postgres initialize app
