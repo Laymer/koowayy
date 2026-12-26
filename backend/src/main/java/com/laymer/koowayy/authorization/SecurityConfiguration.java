@@ -76,6 +76,15 @@ class SecurityConfiguration {
                     "/actuator/health/readiness",
                     "/actuator/health/liveness")
                 .permitAll()
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/actuator/metrics/application.started.time",
+                    "/actuator/metrics/application.ready.time",
+                    "/actuator/metrics/hikaricp.connections.active",
+                    "/actuator/metrics/hikaricp.connections.pending",
+                    "/actuator/metrics/http.server.requests",
+                    "/actuator/metrics/koowayy.query")
+                .hasRole("VIEWER")
                 .requestMatchers("/api/v1/**")
                 .hasRole("VIEWER")
                 .requestMatchers("/api/**", "/actuator/**", "/models/**", "/assets/**", "/error")

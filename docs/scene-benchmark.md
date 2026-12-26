@@ -145,3 +145,24 @@ initialization, and checks all 100,000 parts and the three HTTP budgets.
 Download the `stress-traversal` artifact within 30 days for the measured report.
 A failed run may have only a partial report. Runner timings show server
 regressions. Use a hardware-enabled browser for rendering measurements.
+
+## Inspect service metrics
+
+Set `BENCH_METRICS=1` for aggregate server readings after the measured
+passes. The script makes one additional catalogue request, then reads
+the following Actuator metrics using the same viewer session. The
+metric list and other metrics remain inaccessible.
+
+| Name under `/actuator/metrics/` | Interpretation |
+| --- | --- |
+| `application.started.time`, `application.ready.time` | Seconds to startup and readiness |
+| `hikaricp.connections.active`, `hikaricp.connections.pending` | Connections in use and threads waiting at sampling time |
+| `http.server.requests` | HTTP count and server time. Filter with `?tag=status:404` for a status count after that response occurs |
+| `koowayy.query` | Scene or catalogue query and mapping time, including failed lookups. Filter with `?tag=area:scene` or `?tag=operation:definitions` |
+
+Counters include other clients and warmup requests since process start.
+Timers include a rolling maximum. A filter with no matching observations
+can return 404. Use differences between readings for an interval. Keep
+the HTTP transfer measurements above for response size and latency.
+For initialization duration, use the completed Job duration from
+`scripts/kind.sh status` or the Compose initializer's start and finish times.
