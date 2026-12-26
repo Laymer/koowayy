@@ -241,7 +241,7 @@ final class Pipework {
         Map.of("outerDiameterMm", OD, "wallThicknessMm", WALL, "lengthMm", length));
   }
 
-  private static Stock saddle(double height) {
+  static Stock saddle(double height) {
     double radius = OD / 2;
     double plates =
         150 + height - radius - 2 * SADDLE_PLATE + Math.PI * (2 * radius + SADDLE_PLATE) / 3;

@@ -22,6 +22,15 @@ record Ratings(
           "mm",
           item.length(),
           BigDecimal.valueOf(35, 2));
+    if (item.code().equals("PM-CHECK-BODY"))
+      return new Ratings(
+          "CHECK",
+          "Check valves",
+          "pressureClass",
+          "Pressure class",
+          "bar",
+          16,
+          BigDecimal.valueOf(45, 2));
     if (item.code().startsWith("EQ-") && item.generator().equals("straight-pipe"))
       return new Ratings(
           "ROTATING",
