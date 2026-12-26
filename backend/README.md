@@ -84,3 +84,19 @@ The domain tests require their own PostgreSQL container to create roles.
 Setting `KOOWAYY_TEST_URL` skips those role and fixture tests. Unset it for
 the full verification suite. Set `KOOWAYY_SEED_ENABLED=true` on the migration process to install the joint. Registering generators and checking
 generator-specific parameters belong to the preparation step.
+
+## Scene projections
+
+Initialization computes world matrices, assembly counts, bounds, part
+locations and one detailed chunk for the 35-part joint. The manifest and
+chunk share a scene revision. A changed projection advances that revision
+within the seed transaction. An unchanged rebuild preserves the revision.
+A rollback restores the previous projection.
+
+Request the manifest at `/api/v1/plants/{id}/scene` with a viewer session.
+Use a root chunk ID and the returned sceneRevision to fetch
+`/api/v1/plants/{id}/scene/chunks/{chunkId}?revision={sceneRevision}`.
+On HTTP 409, discard the cached scene and start again from the manifest.
+Use `/api/v1/plants/{id}/parts/{partId}/location` for the root-first
+assembly path and world bounds. The single-chunk builder is for the joint.
+Spatial partitioning and progressive loading follow in Phase 7.

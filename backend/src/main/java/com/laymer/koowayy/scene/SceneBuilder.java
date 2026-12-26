@@ -1,0 +1,241 @@
+package com.laymer.koowayy.scene;
+
+import com.laymer.koowayy.catalogue.CatalogueQueries;
+import com.laymer.koowayy.catalogue.CatalogueQueries.Material;
+import com.laymer.koowayy.catalogue.Definition;
+import com.laymer.koowayy.reliability.EffectiveProbability;
+import com.laymer.koowayy.scene.SceneMath.Bounds;
+import com.laymer.koowayy.scene.SceneMath.Point;
+import java.nio.charset.StandardCharsets;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Build a single detailed chunk for the joint in the caller's preparation transaction. */
+public final class SceneBuilder {
+  private final JdbcClient jdbc;
+  private final JsonMapper json = JsonMapper.builder().build();
+
+  public SceneBuilder(JdbcClient jdbc) {
+    this.jdbc = jdbc;
+  }
+
+  record Assembly(
+      UUID id,
+      String code,
+      String name,
+      String description,
+      String assemblyType,
+      int directChildCount,
+      int descendantAssemblyCount,
+      int descendantPartCount,
+      double[] worldMatrix,
+      Bounds bounds,
+      JsonNode properties) {}
+
+  record Instance(
+      UUID id,
+      UUID parentAssemblyId,
+      UUID definitionId,
+      String instanceCode,
+      double[] worldMatrix,
+      EffectiveProbability failureProbability,
+      JsonNode properties) {}
+
+  record Descriptor(
+      UUID id,
+      UUID assemblyId,
+      Bounds bounds,
+      double geometricErrorM,
+      String level,
+      int instanceCount) {}
+
+  record Camera(Point position, Point target, double verticalFovDegrees) {}
+
+  record Proxy(UUID assemblyId, UUID materialId, Bounds bounds) {}
+
+  record Manifest(
+      UUID plantId,
+      long sceneRevision,
+      Bounds bounds,
+      Camera camera,
+      List<Assembly> rootAssemblies,
+      List<Proxy> proxies,
+      List<Descriptor> rootChunks,
+      List<Material> materials) {}
+
+  record Chunk(
+      UUID plantId,
+      long sceneRevision,
+      Descriptor chunk,
+      List<Descriptor> children,
+      List<Proxy> proxies,
+      List<Assembly> assemblies,
+      Map<UUID, Definition> definitions,
+      List<Instance> instances,
+      List<Material> materials) {}
+
+  private static final class Summary {
+    final UUID parent;
+    final double[] world;
+    int children;
+    int assemblies;
+    int parts;
+    Bounds bounds;
+
+    Summary(UUID parent, double[] world) {
+      this.parent = parent;
+      this.world = world;
+    }
+
+    void include(Bounds box) {
+      bounds = bounds == null ? box : bounds.union(box);
+    }
+  }
+
+  private static double[] local(ResultSet rs) throws SQLException {
+    return SceneMath.local(
+        rs.getDouble("position_x"),
+        rs.getDouble("position_y"),
+        rs.getDouble("position_z"),
+        rs.getDouble("rotation_x"),
+        rs.getDouble("rotation_y"),
+        rs.getDouble("rotation_z"));
+  }
+
+  public void rebuild(UUID plant) {
+    if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+      throw new IllegalStateException("Scene preparation requires a transaction");
+    }
+    long revision =
+        jdbc.sql("SELECT scene_revision FROM plant WHERE id=? FOR UPDATE")
+            .param(plant)
+            .query(Long.class)
+            .single();
+    var catalogue = new CatalogueQueries(jdbc, json);
+    Map<UUID, Definition> definitions = new LinkedHashMap<>();
+    catalogue.plantDefinitions(plant).forEach(d -> definitions.put(d.id(), d));
+    var materialIds = definitions.values().stream().map(Definition::materialId).toList();
+    var materials =
+        catalogue.materials().stream().filter(m -> materialIds.contains(m.id())).toList();
+
+    // Parents precede children. The reverse order then aggregates every subtree once.
+    var tree = new LinkedHashMap<UUID, Summary>();
+    jdbc.sql(
+            """
+            WITH RECURSIVE hierarchy AS (
+              SELECT a.*, 0 AS depth FROM assembly a WHERE plant_id=? AND parent_assembly_id IS NULL
+              UNION ALL
+              SELECT a.*, h.depth+1 FROM assembly a JOIN hierarchy h
+                ON a.plant_id=h.plant_id AND a.parent_assembly_id=h.id
+            ) SELECT * FROM hierarchy ORDER BY depth, sort_order, id
+            """)
+        .param(plant)
+        .query(rs -> {
+          UUID parent = rs.getObject("parent_assembly_id", UUID.class);
+          double[] matrix = local(rs);
+          if (parent != null) matrix = SceneMath.compose(tree.get(parent).world, matrix);
+          tree.put(rs.getObject("id", UUID.class), new Summary(parent, matrix));
+        });
+
+    Map<UUID, Bounds> boxes = new HashMap<>();
+    List<Instance> parts =
+        jdbc.sql("SELECT * FROM part_instance WHERE plant_id=? ORDER BY instance_code,id")
+            .param(plant)
+            .query((rs, row) -> {
+              UUID id = rs.getObject("id", UUID.class);
+              UUID parent = rs.getObject("parent_assembly_id", UUID.class);
+              Definition definition = definitions.get(rs.getObject("definition_id", UUID.class));
+              var summary = tree.get(parent);
+              double[] world = SceneMath.compose(summary.world, local(rs));
+              Bounds box = SceneMath.worldBounds(world, definition);
+              boxes.put(id, box);
+              summary.include(box);
+              summary.parts++;
+              var defaults = definition.defaultFailureProbability();
+              var probability =
+                  EffectiveProbability.resolve(
+                      defaults.percent(),
+                      defaults.period(),
+                      rs.getBigDecimal("failure_percent_override"),
+                      rs.getString("failure_period_override"));
+              return new Instance(
+                  id,
+                  parent,
+                  definition.id(),
+                  rs.getString("instance_code"),
+                  world,
+                  probability,
+                  json.readTree(rs.getString("properties")));
+            })
+            .list();
+    for (var summary : new ArrayList<>(tree.values()).reversed()) {
+      if (summary.parent == null) continue;
+      Summary parent = tree.get(summary.parent);
+      parent.children++;
+      parent.assemblies += 1 + summary.assemblies;
+      parent.parts += summary.parts;
+      if (summary.bounds != null) parent.include(summary.bounds);
+    }
+
+    List<Assembly> assemblies =
+        jdbc.sql("SELECT * FROM assembly WHERE plant_id=? ORDER BY sort_order,id")
+            .param(plant)
+            .query((rs, row) -> {
+              UUID id = rs.getObject("id", UUID.class);
+              Summary s = tree.get(id);
+              if (s.bounds == null) throw new IllegalStateException("Unbounded assembly " + id);
+              return new Assembly(
+                  id,
+                  rs.getString("code"),
+                  rs.getString("name"),
+                  rs.getString("description"),
+                  rs.getString("assembly_type"),
+                  s.children,
+                  s.assemblies,
+                  s.parts,
+                  s.world,
+                  s.bounds,
+                  json.readTree(rs.getString("properties")));
+            })
+            .list();
+    var roots = assemblies.stream().filter(a -> tree.get(a.id()).parent == null).toList();
+    var bounds = roots.stream().map(Assembly::bounds).reduce(Bounds::union).orElseThrow();
+    UUID chunkId = UUID.nameUUIDFromBytes((plant + "/root").getBytes(StandardCharsets.UTF_8));
+    Descriptor descriptor =
+        new Descriptor(chunkId, roots.getFirst().id(), bounds, 0, "L3", parts.size());
+    var proxies =
+        roots.stream().map(a -> new Proxy(a.id(), materials.getFirst().id(), a.bounds())).toList();
+    var chunk =
+        new Chunk(
+            plant,
+            revision,
+            descriptor,
+            List.of(),
+            List.of(),
+            assemblies,
+            definitions,
+            parts,
+            materials);
+    var manifest =
+        new Manifest(
+            plant, revision, bounds, frame(bounds), roots, proxies, List.of(descriptor), materials);
+    new SceneStore(jdbc, json).publish(manifest, chunk, boxes);
+  }
+
+  private static Camera frame(Bounds bounds) {
+    Point a = bounds.min(), b = bounds.max();
+    double x = (a.x() + b.x()) / 2, y = (a.y() + b.y()) / 2, z = (a.z() + b.z()) / 2;
+    double span = Math.max(Math.max(b.x() - a.x(), b.y() - a.y()), b.z() - a.z());
+    return new Camera(new Point(x + span, y + span, z + span), new Point(x, y, z), 55);
+  }
+}

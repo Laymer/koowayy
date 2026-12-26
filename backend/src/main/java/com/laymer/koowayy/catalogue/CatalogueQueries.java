@@ -27,7 +27,7 @@ public class CatalogueQueries {
       JsonNode propertyMetadata) {}
 
   @JsonInclude(JsonInclude.Include.NON_NULL)
-  record Material(
+  public record Material(
       UUID id,
       String code,
       String name,
@@ -93,13 +93,22 @@ public class CatalogueQueries {
         .list();
   }
 
-  List<Material> materials() {
+  public List<Material> materials() {
     return jdbc.sql(
             """
             SELECT id, code, name, description, base_colour, metalness, roughness, texture_id
             FROM material ORDER BY name, id
             """)
         .query(Material.class)
+        .list();
+  }
+
+  public List<Definition> plantDefinitions(UUID plant) {
+    return jdbc.sql(
+            DEFINITION_SELECT
+                + "WHERE EXISTS (SELECT FROM part_instance i WHERE i.plant_id = ? AND i.definition_id = d.id) ORDER BY d.id")
+        .param(plant)
+        .query(this::mapDefinition)
         .list();
   }
 
