@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "flange v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "outerDiameterMm",
+    "boreDiameterMm",
+    "thicknessMm",
+    "boltCircleDiameterMm",
+    "boltHoleCount",
+    "boltHoleDiameterMm"
+  ],
+  "properties": {
+    "outerDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "boreDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "thicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "boltCircleDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "boltHoleCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 360
+    },
+    "boltHoleDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  }
+}

@@ -82,5 +82,5 @@ are present. A zero percent override remains meaningful.
 
 The domain tests require their own PostgreSQL container to create roles.
 Setting `KOOWAYY_TEST_URL` skips those role and fixture tests. Unset it for
-the full verification suite. Populating the generator registry and checking
+the full verification suite. Set `KOOWAYY_SEED_ENABLED=true` on the migration process to install the joint. Registering generators and checking
 generator-specific parameters belong to the preparation step.

@@ -41,11 +41,13 @@ class KoowayyApplicationTest {
   private void verifyStartup(String url, String user, String password) throws Exception {
     String viewerPassword = UUID.randomUUID().toString();
     String firstAccount = null;
+    String jointSnapshot = null;
     for (int startup = 0; startup < 2; startup++) {
       try (var initialization =
           SpringApplication.run(
               KoowayyApplication.class,
               "--spring.profiles.active=migrate",
+              "--koowayy.seed.enabled=true",
               "--spring.main.web-application-type=none",
               "--spring.datasource.url=" + url,
               "--spring.datasource.username=" + user,
@@ -57,6 +59,15 @@ class KoowayyApplicationTest {
         flyway.validate();
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         var jdbc = JdbcClient.create(flyway.getConfiguration().getDataSource());
+        String snapshot =
+            jdbc.sql("SELECT jsonb_agg(p ORDER BY id)::text FROM part_instance p")
+                .query(String.class)
+                .single();
+        if (startup == 0) {
+          jointSnapshot = snapshot;
+        } else {
+          assertThat(snapshot).isEqualTo(jointSnapshot);
+        }
         String account =
             jdbc.sql(
                     """

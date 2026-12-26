@@ -11,6 +11,7 @@ COPY backend/mvnw backend/pom.xml ./
 COPY backend/.mvn/ .mvn/
 RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -ntp compile
 COPY backend/src/main/ src/main/
+COPY contracts/geometry/ /contracts/geometry/
 COPY --from=frontend /build/dist/koowayy/browser/ src/main/resources/static/
 RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -ntp -DskipTests package
 

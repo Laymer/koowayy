@@ -58,6 +58,7 @@ record SessionChecks(URI api, ObjectMapper json) {
 
       problem(send(browser, request("/actuator/env")), 403, "ACCESS_DENIED");
       problem(send(browser, request("unknown-resource")), 404, "NOT_FOUND");
+      new CatalogueChecks(api, json, browser).verify();
 
       var signedOut = send(browser, logout.header("X-XSRF-TOKEN", refreshed));
       assertThat(signedOut.statusCode()).isEqualTo(204);

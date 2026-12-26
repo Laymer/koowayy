@@ -2,7 +2,7 @@
 
 Koowayy is an industrial facility explorer under development. The first
 milestone serves the Angular shell from Spring Boot with PostgreSQL 19.
-Facilities and Catalogue are placeholders pending the domain work.
+The sample DN100 joint has 35 parts across five catalogue definitions.
 
 ## Start locally
 
@@ -50,6 +50,13 @@ Restart the application to invalidate existing sessions after rotation.
 The idle timeout defaults to 30 minutes. Override `KOOWAYY_SESSION_TIMEOUT`
 with a duration such as `15m`. See the [API guide](contracts/openapi/README.md)
 for cookie handling and failure codes.
+
+## Verify the catalogue
+
+Sign in as `viewer`, open Catalogue, search for `M16` and select **Hex bolt M16**.
+The eight occurrences share one definition. The first bolt has a 0% yearly
+override, the second has 0.35%, and the other six inherit 0.2%. Reload the
+page to check that the selection persists. The values are illustrative.
 
 ## Inspect or stop the deployment
 

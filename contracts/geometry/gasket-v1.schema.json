@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "gasket v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "innerDiameterMm",
+    "outerDiameterMm",
+    "thicknessMm"
+  ],
+  "properties": {
+    "innerDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "outerDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "thicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  }
+}
