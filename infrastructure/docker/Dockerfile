@@ -24,6 +24,7 @@ RUN apt-get update --error-on=any \
 WORKDIR /app
 COPY --from=backend /build/target/*.jar app.jar
 COPY backend/ASSETS.md assets*/approved/*.model.json assets*/approved/*.glb /app/models/
+RUN chmod 0755 models && chmod 0444 models/*
 USER 10001:10001
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]

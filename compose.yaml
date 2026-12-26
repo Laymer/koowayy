@@ -19,7 +19,7 @@ services:
       - runtime:/credentials/runtime
       - migrator:/credentials/migrator
       - ./infrastructure/docker/postgres.sh:/bootstrap.sh:ro
-      - ./infrastructure/docker/roles.sql:/docker-entrypoint-initdb.d/roles.sql:ro
+      - ./infrastructure/docker/roles.sql:/bootstrap-roles.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "koowayy"]
       interval: 3s

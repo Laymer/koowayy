@@ -99,6 +99,8 @@ jobs:
           echo "::add-mask::$password"
           echo "KOOWAYY_VIEWER_PASSWORD=$password" >> "$GITHUB_ENV"
           echo "E2E_PASSWORD=$password" >> "$GITHUB_ENV"
+      - name: Exercise a private checkout with non-root service users
+        run: chmod 0600 infrastructure/docker/roles.sql assets/approved/*.model.json assets/approved/*.glb
       - run: docker compose config --quiet
       - run: docker compose up --build --wait --wait-timeout 180
       - name: Verify startup after PostgreSQL restart

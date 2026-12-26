@@ -15,6 +15,10 @@ for role in runtime migrator; do
 done
 umask 022
 
+# The checkout can be private to the host user. Only the PostgreSQL
+# account needs this script after the entrypoint drops privileges.
+install -o postgres -m 0400 /bootstrap-roles.sql /docker-entrypoint-initdb.d/roles.sql
+
 # Administration uses the local socket inside this container.
 export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
 exec docker-entrypoint.sh postgres
