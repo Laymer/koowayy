@@ -85,13 +85,40 @@ record SessionChecks(URI api, ObjectMapper json) {
 
       for (String path :
           new String[] {
-            "/actuator/env", "/api/v2/plants", "/models/part.glb", "/assets/part.glb"
+            "/actuator/metrics",
+            "/actuator/metrics/jvm.memory.used",
+            "/actuator/env",
+            "/api/v2/plants",
+            "/models/part.glb",
+            "/assets/part.glb"
           }) {
         problem(send(browser, request(path)), 403, "ACCESS_DENIED");
       }
       problem(send(browser, request("unknown-resource")), 404, "NOT_FOUND");
       new CatalogueChecks(api, json, browser).verify();
       new SceneChecks(api, json, browser).verify();
+      for (String name :
+          new String[] {
+            "application.started.time",
+            "application.ready.time",
+            "hikaricp.connections.active",
+            "hikaricp.connections.pending",
+            "http.server.requests",
+            "koowayy.query"
+          }) {
+        String metric = "/actuator/metrics/" + name;
+        problem(send(anonymous, request(metric)), 401, "AUTHENTICATION_REQUIRED");
+        var response = send(browser, request(metric));
+        assertThat(response.statusCode()).as(name).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        var body = json.readTree(response.body());
+        assertThat(body.path("name").asString()).isEqualTo(name);
+        assertThat(body.path("measurements").size()).isPositive();
+        if (name.equals("koowayy.query"))
+          assertThat(response.body())
+              .contains("catalogue", "scene", "manifest", "chunk", "definitions")
+              .doesNotContain("KDH-001", "J-101");
+      }
       models.verify(api, browser);
       problem(send(browser, request("models/" + UUID.randomUUID())), 404, "NOT_FOUND");
 

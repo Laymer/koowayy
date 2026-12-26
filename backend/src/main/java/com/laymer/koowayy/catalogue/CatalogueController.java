@@ -4,6 +4,7 @@ import com.laymer.koowayy.catalogue.CatalogueQueries.Category;
 import com.laymer.koowayy.catalogue.CatalogueQueries.Material;
 import com.laymer.koowayy.catalogue.CatalogueQueries.Occurrence;
 import com.laymer.koowayy.catalogue.CatalogueQueries.Page;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -18,19 +19,25 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1/catalogue")
 class CatalogueController {
   private final CatalogueQueries queries;
+  private final MeterRegistry meters;
 
-  CatalogueController(CatalogueQueries queries) {
+  CatalogueController(CatalogueQueries queries, MeterRegistry meters) {
+    this.meters = meters;
     this.queries = queries;
   }
 
   @GetMapping("/categories")
   List<Category> categories() {
-    return queries.categories();
+    return meters
+        .timer("koowayy.query", "area", "catalogue", "operation", "categories")
+        .record(() -> queries.categories());
   }
 
   @GetMapping("/materials")
   List<Material> materials() {
-    return queries.materials();
+    return meters
+        .timer("koowayy.query", "area", "catalogue", "operation", "materials")
+        .record(() -> queries.materials());
   }
 
   @GetMapping("/definitions")
@@ -45,12 +52,16 @@ class CatalogueController {
     if (q.codePointCount(0, q.length()) > 200 || q.indexOf(0) >= 0) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
     }
-    return queries.definitions(q, categoryId, materialId, sort, page, size);
+    return meters
+        .timer("koowayy.query", "area", "catalogue", "operation", "definitions")
+        .record(() -> queries.definitions(q, categoryId, materialId, sort, page, size));
   }
 
   @GetMapping("/definitions/{id}")
   Definition definition(@PathVariable UUID id) {
-    return queries.definition(id);
+    return meters
+        .timer("koowayy.query", "area", "catalogue", "operation", "definition")
+        .record(() -> queries.definition(id));
   }
 
   @GetMapping("/definitions/{id}/instances")
@@ -59,7 +70,9 @@ class CatalogueController {
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "25") int size) {
     checkPage(page, size);
-    return queries.occurrences(id, page, size);
+    return meters
+        .timer("koowayy.query", "area", "catalogue", "operation", "occurrences")
+        .record(() -> queries.occurrences(id, page, size));
   }
 
   private static void checkPage(int page, int size) {

@@ -35,7 +35,7 @@ async function request(path, token, body = '') {
   const options = { method: token ? 'POST' : 'GET', headers, signal: AbortSignal.timeout(60000) };
   const start = performance.now();
   const response = await new Promise((resolve, reject) => {
-    transport.request(new URL('/api/v1/' + path, origin), options, resolve)
+    transport.request(new URL(path.startsWith('/actuator/metrics/') ? path : '/api/v1/' + path, origin), options, resolve)
       .on('error', reject).end(body);
   });
   const buffers = [];
@@ -159,6 +159,21 @@ async function benchmark(plant) {
   };
 }
 
+// Collect only explicitly allowed aggregates after the timed passes.
+async function diagnostics() {
+  await request('catalogue/definitions?size=1');
+  const metrics = {};
+  for (const name of [
+    'application.started.time', 'application.ready.time',
+    'hikaricp.connections.active', 'hikaricp.connections.pending', 'http.server.requests',
+    'koowayy.query?tag=area:scene', 'koowayy.query?tag=area:catalogue',
+  ]) {
+    const { data } = await request('/actuator/metrics/' + name);
+    metrics[name] = { unit: data.baseUnit, measurements: data.measurements };
+  }
+  return metrics;
+}
+
 async function csrf() {
   const { data } = await request('auth/csrf');
   assert(data.token, 'Missing CSRF token');
@@ -172,7 +187,8 @@ try {
   assert(plants.length, 'No matching plants');
   const results = [];
   for (const plant of plants) results.push(await benchmark(plant));
-  console.log(JSON.stringify({ node: process.version, runs, warmup, results }, null, 2));
+  const metrics = process.env.BENCH_METRICS === '1' ? await diagnostics() : undefined;
+  console.log(JSON.stringify({ node: process.version, runs, warmup, results, metrics }, null, 2));
 } finally {
   await request('auth/logout', await csrf());
 }

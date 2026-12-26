@@ -1,5 +1,6 @@
 package com.laymer.koowayy.scene;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,14 +15,18 @@ import tools.jackson.databind.JsonNode;
 @RequestMapping("/api/v1/plants/{id}")
 class SceneController {
   private final SceneQueries queries;
+  private final MeterRegistry meters;
 
-  SceneController(SceneQueries queries) {
+  SceneController(SceneQueries queries, MeterRegistry meters) {
+    this.meters = meters;
     this.queries = queries;
   }
 
   @GetMapping("/scene")
   JsonNode manifest(@PathVariable UUID id) {
-    return queries.manifest(id);
+    return meters
+        .timer("koowayy.query", "area", "scene", "operation", "manifest")
+        .record(() -> queries.manifest(id));
   }
 
   @GetMapping("/scene/chunks/{chunkId}")
@@ -29,11 +34,15 @@ class SceneController {
     if (revision < 1) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
     }
-    return queries.chunk(id, chunkId, revision);
+    return meters
+        .timer("koowayy.query", "area", "scene", "operation", "chunk")
+        .record(() -> queries.chunk(id, chunkId, revision));
   }
 
   @GetMapping("/parts/{partId}/location")
   SceneQueries.Location location(@PathVariable UUID id, @PathVariable UUID partId) {
-    return queries.location(id, partId);
+    return meters
+        .timer("koowayy.query", "area", "scene", "operation", "location")
+        .record(() -> queries.location(id, partId));
   }
 }
