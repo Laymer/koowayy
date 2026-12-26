@@ -468,12 +468,14 @@ components:
     Plant:
       type: object
       additionalProperties: false
-      required: [id, code, name, description, sceneRevision, bounds]
+      required: [id, code, name, description, assemblyCount, partCount, sceneRevision, bounds]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         code: { type: string, minLength: 1 }
         name: { type: string, minLength: 1 }
         description: { type: string }
+        assemblyCount: { type: integer, minimum: 0 }
+        partCount: { type: integer, minimum: 0 }
         sceneRevision: { type: integer, format: int64, minimum: 1 }
         bounds: { $ref: '#/components/schemas/Bounds' }
     Assembly:
@@ -678,7 +680,7 @@ components:
         descendantPartCount: { type: integer, minimum: 0 }
         worldMatrix: { $ref: '#/components/schemas/Matrix4' }
         bounds: { $ref: '#/components/schemas/Bounds' }
-        properties: { type: object }
+        properties: { type: object, additionalProperties: true }
     SceneProxy:
       type: object
       additionalProperties: false
@@ -739,7 +741,7 @@ components:
         instanceCode: { type: string, minLength: 1 }
         worldMatrix: { $ref: '#/components/schemas/Matrix4' }
         failureProbability: { $ref: '#/components/schemas/EffectiveProbability' }
-        properties: { type: object }
+        properties: { type: object, additionalProperties: true }
     SceneChunk:
       type: object
       additionalProperties: false

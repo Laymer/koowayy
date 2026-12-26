@@ -3,6 +3,8 @@
   "code": "KDH-001",
   "name": "Kőris District Heating Station",
   "description": "Transfers heat from the primary network to the district loop.",
+  "assemblyCount": 1,
+  "partCount": 1,
   "sceneRevision": 1,
   "bounds": {
     "min": {
