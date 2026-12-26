@@ -41,6 +41,10 @@ final class Station {
   void part(String assembly, String suffix, Stock item, Pose pose) {
     requireParent(assembly);
     if (suffix.isBlank()) throw new IllegalArgumentException("Missing part suffix");
+    // Retain links to the original demonstration joint on the maintenance bench.
+    if (assembly.equals("J-101")) {
+      suffix = suffix.equals("G") ? "G01" : suffix.replaceFirst("([1-8])$", "0$1");
+    }
     String code = assembly + "-" + suffix;
     var part = new Part(assembly, code, item, Objects.requireNonNull(pose));
     if (hierarchy.containsKey(code) || instances.containsKey(code)) throw duplicate(code);

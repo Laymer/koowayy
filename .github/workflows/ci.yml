@@ -76,6 +76,8 @@ jobs:
       - run: npm run build
 
   integration:
+    env:
+      KOOWAYY_FIXTURE: joint
     needs: [contracts, backend, frontend]
     runs-on: ubuntu-24.04
     timeout-minutes: 25

@@ -65,6 +65,8 @@ class EquipmentTest {
             - ((Number) drive.item().parameters().get("shaftLengthMm")).doubleValue();
     assertThat(axis).isEqualTo(pump.y() + shaft.pose().y()).isEqualTo(pump.y() + rotor.pose().y());
     assertThat(tip).isEqualTo(pump.x() + shaft.pose().x() + shaft.item().height());
+    assertThat(shaft.pose().x()).isEqualTo(rotor.pose().x());
+    assertThat(shaft.item().length()).isLessThan(42);
     assertThat(shaft.pose().rz()).isEqualTo(-90);
     assertThat(rotor.pose().rz()).isEqualTo(90);
     assertThat(motor.z() + drive.pose().z())

@@ -1,14 +1,16 @@
 # Koowayy
 
-Koowayy is an industrial facility explorer under development. The first
-milestone serves the Angular shell from Spring Boot with PostgreSQL 19.
-The sample DN100 joint has 35 parts across five catalogue definitions.
+Explore the Kőris District Heating Station in 3D. The synthetic facility
+contains 10,937 individually selectable components across seven systems,
+from the heat exchangers to the spare impeller on the maintenance bench.
+Angular and Spring Boot serve the application on one origin with PostgreSQL 19.
 
 ## Start locally
 
 Use Linux containers with Docker Engine or Docker Desktop, Buildx and
 Docker Compose. WSL users should enable Docker Desktop integration for
-their distribution. Run these commands in the repository root.
+their distribution. Set a viewer password as described below before the first launch.
+Run these commands in the repository root.
 
 ```sh
 ./scripts/preflight.sh
@@ -51,12 +53,24 @@ The idle timeout defaults to 30 minutes. Override `KOOWAYY_SESSION_TIMEOUT`
 with a duration such as `15m`. See the [API guide](contracts/openapi/README.md)
 for cookie handling and failure codes.
 
-## Verify the catalogue
+## Explore the station
 
-Sign in as `viewer`, open Catalogue, search for `M16` and select **Hex bolt M16**.
-The eight occurrences share one definition. The first bolt has a 0% yearly
-override, the second has 0.35%, and the other six inherit 0.2%. Reload the
-page to check that the selection persists. The values are illustrative.
+Sign in as `viewer`, open the heating station and select **SYS-300** in the
+assembly tree. Open **P-301** and its centrifugal pump, inspect the casing
+and return to Overview. In Catalogue search for `EQ-IMPELLER-200`. The four
+installed impellers and the spare share one definition. Choose
+`MA-701-IMPELLER` to see the spare on the maintenance bench.
+
+Compose installs the station by default. Upgrading the sample joint keeps
+its 35 part IDs and moves J-101 to the bench. For the small regression fixture,
+use a separate project and port with a viewer password set.
+
+```sh
+KOOWAYY_FIXTURE=joint KOOWAYY_PORT=8081 docker compose -p koowayy-joint up --build --wait
+```
+
+The [backend guide](backend/README.md) describes the templates and inventory.
+All measurements and failure percentages are illustrative.
 
 ## Inspect or stop the deployment
 

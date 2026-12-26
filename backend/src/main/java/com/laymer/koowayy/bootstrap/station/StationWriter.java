@@ -1,0 +1,178 @@
+package com.laymer.koowayy.bootstrap.station;
+
+import static com.laymer.koowayy.bootstrap.SeedIds.id;
+import static com.laymer.koowayy.bootstrap.station.Station.PLANT;
+
+import com.laymer.koowayy.bootstrap.MaterialCatalogue;
+import com.laymer.koowayy.geometry.DefinitionValidator;
+import com.laymer.koowayy.scene.SceneBuilder;
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
+import java.util.UUID;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Install the synthetic sample through the migration connection only. */
+public final class StationWriter {
+  private static final JsonMapper JSON = JsonMapper.builder().build();
+
+  private StationWriter() {}
+
+  public static void install(JdbcClient jdbc) {
+    if (!TransactionSynchronizationManager.isActualTransactionActive())
+      throw new IllegalStateException("Station installation needs a transaction");
+    var station = FullStation.generate();
+    var inventory = StationInventory.inspect(station);
+    MaterialCatalogue.install(jdbc);
+    DefinitionValidator.register(jdbc);
+    jdbc.sql(
+            """
+            INSERT INTO plant(id,code,name,description) VALUES (?,?,'Kőris District Heating Station','District heating transfer station')
+            ON CONFLICT (id) DO UPDATE SET description=EXCLUDED.description WHERE plant.description IS DISTINCT FROM EXCLUDED.description
+            """)
+        .params(PLANT, Station.CODE)
+        .update();
+    jdbc.sql("SELECT id FROM plant WHERE id=? FOR UPDATE").param(PLANT).query(UUID.class).single();
+    catalogue(jdbc, station);
+    DefinitionValidator.validate(jdbc);
+    hierarchy(jdbc, station);
+    place(jdbc, station);
+    new SceneBuilder(jdbc).rebuild(PLANT);
+    LoggerFactory.getLogger(StationWriter.class)
+        .info("Station inventory {}", JSON.writeValueAsString(inventory));
+  }
+
+  private static void catalogue(JdbcClient jdbc, Station s) {
+    var categories = new LinkedHashMap<String, Ratings>();
+    for (var item : s.definitions()) {
+      var r = Ratings.of(item);
+      if (categories.putIfAbsent(r.category(), r) == null) {
+        jdbc.sql(
+                """
+                INSERT INTO part_category(id,code,name,property_schema,property_metadata)
+                VALUES (?,?,?,?::jsonb,?::jsonb) ON CONFLICT(id) DO NOTHING
+                """)
+            .params(
+                id("category", r.category()),
+                r.category(),
+                r.label(),
+                JSON.writeValueAsString(r.schema()),
+                JSON.writeValueAsString(r.metadata()))
+            .update();
+      }
+      var model = item.modelId() != null;
+      jdbc.sql(
+              """
+              INSERT INTO part_definition(id,code,name,category_id,material_id,length_mm,width_mm,height_mm,weight_kg,
+              geometry_type,geometry_generator,geometry_version,geometry_parameters,model_asset_id,
+              specific_properties,default_failure_percent,default_failure_period)
+              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?::jsonb,?,?::jsonb,?,'YEAR')
+              ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,category_id=EXCLUDED.category_id,
+                 material_id=EXCLUDED.material_id,length_mm=EXCLUDED.length_mm,width_mm=EXCLUDED.width_mm,
+                 height_mm=EXCLUDED.height_mm,weight_kg=EXCLUDED.weight_kg,geometry_type=EXCLUDED.geometry_type,
+                 geometry_generator=EXCLUDED.geometry_generator,geometry_version=EXCLUDED.geometry_version,
+                 geometry_parameters=EXCLUDED.geometry_parameters,model_asset_id=EXCLUDED.model_asset_id,
+                 specific_properties=EXCLUDED.specific_properties,default_failure_percent=EXCLUDED.default_failure_percent,
+                 default_failure_period=EXCLUDED.default_failure_period,revision=part_definition.revision+1
+              WHERE (to_jsonb(part_definition)-'revision'-'description') IS DISTINCT FROM
+                    (to_jsonb(EXCLUDED)-'revision'-'description')
+              """)
+          .params(
+              id("definition", item.code()),
+              item.code(),
+              item.name(),
+              id("category", r.category()),
+              id("material", item.material()),
+              item.length(),
+              item.width(),
+              item.height(),
+              item.weight(),
+              model ? "MODEL_FILE" : "GENERATED",
+              item.generator(),
+              model ? null : item.version(),
+              model ? null : JSON.writeValueAsString(item.parameters()),
+              item.modelId(),
+              JSON.writeValueAsString(r.properties()),
+              r.percent())
+          .update();
+    }
+  }
+
+  private static UUID parent(String code) {
+    return code == null ? null : id("assembly", Station.CODE + "/" + code);
+  }
+
+  private record AssemblyRow(
+      UUID id, UUID parent, String code, String name, String kind, Pose pose) {}
+
+  private record PartRow(
+      UUID id, UUID parent, UUID definition, String code, Pose pose, BigDecimal probability) {}
+
+  private static void hierarchy(JdbcClient jdbc, Station s) {
+    var rows =
+        s.assemblies().stream()
+            .map(a ->
+                new AssemblyRow(
+                    a.uuid(), parent(a.parent()), a.code(), a.name(), a.type(), a.pose()))
+            .toList();
+    // Insert the hierarchy in one statement so the cycle trigger sees every new edge.
+    int count =
+        jdbc.sql(
+                """
+                INSERT INTO assembly(id,plant_id,parent_assembly_id,code,name,assembly_type,
+                position_x,position_y,position_z,rotation_x,rotation_y,rotation_z,sort_order)
+                SELECT r.id,?,r.parent,r.code,r.name,r.kind,p.x/1000,p.y/1000,p.z/1000,p.rx,p.ry,p.rz,row_number() OVER ()
+                FROM jsonb_to_recordset(?::jsonb) r(id uuid,parent uuid,code text,name text,kind text,pose jsonb)
+                CROSS JOIN LATERAL jsonb_to_record(r.pose) p(x float8,y float8,z float8,rx float8,ry float8,rz float8)
+                ON CONFLICT(id) DO UPDATE SET parent_assembly_id=EXCLUDED.parent_assembly_id,name=EXCLUDED.name,
+                  assembly_type=EXCLUDED.assembly_type,position_x=EXCLUDED.position_x,position_y=EXCLUDED.position_y,
+                  position_z=EXCLUDED.position_z,rotation_x=EXCLUDED.rotation_x,rotation_y=EXCLUDED.rotation_y,
+                  rotation_z=EXCLUDED.rotation_z,sort_order=EXCLUDED.sort_order
+                WHERE assembly.plant_id=EXCLUDED.plant_id
+                """)
+            .params(PLANT, JSON.writeValueAsString(rows))
+            .update();
+    if (count != rows.size()) throw new IllegalStateException("Assembly identity collision");
+  }
+
+  private static void place(JdbcClient jdbc, Station s) {
+    var rows =
+        s.parts().stream()
+            .map(p ->
+                new PartRow(
+                    p.uuid(),
+                    parent(p.parent()),
+                    id("definition", p.item().code()),
+                    p.code(),
+                    p.pose(),
+                    Ratings.override(p)))
+            .toList();
+    for (var batch : rows.stream().gather(java.util.stream.Gatherers.windowFixed(1000)).toList()) {
+      jdbc.sql(
+              """
+              INSERT INTO part_instance(id,plant_id,parent_assembly_id,definition_id,instance_code,
+              position_x,position_y,position_z,rotation_x,rotation_y,rotation_z,failure_percent_override,failure_period_override)
+              SELECT r.id,?,r.parent,r.definition,r.code,p.x/1000,p.y/1000,p.z/1000,p.rx,p.ry,p.rz,
+                  r.probability,CASE WHEN r.probability IS NOT NULL THEN 'YEAR' END
+              FROM jsonb_to_recordset(?::jsonb) r(id uuid,parent uuid,definition uuid,code text,pose jsonb,probability numeric)
+              CROSS JOIN LATERAL jsonb_to_record(r.pose) p(x float8,y float8,z float8,rx float8,ry float8,rz float8)
+              ON CONFLICT(id) DO UPDATE SET definition_id=EXCLUDED.definition_id,
+                parent_assembly_id=EXCLUDED.parent_assembly_id,position_x=EXCLUDED.position_x,position_y=EXCLUDED.position_y,
+                position_z=EXCLUDED.position_z,rotation_x=EXCLUDED.rotation_x,rotation_y=EXCLUDED.rotation_y,
+                rotation_z=EXCLUDED.rotation_z,failure_percent_override=EXCLUDED.failure_percent_override,
+                failure_period_override=EXCLUDED.failure_period_override
+              WHERE part_instance.plant_id=EXCLUDED.plant_id AND part_instance IS DISTINCT FROM EXCLUDED
+              """)
+          .params(PLANT, JSON.writeValueAsString(batch))
+          .update();
+    }
+    if (jdbc.sql("SELECT count(*) FROM part_instance WHERE plant_id=?")
+            .param(PLANT)
+            .query(Integer.class)
+            .single()
+        != rows.size())
+      throw new IllegalStateException("Unexpected existing inventory in sample plant");
+  }
+}
