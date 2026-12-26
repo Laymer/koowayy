@@ -57,8 +57,8 @@ for cookie handling and failure codes.
 Sign in as `viewer`, open the heating station and expand **Secondary
 circulation**. Select **P-301**, expand it and open the centrifugal pump.
 Drag to orbit, use the wheel to zoom and point at a part to identify it.
-Click to pin its properties. Press **F** to focus or **Home** to return
-to the overview.
+Click to pin its properties. Press **F** to focus. Choose **Overview**
+or press **Home** outside the assembly tree to return to the whole station.
 
 In **Catalogue**, search for `EQ-IMPELLER-200`. Drag the preview to turn
 the impeller. Four installed impellers and one spare share this definition.

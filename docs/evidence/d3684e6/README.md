@@ -1,0 +1,59 @@
+# Measurements for d3684e6
+
+[Candidate notes](../../release.md#hardware-measurements) give the hardware,
+results and caveats. All files here describe the public synthetic fixtures.
+
+- [station.json](station.json) and [stress.json](stress.json) are the
+  unmodified output of the [standard benchmark](../../../e2e/README.md#benchmark-on-graphics-hardware).
+  For each installation run `node benchmark.mjs report.json` in `e2e`
+  with the documented base URL and viewer credential. Leave all three
+  `BENCH_` settings unset for the standard five runs.
+- [api-stress.json](api-stress.json) is the traversal artifact downloaded
+  from [stress CI](https://github.com/Laymer/koowayy/actions/runs/51982452442).
+  This measures HTTP delivery separately from browser rendering.
+
+## Repeat-route memory check
+
+[memory-station.json](memory-station.json) and [memory-stress.json](memory-stress.json)
+are supplemental, with one context per fixture. Use a disposable copy
+of `e2e/benchmark.mjs` alongside the original. For this test change the
+assembly index in `measure` from `i % children.length` to
+`(i % 10) % children.length`. This revisits the same destinations on
+passes two and three even when the stress fixture has more than ten
+children. Keep all checks for missing samples.
+
+After recording the peak in `measure`, immediately before closing the
+context, collect the post-navigation readings with the following code.
+Include `post` alongside `metrics` and `cycles` in the return value.
+
+```js
+await viewCanvas(page).evaluate((element) => {
+  window.__lost = false;
+  element.addEventListener('webglcontextlost', () => (window.__lost = true), { once: true });
+});
+await page.getByRole('link', { name: 'Catalogue', exact: true }).first().click();
+await page.getByRole('heading', { name: 'Catalogue', exact: true }).waitFor();
+await page.waitForFunction(
+  () => window.__lost && !document.querySelector('canvas'), null, { timeout: 10000 },
+);
+await page.waitForTimeout(1000);
+await cdp.send('HeapProfiler.collectGarbage');
+const post = await page.evaluate(() => ({
+  lost: window.__lost,
+  alive: window.__benchmark.alive,
+  canvas: document.querySelectorAll('canvas').length,
+}));
+post.memory = await cdp.send('Runtime.getHeapUsage');
+```
+
+With the same environment as the standard benchmark, run this once
+against each deployment, saving the output separately.
+
+```sh
+BENCH_RUNS=1 BENCH_REPEATS=30 BENCH_ORBIT_SECONDS=3 node repeat.mjs memory.json
+```
+
+The `post.memory` values use bytes. The per-cycle heap and backing
+storage figures use MiB. The WebGL counts track explicit creates and
+deletes. Implicit cleanup when the context is lost can leave nonzero
+counts even though the canvas has gone.
