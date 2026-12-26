@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "box-enclosure v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "lengthMm",
+    "widthMm",
+    "heightMm",
+    "lidThicknessMm"
+  ],
+  "properties": {
+    "lengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "widthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "heightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "lidThicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "examples": [
+    {
+      "lengthMm": 160,
+      "widthMm": 120,
+      "heightMm": 90,
+      "lidThicknessMm": 12
+    }
+  ]
+}

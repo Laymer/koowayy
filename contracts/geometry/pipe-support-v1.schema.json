@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pipe-support v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "pipeDiameterMm",
+    "axisHeightMm",
+    "widthMm",
+    "lengthMm",
+    "plateThicknessMm"
+  ],
+  "properties": {
+    "pipeDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "axisHeightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "widthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "lengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "plateThicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "examples": [
+    {
+      "pipeDiameterMm": 114.3,
+      "axisHeightMm": 200,
+      "widthMm": 150,
+      "lengthMm": 200,
+      "plateThicknessMm": 8
+    }
+  ]
+}

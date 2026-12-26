@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ball-valve-body v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "boreDiameterMm",
+    "lengthMm",
+    "bodyDiameterMm",
+    "flangeDiameterMm",
+    "flangeThicknessMm",
+    "boltCircleDiameterMm",
+    "boltHoleCount",
+    "boltHoleDiameterMm",
+    "stemDiameterMm",
+    "stemHeightMm"
+  ],
+  "properties": {
+    "boreDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "lengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "bodyDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "flangeDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "flangeThicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "boltCircleDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "boltHoleCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 360
+    },
+    "boltHoleDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "stemDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "stemHeightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "examples": [
+    {
+      "boreDiameterMm": 100,
+      "lengthMm": 230,
+      "bodyDiameterMm": 190,
+      "flangeDiameterMm": 220,
+      "flangeThicknessMm": 20,
+      "boltCircleDiameterMm": 180,
+      "boltHoleCount": 8,
+      "boltHoleDiameterMm": 18,
+      "stemDiameterMm": 24,
+      "stemHeightMm": 160
+    }
+  ]
+}

@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pump-casing v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "casingDiameterMm",
+    "casingWidthMm",
+    "axisHeightMm",
+    "suctionBoreDiameterMm",
+    "suctionReachMm",
+    "suctionFlangeDiameterMm",
+    "suctionBoltCircleDiameterMm",
+    "suctionBoltHoleCount",
+    "suctionBoltHoleDiameterMm",
+    "dischargeBoreDiameterMm",
+    "dischargeHeightMm",
+    "dischargeFlangeDiameterMm",
+    "dischargeBoltCircleDiameterMm",
+    "dischargeBoltHoleCount",
+    "dischargeBoltHoleDiameterMm",
+    "flangeThicknessMm"
+  ],
+  "properties": {
+    "casingDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "casingWidthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "axisHeightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "suctionBoreDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "suctionReachMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "suctionFlangeDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "suctionBoltCircleDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "suctionBoltHoleCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 360
+    },
+    "suctionBoltHoleDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "dischargeBoreDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "dischargeHeightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "dischargeFlangeDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "dischargeBoltCircleDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "dischargeBoltHoleCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 360
+    },
+    "dischargeBoltHoleDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "flangeThicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "examples": [
+    {
+      "casingDiameterMm": 300,
+      "casingWidthMm": 150,
+      "axisHeightMm": 200,
+      "suctionBoreDiameterMm": 125,
+      "suctionReachMm": 140,
+      "suctionFlangeDiameterMm": 250,
+      "suctionBoltCircleDiameterMm": 210,
+      "suctionBoltHoleCount": 8,
+      "suctionBoltHoleDiameterMm": 18,
+      "dischargeBoreDiameterMm": 100,
+      "dischargeHeightMm": 480,
+      "dischargeFlangeDiameterMm": 220,
+      "dischargeBoltCircleDiameterMm": 180,
+      "dischargeBoltHoleCount": 8,
+      "dischargeBoltHoleDiameterMm": 18,
+      "flangeThicknessMm": 22
+    }
+  ]
+}

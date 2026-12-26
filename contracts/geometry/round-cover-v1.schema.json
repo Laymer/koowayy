@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "round-cover v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "outerDiameterMm",
+    "depthMm",
+    "wallThicknessMm"
+  ],
+  "properties": {
+    "outerDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "depthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "wallThicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "examples": [
+    {
+      "outerDiameterMm": 260,
+      "depthMm": 90,
+      "wallThicknessMm": 3
+    }
+  ]
+}

@@ -25,7 +25,16 @@ record CatalogueChecks(URI api, ObjectMapper json, HttpClient browser) {
     assertThat(joint.get("descendantPartCount").asInt()).isEqualTo(35);
     assertThat(get(path + "/assemblies/" + joint.get("id").asString())).isEqualTo(joint);
     assertThat(get("catalogue/categories").size()).isPositive();
-    assertThat(get("catalogue/materials").get(0).has("baseColour")).isTrue();
+    var finishes = new HashSet<String>();
+    for (var material : get("catalogue/materials")) {
+      assertThat(material.get("baseColour").asString()).matches("#[A-Fa-f0-9]{6}");
+      assertThat(material.get("metalness").asDouble()).isBetween(0.0, 1.0);
+      assertThat(material.get("roughness").asDouble()).isBetween(0.0, 1.0);
+      assertThat(material.get("description").asString()).isNotBlank();
+      assertThat(finishes.add(material.get("code").asString())).isTrue();
+    }
+    assertThat(finishes)
+        .contains("STEEL", "EPDM", "ZINC", "SS316L", "CONCRETE", "PUMP", "SUPPLY", "RETURN");
 
     String definitions = "catalogue/definitions";
     var bolt = get(definitions + "?q=hb-m16").get("items").get(0);

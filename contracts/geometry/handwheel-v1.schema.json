@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "handwheel v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "outerDiameterMm",
+    "rimDiameterMm",
+    "hubDiameterMm",
+    "hubHeightMm",
+    "boreDiameterMm",
+    "spokeCount"
+  ],
+  "properties": {
+    "outerDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "rimDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "hubDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "hubHeightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "boreDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "spokeCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 360
+    }
+  },
+  "examples": [
+    {
+      "outerDiameterMm": 250,
+      "rimDiameterMm": 22,
+      "hubDiameterMm": 50,
+      "hubHeightMm": 35,
+      "boreDiameterMm": 20,
+      "spokeCount": 5
+    }
+  ]
+}

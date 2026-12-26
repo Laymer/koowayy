@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pipe-clamp v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "innerDiameterMm",
+    "widthMm",
+    "thicknessMm",
+    "earLengthMm",
+    "boltHoleDiameterMm"
+  ],
+  "properties": {
+    "innerDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "widthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "thicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "earLengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "boltHoleDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "examples": [
+    {
+      "innerDiameterMm": 114.3,
+      "widthMm": 40,
+      "thicknessMm": 6,
+      "earLengthMm": 35,
+      "boltHoleDiameterMm": 13
+    }
+  ]
+}

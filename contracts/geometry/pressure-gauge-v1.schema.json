@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pressure-gauge v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "dialDiameterMm",
+    "depthMm",
+    "rangeBar",
+    "stemDiameterMm",
+    "stemLengthMm"
+  ],
+  "properties": {
+    "dialDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "depthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "rangeBar": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "stemDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "stemLengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "examples": [
+    {
+      "dialDiameterMm": 100,
+      "depthMm": 45,
+      "rangeBar": 16,
+      "stemDiameterMm": 15,
+      "stemLengthMm": 40
+    }
+  ]
+}

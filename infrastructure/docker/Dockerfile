@@ -18,6 +18,7 @@ RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -ntp -DskipTests package
 FROM eclipse-temurin:27-jre@sha256:e75a6c838b4ae25e225bd1c3d9cec1e705a2f451ab766b14315b93882623267d
 WORKDIR /app
 COPY --from=backend /build/target/*.jar app.jar
+COPY backend/ASSETS.md assets*/approved/*.model.json assets*/approved/*.glb /app/models/
 USER 10001:10001
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]

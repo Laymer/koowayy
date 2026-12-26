@@ -36,5 +36,15 @@
       "type": "number",
       "exclusiveMinimum": 0
     }
-  }
+  },
+  "examples": [
+    {
+      "threadDiameterMm": 16,
+      "lengthMm": 70,
+      "threadLengthMm": 44,
+      "pitchMm": 2,
+      "headAcrossFlatsMm": 24,
+      "headHeightMm": 10
+    }
+  ]
 }

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "support-bracket v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "depthMm",
+    "widthMm",
+    "heightMm",
+    "thicknessMm",
+    "holeDiameterMm"
+  ],
+  "properties": {
+    "depthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "widthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "heightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "thicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "holeDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "examples": [
+    {
+      "depthMm": 200,
+      "widthMm": 120,
+      "heightMm": 160,
+      "thicknessMm": 8,
+      "holeDiameterMm": 14
+    }
+  ]
+}

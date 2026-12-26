@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "flange v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "outerDiameterMm",
+    "boreDiameterMm",
+    "thicknessMm",
+    "boltCircleDiameterMm",
+    "boltHoleCount",
+    "boltHoleDiameterMm",
+    "raisedFaceDiameterMm",
+    "raisedFaceHeightMm",
+    "neckDiameterMm",
+    "hubDiameterMm",
+    "hubLengthMm"
+  ],
+  "properties": {
+    "outerDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "boreDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "thicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "boltCircleDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "boltHoleCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 360
+    },
+    "boltHoleDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "raisedFaceDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "raisedFaceHeightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "neckDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "hubDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "hubLengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "examples": [
+    {
+      "outerDiameterMm": 220,
+      "boreDiameterMm": 107.1,
+      "thicknessMm": 20,
+      "boltCircleDiameterMm": 180,
+      "boltHoleCount": 8,
+      "boltHoleDiameterMm": 18,
+      "raisedFaceDiameterMm": 158,
+      "raisedFaceHeightMm": 3,
+      "neckDiameterMm": 114.3,
+      "hubDiameterMm": 130,
+      "hubLengthMm": 32
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "stair-tread v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "widthMm",
+    "depthMm",
+    "thicknessMm",
+    "barWidthMm",
+    "barCount"
+  ],
+  "properties": {
+    "widthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "depthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "thicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "barWidthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "barCount": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 360
+    }
+  },
+  "examples": [
+    {
+      "widthMm": 800,
+      "depthMm": 270,
+      "thicknessMm": 30,
+      "barWidthMm": 5,
+      "barCount": 9
+    }
+  ]
+}

@@ -2,18 +2,22 @@ package com.laymer.koowayy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.laymer.koowayy.asset.ModelQueries;
+import com.laymer.koowayy.asset.TestModel;
 import com.laymer.koowayy.scene.SceneBuilder;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.SpringApplication;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.JdbcTransactionManager;
@@ -25,6 +29,8 @@ class KoowayyApplicationTest {
   // Official postgres:19 multi-platform manifest.
   static final String POSTGRES =
       "postgres@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8";
+
+  @TempDir Path models;
 
   @Test
   void startsAndMigratesPostgres19() throws Exception {
@@ -43,6 +49,7 @@ class KoowayyApplicationTest {
   }
 
   private void verifyStartup(String url, String user, String password) throws Exception {
+    byte[] modelContent = TestModel.install(models);
     String viewerPassword = UUID.randomUUID().toString();
     String firstAccount = null;
     String jointSnapshot = null;
@@ -53,6 +60,7 @@ class KoowayyApplicationTest {
               KoowayyApplication.class,
               "--spring.profiles.active=migrate",
               "--koowayy.seed.enabled=true",
+              "--koowayy.models.directory=" + models,
               "--spring.main.web-application-type=none",
               "--spring.datasource.url=" + url,
               "--spring.datasource.username=" + user,
@@ -152,7 +160,10 @@ class KoowayyApplicationTest {
         assertThat(response.body()).doesNotContain("<kw-root>");
       }
       new SessionChecks(root.resolve("/api/v1/"), context.getBean(ObjectMapper.class))
-          .verify(http, viewerPassword);
+          .verify(
+              http,
+              viewerPassword,
+              new ModelChecks(jdbc, context.getBean(ModelQueries.class), modelContent));
     }
   }
 

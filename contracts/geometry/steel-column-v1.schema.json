@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "steel-column v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "depthMm",
+    "widthMm",
+    "webThicknessMm",
+    "flangeThicknessMm",
+    "heightMm"
+  ],
+  "properties": {
+    "depthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "widthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "webThicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "flangeThicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "heightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "examples": [
+    {
+      "depthMm": 190,
+      "widthMm": 200,
+      "webThicknessMm": 6.5,
+      "flangeThicknessMm": 10,
+      "heightMm": 3000
+    }
+  ]
+}

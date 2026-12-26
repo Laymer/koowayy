@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "socket-screw v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "threadDiameterMm",
+    "lengthMm",
+    "threadLengthMm",
+    "pitchMm",
+    "headDiameterMm",
+    "headHeightMm",
+    "socketAcrossFlatsMm",
+    "socketDepthMm"
+  ],
+  "properties": {
+    "threadDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "lengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "threadLengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "pitchMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "headDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "headHeightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "socketAcrossFlatsMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "socketDepthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "examples": [
+    {
+      "threadDiameterMm": 16,
+      "lengthMm": 60,
+      "threadLengthMm": 44,
+      "pitchMm": 2,
+      "headDiameterMm": 24,
+      "headHeightMm": 16,
+      "socketAcrossFlatsMm": 14,
+      "socketDepthMm": 8
+    }
+  ]
+}

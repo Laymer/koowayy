@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pipe-reducer v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "inletOuterDiameterMm",
+    "outletOuterDiameterMm",
+    "wallThicknessMm",
+    "lengthMm"
+  ],
+  "properties": {
+    "inletOuterDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "outletOuterDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "wallThicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "lengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "examples": [
+    {
+      "inletOuterDiameterMm": 114.3,
+      "outletOuterDiameterMm": 88.9,
+      "wallThicknessMm": 3.6,
+      "lengthMm": 100
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "baseplate v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "lengthMm",
+    "widthMm",
+    "thicknessMm",
+    "holeSpacingXMm",
+    "holeSpacingZMm",
+    "holeDiameterMm"
+  ],
+  "properties": {
+    "lengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "widthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "thicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "holeSpacingXMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "holeSpacingZMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "holeDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "examples": [
+    {
+      "lengthMm": 300,
+      "widthMm": 250,
+      "thicknessMm": 20,
+      "holeSpacingXMm": 220,
+      "holeSpacingZMm": 170,
+      "holeDiameterMm": 22
+    }
+  ]
+}
