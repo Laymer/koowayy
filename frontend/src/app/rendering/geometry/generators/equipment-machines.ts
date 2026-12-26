@@ -182,6 +182,15 @@ export const pumpCasing: Generator = (parameters, level) => {
   const steps = quarterSteps(level);
   const eye = inlet.inner + 0.3 * (inlet.outer - inlet.inner);
   const shoulder = inlet.outer + 0.15 * (casing - inlet.outer);
+  // The discharge starts outside the impeller chamber. Its rounded root covers the parts of the pipe
+  // that are wider than the casing.
+  const root = Math.max(
+    1.05 * eye,
+    Math.min(0.9 * Math.sqrt(casing ** 2 - outlet.outer ** 2), 0.8 * casing),
+  );
+  // Space for the impeller, open to the suction side, and a bore for its shaft on the drive side.
+  const chamber = Math.max(eye, Math.min(0.75 * casing, 0.95 * root));
+  const driveBore = Math.min(0.14 * casing, 0.5 * eye);
   const volute = lathe(
     [
       [eye, -width / 2],
@@ -189,9 +198,15 @@ export const pumpCasing: Generator = (parameters, level) => {
       ...arc([0.55 * casing, 0.05 * width], [0.45 * casing, 0.2 * width], 0, 90, steps),
       [0.4 * casing, 0.25 * width],
       [0.4 * casing, width / 2],
-      [0, width / 2],
-      [0, 0.1 * width],
-      [eye, 0.1 * width],
+      [driveBore, width / 2],
+      [driveBore, 0.1 * width],
+      [chamber, 0.1 * width],
+      ...(chamber > eye
+        ? ([
+            [chamber, -0.22 * width],
+            [eye, -0.22 * width],
+          ] as const)
+        : []),
     ],
     segments,
   );
@@ -203,12 +218,6 @@ export const pumpCasing: Generator = (parameters, level) => {
       [inlet.inner, -0.3 * width],
     ],
     segments,
-  );
-  // The discharge starts inside the casing but outside the suction bore. Its rounded root covers
-  // the parts of the pipe that are wider than the casing.
-  const root = Math.max(
-    1.05 * eye,
-    Math.min(0.9 * Math.sqrt(casing ** 2 - outlet.outer ** 2), (eye + casing) / 2),
   );
   const dischargePipe = lathe(
     [
@@ -234,7 +243,7 @@ export const pumpCasing: Generator = (parameters, level) => {
   const low = (15 * Math.PI) / 180;
   if (wall < embedded * Math.cos(low)) {
     const high = Math.acos(wall / embedded);
-    if (high > low && embedded * Math.cos((high - low) / 2) > 1.05 * eye) {
+    if (high > low && embedded * Math.cos((high - low) / 2) > 1.02 * Math.max(eye, chamber)) {
       const half = Math.min(0.1 * width, 0.7 * outlet.outer);
       solids.push(
         extrudeX(

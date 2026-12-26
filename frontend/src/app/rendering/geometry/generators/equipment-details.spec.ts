@@ -313,3 +313,18 @@ describe('pump-casing', () => {
     expect(max[1]).toBeCloseTo(500, 3);
   });
 });
+
+describe('pump-casing', () => {
+  it('has room for the installed impeller and its shaft', async () => {
+    const casing = await build('pump-casing', { casingDiameterMm: 300, casingWidthMm: 150 });
+    // The impeller of the station turns around X at a height of 200 mm, from -30 to 12 mm.
+    for (const angle of [0.3, 1.2, 2, 3, 4.1, 5.5]) {
+      const [y, z] = [Math.cos(angle), Math.sin(angle)];
+      for (const x of [-30, -9, 12]) {
+        expect(clearanceMm(casing, [x, 200 + 30 * y, 30 * z], [0, y, z])).toBeGreaterThan(73);
+      }
+      // A 38 mm shaft passes from the impeller through the drive side.
+      expect(rayHits(casing, [12, 200 + 19.5 * y, 19.5 * z], [1, 0, 0])).toBe(false);
+    }
+  });
+});

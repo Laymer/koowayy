@@ -116,3 +116,15 @@ Connecting flanges that are cast onto equipment are part of it. Their bolting is
 - `hex-bolt`, `hex-nut`: level 4 cuts the corners of the head. Lower levels show a plain hexagon.
 - `hex-bolt`, `socket-screw`, `threaded-rod`: level 4 cuts grooves along `threadLengthMm`, drawn as
   separate rings. Threads with more than 40 turns stay smooth.
+
+## Inside of the pump casing
+
+`pump-casing` has a chamber for an impeller on the shaft axis. It is open to the suction bore. With
+the casing diameter D and width W, measured from the centre of the casing towards the drive:
+
+| Feature    | Size                                                  |
+| ---------- | ----------------------------------------------------- |
+| Chamber    | radius 0.375 × D, from −0.22 × W to +0.1 × W          |
+| Shaft bore | diameter 0.14 × D, from the chamber to the drive side |
+
+Both become smaller where a wide bore leaves less room. The discharge pipe ends above the chamber.
