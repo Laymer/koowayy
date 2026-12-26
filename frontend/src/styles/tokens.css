@@ -1,0 +1,42 @@
+/* Design tokens (plan section 12.1). Components use these variables, never raw colours. */
+:root {
+  color-scheme: dark;
+
+  /* Graphite shell and steel surfaces */
+  --kw-color-shell: #14181b;
+  --kw-color-canvas: #1b2024;
+  --kw-color-surface: #242a2f;
+  --kw-color-surface-raised: #2e353b;
+  --kw-color-border: #3f484f;
+
+  /* Text */
+  --kw-color-text: #eef2f4;
+  --kw-color-text-muted: #a9b4bb;
+
+  /* Teal is for interaction, amber only for selection in the 3D scene and its inspector */
+  --kw-color-primary: #3cc4b4;
+  --kw-color-primary-hover: #63d6c8;
+  --kw-color-selection: #f2b33d;
+
+  /* Feedback */
+  --kw-color-danger: #ff8a80;
+  --kw-color-danger-surface: #3b2224;
+
+  /* Typography: system fonts, because runtime assets must not come from external hosts */
+  --kw-font-sans: system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --kw-font-mono: ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
+  --kw-text-xs: 0.75rem;
+  --kw-text-sm: 0.8125rem;
+  --kw-text-md: 0.875rem;
+  --kw-text-lg: 1.25rem;
+
+  /* Spacing */
+  --kw-space-1: 0.25rem;
+  --kw-space-2: 0.5rem;
+  --kw-space-3: 0.75rem;
+  --kw-space-4: 1rem;
+  --kw-space-6: 1.5rem;
+
+  --kw-radius: 4px;
+  --kw-header-height: 3rem;
+}

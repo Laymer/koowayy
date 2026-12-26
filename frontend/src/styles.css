@@ -1,0 +1,50 @@
+@import './styles/tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--kw-color-canvas);
+  color: var(--kw-color-text);
+  font: var(--kw-text-md) / 1.5 var(--kw-font-sans);
+}
+
+h1 {
+  margin: 0 0 var(--kw-space-2);
+  font-size: var(--kw-text-lg);
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--kw-color-primary);
+}
+
+a:hover {
+  color: var(--kw-color-primary-hover);
+}
+
+:focus-visible {
+  outline: 2px solid var(--kw-color-primary);
+  outline-offset: 2px;
+}
+
+.kw-page {
+  padding: var(--kw-space-6);
+}
+
+.kw-muted {
+  color: var(--kw-color-text-muted);
+}
