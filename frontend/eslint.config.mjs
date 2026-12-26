@@ -41,7 +41,7 @@ export default defineConfig(
         {
           patterns: [
             {
-              regex: '^@angular/|/features/|/shared/|/core/(?!contracts/)',
+              regex: '^@angular/|/features/|/shared/(?!to-error)|/core/(?!contracts/)',
               message:
                 'src/app/rendering must not depend on Angular or application code, except contract types.',
             },

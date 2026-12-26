@@ -60,7 +60,9 @@ test('an imported model is hovered and pinned like a generated part', async ({ p
   await page.mouse.move(shroud.x, shroud.y);
   await expect(page.getByRole('tooltip')).toContainText('SPARE-IMP-01');
   await page.mouse.click(shroud.x, shroud.y);
-  await expect(page.getByRole('complementary')).toContainText('Closed impeller 200 mm');
+  await expect(page.getByRole('complementary', { name: 'Selected part' })).toContainText(
+    'Closed impeller 200 mm',
+  );
   expect(downloads).toBe(1);
 });
 

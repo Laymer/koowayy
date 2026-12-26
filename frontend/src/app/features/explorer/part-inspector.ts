@@ -11,7 +11,7 @@ import {
 } from '../../shared/format/format';
 import { PropertyList } from '../../shared/property-list/property-list';
 
-/** Properties of the pinned part. All of them come with the scene. */
+/** Properties of the pinned part. */
 @Component({
   selector: 'kw-part-inspector',
   imports: [FailureProbability, PropertyList, RouterLink],
@@ -33,26 +33,8 @@ import { PropertyList } from '../../shared/property-list/property-list';
     }
     <a routerLink="/catalogue" [queryParams]="{ definition: definition.id }">Show in catalogue</a>
   `,
+  styleUrl: './inspector.css',
   styles: `
-    :host {
-      display: flex;
-      flex-direction: column;
-      gap: var(--kw-space-4);
-    }
-
-    h2 {
-      margin: 0;
-      padding-left: var(--kw-space-2);
-      border-left: 4px solid var(--kw-color-selection);
-      font-family: var(--kw-font-mono);
-      font-size: var(--kw-text-lg);
-    }
-
-    h3 {
-      margin: 0 0 var(--kw-space-1);
-      font-size: var(--kw-text-md);
-    }
-
     .probability {
       display: flex;
       flex-direction: column;

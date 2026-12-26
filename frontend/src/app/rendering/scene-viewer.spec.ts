@@ -1,4 +1,12 @@
-import { InstancedMesh, Matrix4, Texture, Vector3, WebGLRenderer } from 'three';
+import {
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  Texture,
+  Vector3,
+  WebGLRenderer,
+} from 'three';
 import { SceneChunk, SceneManifest } from '../core/contracts/api';
 import { GraphicsBackend, ViewerEngine } from './engine/viewer-engine';
 import { SceneHit, SceneView } from './scene/scene-view';
@@ -187,7 +195,7 @@ describe('SceneViewer', () => {
     await viewer.load();
     send('pointermove', boltHead(0));
     expect(hitId(hovered())).toBe(BOLT_IDS[0]);
-    viewer.selectPart(BOLT_IDS[4] ?? null);
+    viewer.select({ kind: 'part', id: BOLT_IDS[4] ?? '', bounds: null });
     viewer.focusSelection();
     draw();
     expect(hitId(hovered())).not.toBe(BOLT_IDS[0]);
@@ -217,7 +225,7 @@ describe('SceneViewer', () => {
     BOLT_IDS.forEach((_, i) => {
       send('pointermove', boltHead(i));
     });
-    viewer.selectPart(BOLT_IDS[0] ?? null);
+    viewer.select({ kind: 'part', id: BOLT_IDS[0] ?? '', bounds: null });
     expect(meshes.map(({ instanceMatrix }) => instanceMatrix.version)).toEqual(versions);
     expect(meshes.every(({ instanceColor }) => instanceColor === null)).toBe(true);
     viewer.destroy();
@@ -323,6 +331,35 @@ describe('SceneViewer', () => {
       new Matrix4().fromArray(upper?.worldMatrix ?? []),
     );
     expect(axis.y).toBeCloseTo(-1);
+    viewer.destroy();
+  });
+
+  it('marks a part that was selected before it was loaded', async () => {
+    const { viewer } = setup();
+    viewer.select({ kind: 'part', id: BOLT_IDS[3] ?? '', bounds: null });
+    expect(viewer.focusSelection()).toBe(false);
+    await viewer.load();
+    expect(viewer.focusSelection()).toBe(true);
+    const marked = () =>
+      internals(viewer).engine.content.children.some(({ children }) =>
+        children.some(
+          (child) => child instanceof Mesh && child.material instanceof MeshBasicMaterial,
+        ),
+      );
+    expect(marked()).toBe(true);
+    viewer.select(null);
+    expect(marked()).toBe(false);
+    viewer.destroy();
+  });
+
+  it('focuses an assembly by its bounds and lists its loaded parts', async () => {
+    const { viewer } = setup();
+    await viewer.load();
+    viewer.select({ kind: 'assembly', id: JOINT_ID, bounds: jointManifest(PLANT).bounds });
+    expect(viewer.focusSelection()).toBe(true);
+    expect(viewer.partsOf(JOINT_ID)).toHaveLength(35);
+    expect(viewer.partsOf(JOINT_ID)[0]?.instance.instanceCode).toBe('J-101-B01');
+    expect(viewer.partsOf('other')).toHaveLength(0);
     viewer.destroy();
   });
 });

@@ -1,5 +1,6 @@
-import { Raycaster } from 'three';
-import { ChunkDescriptor, SceneManifest } from '../core/contracts/api';
+import { Box3, Raycaster } from 'three';
+import { toError } from '../shared/to-error';
+import { Bounds, ChunkDescriptor, SceneManifest } from '../core/contracts/api';
 import { PointerInput, PointerPosition } from './engine/pointer-input';
 import { GraphicsBackend, ViewerEngine } from './engine/viewer-engine';
 import { GeometryCache } from './geometry/geometry-cache';
@@ -7,6 +8,7 @@ import { ProceduralGeometryProvider } from './geometry/generators';
 import { ModelGeometryProvider } from './geometry/model-geometry-provider';
 import { MaterialRegistry } from './materials/material-registry';
 import { ChunkView } from './scene/chunk-view';
+import { ScenePart } from './scene/instance-batch';
 import { HighlightColors, SceneHit, SceneView, toBox } from './scene/scene-view';
 import { limitConcurrency } from './streaming/concurrency';
 import { SceneSource, StaleSceneError } from './streaming/scene-source';
@@ -17,10 +19,19 @@ const MAX_REVISION_RETRIES = 3;
 export interface SceneStatus {
   readonly phase: 'loading' | 'ready' | 'failed';
   readonly loadedParts: number;
+  /** Zero until the overview is available. */
   readonly totalParts: number;
   /** Loaded parts whose geometry cannot be drawn. */
   readonly failedParts: number;
   readonly error?: Error;
+}
+
+/** Object that the application wants to be marked, whether or not it is loaded. */
+export interface Selection {
+  readonly kind: SceneHit['kind'];
+  readonly id: string;
+  /** World bounds, if known. Loaded parts do not need them. */
+  readonly bounds: Bounds | null;
 }
 
 export interface SceneViewerOptions {
@@ -50,7 +61,8 @@ export class SceneViewer {
   private readonly pointer: PointerInput;
   private loading: AbortController | null = null;
   private hovered: SceneHit | null = null;
-  private selected: SceneHit | null = null;
+  private selected: Selection | null = null;
+  private previewed = false;
   private failedParts = 0;
   /** The engine draws its first frame during construction, before anything can be picked. */
   private canPick = false;
@@ -80,19 +92,16 @@ export class SceneViewer {
       onHoverMove: this.engine.requestRender,
       onClick: ({ ndc }) => {
         const hit = this.pick(ndc);
-        this.select(hit);
+        this.select(hit && toSelection(hit));
         options.onPin(hit);
       },
       onDoubleClick: ({ ndc }) => {
         const hit = this.pick(ndc);
-        if (hit) this.focus(hit);
+        const bounds = hit && this.view.boundsOf(hit);
+        if (bounds) this.engine.rig.frame(bounds, { animate: options.animate });
       },
     });
     this.canPick = true;
-  }
-
-  get selection(): SceneHit | null {
-    return this.selected;
   }
 
   /** Resources in use, for leak checks. */
@@ -106,11 +115,12 @@ export class SceneViewer {
     const loading = new AbortController();
     this.loading = loading;
     const { signal } = loading;
-    let totalParts = 0;
+    let totalParts: number | undefined;
     try {
       for (let retries = 0; ; retries++) {
+        totalParts = undefined;
         this.reset();
-        this.report('loading', totalParts);
+        this.report('loading', 0);
         try {
           const manifest = await this.options.source.manifest(signal);
           signal.throwIfAborted();
@@ -128,21 +138,39 @@ export class SceneViewer {
     } catch (error) {
       if (signal.aborted) return;
       loading.abort(); // Stop the remaining requests of this attempt.
-      this.report('failed', totalParts, toError(error));
+      this.report('failed', totalParts ?? 0, toError(error));
     }
   }
 
-  /** Marks a part as selected without moving the camera. Returns false if it is not loaded. */
-  selectPart(id: string | null): boolean {
-    if (id === (this.selected?.id ?? null)) return true;
-    const hit = id === null ? null : this.view.findPart(id);
-    this.select(hit);
-    return hit !== null || id === null;
+  /** Marks an object without moving the camera. The mark appears once the object is loaded. */
+  select(selection: Selection | null): void {
+    this.selected = selection;
+    this.markSelection();
   }
 
-  /** Moves the camera to the selected object. */
-  focusSelection(): void {
-    if (this.selected) this.focus(this.selected);
+  /** Moves the camera to the selected object. Returns false while its position is unknown. */
+  focusSelection(): boolean {
+    const bounds = this.selected && this.boundsOf(this.selected);
+    if (!bounds) return false;
+    this.engine.rig.frame(bounds, { animate: this.options.animate });
+    return true;
+  }
+
+  /** Outlines a region while the user points at it outside the 3D view. */
+  preview(bounds: Bounds | null): void {
+    this.previewed = bounds !== null;
+    if (bounds) this.view.outline('hover', toBox(bounds));
+    else this.view.highlight('hover', this.hovered);
+    this.engine.requestRender();
+  }
+
+  findPart(id: string): ScenePart | null {
+    const hit = this.view.findPart(id);
+    return hit?.kind === 'part' ? hit.part : null;
+  }
+
+  partsOf(assemblyId: string): readonly ScenePart[] {
+    return this.view.partsOf(assemblyId);
   }
 
   showOverview(): void {
@@ -167,6 +195,8 @@ export class SceneViewer {
     this.engine.rig.setRecommendedView(manifest.camera);
     this.engine.contentChanged(bounds);
     this.engine.rig.showOverview(false);
+    this.markSelection();
+    this.report('loading', totalParts);
 
     const request = limitConcurrency(MAX_CONCURRENT_REQUESTS);
     const loadChunk = async ({ id }: ChunkDescriptor, views: ChunkView[]): Promise<void> => {
@@ -201,6 +231,7 @@ export class SceneViewer {
         this.view.activate(views, assemblyId);
         this.failedParts += views.reduce((sum, view) => sum + view.failedParts, 0);
         this.engine.contentChanged(bounds);
+        this.markSelection();
         this.report('loading', totalParts);
       }),
     );
@@ -212,7 +243,6 @@ export class SceneViewer {
   private reset(): void {
     this.view.clear();
     this.hovered = null;
-    this.selected = null;
     this.failedParts = 0;
     this.options.onHover(null, null);
   }
@@ -227,15 +257,19 @@ export class SceneViewer {
     });
   }
 
-  private select(hit: SceneHit | null): void {
-    this.selected = hit;
-    this.view.highlight('selection', hit);
+  private markSelection(): void {
+    const { selected } = this;
+    const hit = selected?.kind === 'part' ? this.view.findPart(selected.id) : null;
+    const bounds = selected?.kind === 'assembly' ? this.boundsOf(selected) : null;
+    if (bounds) this.view.outline('selection', bounds);
+    else this.view.highlight('selection', hit);
     this.engine.requestRender();
   }
 
-  private focus(hit: SceneHit): void {
-    const bounds = this.view.boundsOf(hit);
-    if (bounds) this.engine.rig.frame(bounds, { animate: this.options.animate });
+  private boundsOf(selection: Selection): Box3 | null {
+    const hit = selection.kind === 'part' ? this.view.findPart(selection.id) : null;
+    if (hit) return this.view.boundsOf(hit);
+    return selection.bounds && toBox(selection.bounds);
   }
 
   /** Runs once per drawn frame, so that camera and content changes also update the hover. */
@@ -244,7 +278,7 @@ export class SceneViewer {
     const hit = position ? this.pick(position.ndc) : null;
     if (hit?.id !== this.hovered?.id || hit?.kind !== this.hovered?.kind) {
       this.hovered = hit;
-      this.view.highlight('hover', hit);
+      if (!this.previewed) this.view.highlight('hover', hit);
     }
     this.options.onHover(this.hovered, position);
   }
@@ -264,6 +298,10 @@ async function settleAll(tasks: readonly Promise<void>[]): Promise<void> {
   if (failed) throw failed.reason;
 }
 
-export function toError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error));
+function toSelection(hit: SceneHit): Selection {
+  return {
+    kind: hit.kind,
+    id: hit.id,
+    bounds: hit.kind === 'assembly' ? hit.assembly.bounds : null,
+  };
 }

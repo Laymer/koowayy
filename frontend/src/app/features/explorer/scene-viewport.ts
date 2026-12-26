@@ -10,11 +10,14 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { Bounds } from '../../core/contracts/api';
 import { ApiClient } from '../../core/http/api-client';
+import { ScenePart } from '../../rendering/scene/instance-batch';
 import { SceneHit } from '../../rendering/scene/scene-view';
-import { SceneStatus, SceneViewer, toError } from '../../rendering/scene-viewer';
+import { SceneStatus, SceneViewer, Selection } from '../../rendering/scene-viewer';
 import { formatNumber } from '../../shared/format/format';
 import { FailureProbability } from '../../shared/failure-probability/failure-probability';
+import { toError } from '../../shared/to-error';
 import { RequestError } from '../../shared/request-error/request-error';
 import { apiSceneSource } from './api-scene-source';
 
@@ -30,17 +33,20 @@ const LOADING: SceneStatus = { phase: 'loading', loadedParts: 0, totalParts: 0, 
 })
 export class SceneViewport {
   readonly plantId = input.required<string>();
-  /** Pinned part. The camera moves to it unless the user pinned it in this view. */
-  readonly partId = input<string | null>(null);
+  /** Pinned object. The camera moves to it unless the user pinned it in this view. */
+  readonly selection = input<Selection | null>(null);
+  /** Region to outline while the user points at it elsewhere. */
+  readonly preview = input<Bounds | null>(null);
 
-  /** The user pinned a part, or cleared the pin. */
-  readonly pinned = output<string | null>();
-  /** The pinned object once it is loaded. */
-  readonly selectionChange = output<SceneHit | null>();
+  /** The user pinned an object, or cleared the pin. */
+  readonly pinned = output<SceneHit | null>();
+  readonly statusChange = output<SceneStatus>();
 
   private readonly api = inject(ApiClient);
   private readonly container = viewChild.required<ElementRef<HTMLElement>>('container');
   private readonly viewer = signal<SceneViewer | null>(null);
+
+  private pinnedHere: string | null = null;
 
   protected readonly status = signal<SceneStatus>(LOADING);
   protected readonly contextLost = signal(false);
@@ -55,9 +61,6 @@ export class SceneViewport {
     const failed = failedParts > 0 ? `, ${formatNumber(failedParts)} cannot be shown` : '';
     return `${formatNumber(loadedParts)} parts loaded${failed}`;
   });
-  /** The requested part does not exist in the loaded scene. */
-  protected readonly partMissing = signal(false);
-
   constructor() {
     effect((onCleanup) => {
       const plantId = this.plantId();
@@ -71,17 +74,37 @@ export class SceneViewport {
       });
     });
 
+    let settledId: string | null = null; // Selection that needs no camera movement any more.
     effect(() => {
       const viewer = this.viewer();
-      const partId = this.partId();
-      const { phase } = this.status();
-      if (!viewer) return;
-      const alreadySelected = viewer.selection?.id === partId;
-      const found = viewer.selectPart(partId);
-      this.partMissing.set(!found && phase === 'ready');
-      this.selectionChange.emit(viewer.selection);
-      if (found && partId && !alreadySelected) viewer.focusSelection();
+      const selection = this.selection();
+      const overviewReady = this.status().totalParts > 0;
+      if (!viewer) {
+        settledId = null;
+        return;
+      }
+      viewer.select(selection);
+      if (!selection || selection.id === this.pinnedHere) {
+        settledId = selection?.id ?? null;
+      } else if (overviewReady && settledId !== selection.id && viewer.focusSelection()) {
+        settledId = selection.id;
+      }
     });
+    effect(() => {
+      this.viewer()?.preview(this.preview());
+    });
+    effect(() => {
+      this.statusChange.emit(this.status());
+    });
+  }
+
+  /** Loaded data of a part, or null. */
+  findPart(id: string): ScenePart | null {
+    return this.viewer()?.findPart(id) ?? null;
+  }
+
+  partsOf(assemblyId: string): readonly ScenePart[] {
+    return this.viewer()?.partsOf(assemblyId) ?? [];
   }
 
   protected retry(): void {
@@ -141,7 +164,8 @@ export class SceneViewport {
           });
         },
         onPin: (hit) => {
-          this.pinned.emit(hit?.kind === 'part' ? hit.id : null);
+          this.pinnedHere = hit?.id ?? null;
+          this.pinned.emit(hit);
         },
         onContextChange: (available) => {
           this.contextLost.set(!available);

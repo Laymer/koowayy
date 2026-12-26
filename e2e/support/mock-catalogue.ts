@@ -1,4 +1,5 @@
 import {
+  JOINT_ID,
   jointChunk,
   jointManifest,
   testId as uuid,
@@ -13,6 +14,8 @@ const occurrence = example('OccurrencePage').items[0] as Occurrence;
 export const FASTENER = uuid(1, 1);
 export const VALVE = example('Category').id;
 export const BOLT_M16 = uuid(2, 16);
+export const HEATING = uuid(6, 1);
+export const PUMP_TRAIN = uuid(6, 2);
 
 /** A small catalogue with enough bolts for two result pages. Test data only. */
 export class MockCatalogue {
@@ -29,6 +32,8 @@ export class MockCatalogue {
       propertyMetadata: { threadPitchMm: { label: 'Thread pitch', unit: 'mm' } },
     },
   ];
+  /** Two systems. The first contains a pump train, which contains the joint. */
+  readonly assemblies = this.hierarchy();
   private readonly definitions: Definition[] = [
     example('Definition'),
     ...Array.from({ length: 30 }, (_, i) => this.bolt(i + 6)),
@@ -54,6 +59,14 @@ export class MockCatalogue {
     if (path === `/plants/${this.plant.id}`) return this.plant;
     if (path === `/plants/${this.plant.id}/scene`) return this.manifest;
     if (path.startsWith(`/plants/${this.plant.id}/scene/chunks/`)) return this.chunk;
+    const [, assemblyId] = /\/assemblies(?:\/([^/]+))?$/.exec(path) ?? [];
+    if (assemblyId) return this.assemblies.find(({ id }) => id === assemblyId);
+    if (path.endsWith('/assemblies')) {
+      const parentId = query.get('parentId');
+      return this.assemblies.filter(({ parentAssemblyId }) => parentAssemblyId === parentId);
+    }
+    const [, partId, location] = /\/parts\/([^/]+)(\/location)?$/.exec(path) ?? [];
+    if (partId) return location ? this.location(partId) : this.part(partId);
     if (path === '/catalogue/categories') return this.categories;
     if (path === '/catalogue/materials') return [example('Material')];
     if (path === '/catalogue/definitions') return this.search(query);
@@ -64,6 +77,70 @@ export class MockCatalogue {
       this.occurrences.filter((occurrence) => occurrence.definitionId === id),
       query,
     );
+  }
+
+  private hierarchy(): Schemas['Assembly'][] {
+    const [joint] = this.manifest.rootAssemblies;
+    if (!joint) throw new Error('The scene has no assembly');
+    const assembly = (id: string, parent: string | null, code: string, name: string) => ({
+      ...example('Assembly'),
+      id,
+      parentAssemblyId: parent,
+      code,
+      name,
+      plantId: this.plant.id,
+      bounds: joint.bounds,
+      directChildCount: 1,
+      descendantPartCount: 35,
+    });
+    return [
+      assembly(HEATING, null, 'HW', 'Hot water system'),
+      assembly(PUMP_TRAIN, HEATING, 'P-101', 'Pump train P-101'),
+      { ...assembly(JOINT_ID, PUMP_TRAIN, joint.code, joint.name), directChildCount: 0 },
+      {
+        ...assembly(uuid(6, 3), null, 'SAFE', 'Safety system'),
+        directChildCount: 0,
+        descendantPartCount: 0,
+      },
+    ];
+  }
+
+  private part(id: string): Schemas['Part'] | undefined {
+    const instance = this.chunk.instances.find((candidate) => candidate.id === id);
+    const definition = instance && this.chunk.definitions[instance.definitionId];
+    if (!definition) return undefined;
+    const [x = 0, y = 0, z = 0] = instance.worldMatrix.slice(12);
+    const { parentAssemblyId, instanceCode, failureProbability } = instance;
+    return {
+      ...example('Part'),
+      id,
+      plantId: this.plant.id,
+      parentAssemblyId,
+      instanceCode,
+      failureProbability,
+      definition,
+      position: { x, y, z },
+    };
+  }
+
+  private location(partId: string): Schemas['Location'] | undefined {
+    const part = this.part(partId);
+    if (!part) return undefined;
+    const { x, y, z } = part.position;
+    const size = 0.05;
+    return {
+      plantId: this.plant.id,
+      partId,
+      assemblyPath: [HEATING, PUMP_TRAIN, part.parentAssemblyId].flatMap((id) =>
+        this.assemblies
+          .filter((assembly) => assembly.id === id)
+          .map(({ code, name }) => ({ id, code, name })),
+      ),
+      bounds: {
+        min: { x: x - size, y: y - size, z: z - size },
+        max: { x: x + size, y: y + size, z: z + size },
+      },
+    };
   }
 
   private search(query: URLSearchParams): unknown {

@@ -18,3 +18,7 @@ export type SceneChunk = Schemas['SceneChunk'];
 export type SceneInstance = Schemas['SceneInstance'];
 export type SceneManifest = Schemas['SceneManifest'];
 export type User = Schemas['User'];
+export type Assembly = Schemas['Assembly'];
+export type Bounds = Schemas['Bounds'];
+export type Location = Schemas['Location'];
+export type Part = Schemas['Part'];

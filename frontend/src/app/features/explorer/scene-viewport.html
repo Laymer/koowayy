@@ -23,15 +23,17 @@
 }
 
 <div class="toolbar" role="toolbar" aria-label="Camera">
-  <button type="button" class="kw-button" title="Home" (click)="showOverview()">Overview</button>
+  <button type="button" class="kw-button" title="Home key" (click)="showOverview()">
+    Overview
+  </button>
   <button
     type="button"
     class="kw-button"
-    title="F"
-    [disabled]="!partId() || partMissing()"
+    title="F key"
+    [disabled]="!selection()"
     (click)="focusSelection()"
   >
-    Focus part
+    Focus
   </button>
 </div>
 
@@ -43,8 +45,6 @@
   <div class="message">
     <kw-request-error [error]="error" (retry)="retry()" />
   </div>
-} @else if (partMissing()) {
-  <p class="message" role="alert">This part is not in the facility.</p>
 }
 
 <p class="status" role="status">{{ statusText() }}</p>
