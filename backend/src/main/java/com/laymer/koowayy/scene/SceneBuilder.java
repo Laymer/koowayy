@@ -6,7 +6,6 @@ import com.laymer.koowayy.catalogue.Definition;
 import com.laymer.koowayy.reliability.EffectiveProbability;
 import com.laymer.koowayy.scene.SceneMath.Bounds;
 import com.laymer.koowayy.scene.SceneMath.Point;
-import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -20,7 +19,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Build a single detailed chunk for the joint in the caller's preparation transaction. */
+/**
+ * Compute and publish the assembly hierarchy and spatial chunks in the caller's preparation
+ * transaction.
+ */
 public final class SceneBuilder {
   private final JdbcClient jdbc;
   private final JsonMapper json = JsonMapper.builder().build();
@@ -124,7 +126,10 @@ public final class SceneBuilder {
     var catalogue = new CatalogueQueries(jdbc, json);
     Map<UUID, Definition> definitions = new LinkedHashMap<>();
     catalogue.plantDefinitions(plant).forEach(d -> definitions.put(d.id(), d));
-    var materialIds = definitions.values().stream().map(Definition::materialId).toList();
+    var materialIds =
+        definitions.values().stream()
+            .map(Definition::materialId)
+            .collect(java.util.stream.Collectors.toSet());
     var materials =
         catalogue.materials().stream().filter(m -> materialIds.contains(m.id())).toList();
 
@@ -210,26 +215,13 @@ public final class SceneBuilder {
             .list();
     var roots = assemblies.stream().filter(a -> tree.get(a.id()).parent == null).toList();
     var bounds = roots.stream().map(Assembly::bounds).reduce(Bounds::union).orElseThrow();
-    UUID chunkId = UUID.nameUUIDFromBytes((plant + "/root").getBytes(StandardCharsets.UTF_8));
-    Descriptor descriptor =
-        new Descriptor(chunkId, roots.getFirst().id(), bounds, 0, "L3", parts.size());
-    var proxies =
-        roots.stream().map(a -> new Proxy(a.id(), materials.getFirst().id(), a.bounds())).toList();
-    var chunk =
-        new Chunk(
-            plant,
-            revision,
-            descriptor,
-            List.of(),
-            List.of(),
-            assemblies,
-            definitions,
-            parts,
-            materials);
-    var manifest =
-        new Manifest(
-            plant, revision, bounds, frame(bounds), roots, proxies, List.of(descriptor), materials);
-    new SceneStore(jdbc, json).publish(manifest, chunk, boxes);
+    var parents = new HashMap<UUID, UUID>();
+    tree.forEach((key, summary) -> parents.put(key, summary.parent));
+    var partition =
+        new ScenePartition(
+            plant, revision, assemblies, parents, definitions, parts, materials, boxes);
+    var manifest = partition.manifest(roots, bounds, frame(bounds));
+    new SceneStore(jdbc, json).publish(manifest, partition.chunks(), assemblies, boxes);
   }
 
   private static Camera frame(Bounds bounds) {

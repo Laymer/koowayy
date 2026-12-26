@@ -9,6 +9,7 @@ import com.laymer.koowayy.scene.SceneBuilder;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.UUID;
+import java.util.stream.Gatherers;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -18,30 +19,79 @@ import tools.jackson.databind.json.JsonMapper;
 public final class StationWriter {
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
+  private static final String STRESS = "DN100 valve stress fixture";
+
   private StationWriter() {}
 
   public static void install(JdbcClient jdbc) {
-    if (!TransactionSynchronizationManager.isActualTransactionActive())
-      throw new IllegalStateException("Station installation needs a transaction");
+    prepare(jdbc, false);
     var station = FullStation.generate();
     var inventory = StationInventory.inspect(station);
+    catalogue(jdbc, station);
+    DefinitionValidator.validate(jdbc);
+    int assemblies = hierarchy(jdbc, station, 0);
+    place(jdbc, station);
+    publish(jdbc, inventory.instances(), assemblies);
+    LoggerFactory.getLogger(StationWriter.class)
+        .info("Station inventory {}", JSON.writeValueAsString(inventory));
+  }
+
+  public static void installStress(JdbcClient jdbc) {
+    prepare(jdbc, true);
+    int offset = 0;
+    for (int i = 0; i < StressStation.ROWS; i++) {
+      var row = StressStation.row(i);
+      if (i == 0) {
+        catalogue(jdbc, row);
+        DefinitionValidator.validate(jdbc);
+      }
+      offset += hierarchy(jdbc, row, offset);
+      place(jdbc, row);
+    }
+    publish(jdbc, StressStation.INSTANCES, offset);
+    LoggerFactory.getLogger(StationWriter.class)
+        .info("Stress fixture: {} assemblies, {} parts", offset, StressStation.INSTANCES);
+  }
+
+  private static void prepare(JdbcClient jdbc, boolean stress) {
+    if (!TransactionSynchronizationManager.isActualTransactionActive())
+      throw new IllegalStateException("Station installation needs a transaction");
+    String incompatible =
+        stress
+            ? "SELECT EXISTS (SELECT FROM plant WHERE id <> ? OR description IS DISTINCT FROM ?)"
+            : "SELECT EXISTS (SELECT FROM plant WHERE id = ? AND description = ?)";
+    if (jdbc.sql(incompatible).params(PLANT, STRESS).query(Boolean.class).single())
+      throw new IllegalStateException("Use a separate Compose project for the stress fixture");
     MaterialCatalogue.install(jdbc);
     DefinitionValidator.register(jdbc);
     jdbc.sql(
             """
-            INSERT INTO plant(id,code,name,description) VALUES (?,?,'Kőris District Heating Station','District heating transfer station')
+            INSERT INTO plant(id,code,name,description) VALUES (?,?,?,?)
             ON CONFLICT (id) DO UPDATE SET description=EXCLUDED.description WHERE plant.description IS DISTINCT FROM EXCLUDED.description
             """)
-        .params(PLANT, Station.CODE)
+        .params(
+            PLANT,
+            Station.CODE,
+            stress ? "Valve test hall" : "Kőris District Heating Station",
+            stress ? STRESS : "District heating transfer station")
         .update();
     jdbc.sql("SELECT id FROM plant WHERE id=? FOR UPDATE").param(PLANT).query(UUID.class).single();
-    catalogue(jdbc, station);
-    DefinitionValidator.validate(jdbc);
-    hierarchy(jdbc, station);
-    place(jdbc, station);
+  }
+
+  private static void publish(JdbcClient jdbc, int expected, int assemblies) {
+    if (jdbc.sql("SELECT count(*) FROM assembly WHERE plant_id=?")
+            .param(PLANT)
+            .query(Integer.class)
+            .single()
+        != assemblies)
+      throw new IllegalStateException("Unexpected existing assemblies in sample plant");
+    if (jdbc.sql("SELECT count(*) FROM part_instance WHERE plant_id=?")
+            .param(PLANT)
+            .query(Integer.class)
+            .single()
+        != expected)
+      throw new IllegalStateException("Unexpected existing inventory in sample plant");
     new SceneBuilder(jdbc).rebuild(PLANT);
-    LoggerFactory.getLogger(StationWriter.class)
-        .info("Station inventory {}", JSON.writeValueAsString(inventory));
   }
 
   private static void catalogue(JdbcClient jdbc, Station s) {
@@ -52,7 +102,9 @@ public final class StationWriter {
         jdbc.sql(
                 """
                 INSERT INTO part_category(id,code,name,property_schema,property_metadata)
-                VALUES (?,?,?,?::jsonb,?::jsonb) ON CONFLICT(id) DO NOTHING
+                VALUES (?,?,?,?::jsonb,?::jsonb) ON CONFLICT(id) DO UPDATE SET
+                 name=EXCLUDED.name, property_schema=EXCLUDED.property_schema,
+                 property_metadata=EXCLUDED.property_metadata
                 """)
             .params(
                 id("category", r.category()),
@@ -110,7 +162,7 @@ public final class StationWriter {
   private record PartRow(
       UUID id, UUID parent, UUID definition, String code, Pose pose, BigDecimal probability) {}
 
-  private static void hierarchy(JdbcClient jdbc, Station s) {
+  private static int hierarchy(JdbcClient jdbc, Station s, int offset) {
     var rows =
         s.assemblies().stream()
             .map(a ->
@@ -123,8 +175,8 @@ public final class StationWriter {
                 """
                 INSERT INTO assembly(id,plant_id,parent_assembly_id,code,name,assembly_type,
                 position_x,position_y,position_z,rotation_x,rotation_y,rotation_z,sort_order)
-                SELECT r.id,?,r.parent,r.code,r.name,r.kind,p.x/1000,p.y/1000,p.z/1000,p.rx,p.ry,p.rz,row_number() OVER ()
-                FROM jsonb_to_recordset(?::jsonb) r(id uuid,parent uuid,code text,name text,kind text,pose jsonb)
+                SELECT r.id,?,r.parent,r.code,r.name,r.kind,p.x/1000,p.y/1000,p.z/1000,p.rx,p.ry,p.rz,? + r.ordinality
+                FROM ROWS FROM (jsonb_to_recordset(?::jsonb) AS (id uuid,parent uuid,code text,name text,kind text,pose jsonb)) WITH ORDINALITY AS r
                 CROSS JOIN LATERAL jsonb_to_record(r.pose) p(x float8,y float8,z float8,rx float8,ry float8,rz float8)
                 ON CONFLICT(id) DO UPDATE SET parent_assembly_id=EXCLUDED.parent_assembly_id,name=EXCLUDED.name,
                   assembly_type=EXCLUDED.assembly_type,position_x=EXCLUDED.position_x,position_y=EXCLUDED.position_y,
@@ -132,13 +184,14 @@ public final class StationWriter {
                   rotation_z=EXCLUDED.rotation_z,sort_order=EXCLUDED.sort_order
                 WHERE assembly.plant_id=EXCLUDED.plant_id
                 """)
-            .params(PLANT, JSON.writeValueAsString(rows))
+            .params(PLANT, offset, JSON.writeValueAsString(rows))
             .update();
     if (count != rows.size()) throw new IllegalStateException("Assembly identity collision");
+    return count;
   }
 
   private static void place(JdbcClient jdbc, Station s) {
-    var rows =
+    var batches =
         s.parts().stream()
             .map(p ->
                 new PartRow(
@@ -148,8 +201,10 @@ public final class StationWriter {
                     p.code(),
                     p.pose(),
                     Ratings.override(p)))
-            .toList();
-    for (var batch : rows.stream().gather(java.util.stream.Gatherers.windowFixed(1000)).toList()) {
+            .gather(Gatherers.windowFixed(1000))
+            .iterator();
+    while (batches.hasNext()) {
+      var batch = batches.next();
       jdbc.sql(
               """
               INSERT INTO part_instance(id,plant_id,parent_assembly_id,definition_id,instance_code,
@@ -168,11 +223,5 @@ public final class StationWriter {
           .params(PLANT, JSON.writeValueAsString(batch))
           .update();
     }
-    if (jdbc.sql("SELECT count(*) FROM part_instance WHERE plant_id=?")
-            .param(PLANT)
-            .query(Integer.class)
-            .single()
-        != rows.size())
-      throw new IllegalStateException("Unexpected existing inventory in sample plant");
   }
 }
