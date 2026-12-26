@@ -8,6 +8,7 @@ on:
       - infrastructure/docker/**
       - infrastructure/kubernetes/**
       - scripts/kind*.sh
+      - scripts/check-station.sh
       - scripts/scene-benchmark.mjs
       - contracts/**
       - assets/approved/**
@@ -67,7 +68,14 @@ jobs:
         run: scripts/kind.sh verify
       - name: Restore and compare a PostgreSQL backup
         run: scripts/kind-data.sh "$RUNNER_TEMP/koowayy.dump"
-      - name: Traverse the authenticated scene through the local port forward
+      - name: Prepare the browser for the deployed station
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Check the API and browser through the local port forward
+        env:
+          E2E_BASE_URL: http://127.0.0.1:8080
         run: |
           setsid scripts/kind.sh forward &
           forward=$!
@@ -75,8 +83,7 @@ jobs:
           curl -fsS --retry 15 --retry-delay 2 --retry-connrefused --max-time 5 \
             http://127.0.0.1:8080/actuator/health/readiness
           npm ci --prefix contracts
-          E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD="$KOOWAYY_VIEWER_PASSWORD" npm --prefix contracts run test:live
-          BENCH_METRICS=1 BENCH_RUNS=1 BENCH_WARMUP=0 node scripts/scene-benchmark.mjs http://127.0.0.1:8080
+          scripts/check-station.sh
       - name: Report workload status on failure
         if: failure() && steps.tools.outcome == 'success'
         run: |

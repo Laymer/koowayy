@@ -63,9 +63,11 @@ Use the Angular dev server for the UI.
 ```
 
 The Playwright command above starts a dev server on port 4273. Tests that
-require credentials skip when `E2E_PASSWORD` is absent. To reproduce the CI
-integration job, use a separate joint fixture and the same password for
-initialization and sign-in.
+require credentials skip when `E2E_PASSWORD` is absent. CI starts with a
+separate joint fixture. It runs Chromium on pull requests and adds Firefox
+and WebKit authentication and catalogue coverage on pushes to main. It then
+upgrades that joint to the station. To repeat the Chromium checks, use the
+same disposable password for initialization and sign-in.
 
 ```bash
 (
@@ -73,11 +75,21 @@ initialization and sign-in.
   read -rsp 'Disposable viewer password: ' KOOWAYY_VIEWER_PASSWORD
   export KOOWAYY_VIEWER_PASSWORD KOOWAYY_FIXTURE=joint KOOWAYY_PORT=8081
   docker compose -p koowayy-joint up --build --wait
-  cd e2e
-  E2E_BASE_URL=http://127.0.0.1:8081 E2E_PASSWORD="$KOOWAYY_VIEWER_PASSWORD" \
-    npx playwright test --project=chromium
+  export E2E_BASE_URL=http://127.0.0.1:8081
+  (cd e2e && E2E_PASSWORD="$KOOWAYY_VIEWER_PASSWORD" npx playwright test --project=chromium)
+  docker compose -p koowayy-joint stop app
+  KOOWAYY_FIXTURE=station docker compose -p koowayy-joint up --wait
+  scripts/check-station.sh
 )
 ```
+
+The last command also works with a [kind port forward](kubernetes.md).
+Set `E2E_BASE_URL` to the forwarded origin and supply the viewer password
+as above. Install the contracts and browser dependencies first. The script
+checks the live API, station part count, metrics and deployed Chromium
+journeys. Keep `e2e/.auth` private and remove the saved session after use.
+CI retains traces and HTML reports only for simulated tests with empty
+credentials.
 
 ## Manage Compose
 
