@@ -68,7 +68,8 @@ the desired configuration.
 ## Verify persistence and recovery
 
 On a disposable installation, run `scripts/kind.sh verify`. This interrupts
-service. It replaces both pods, checks the database system identifier, plant
+service. It checks for new pod UIDs and calls readiness through the Service
+proxy after the application restarts. It checks the database system identifier, plant
 IDs, revisions and inventory, then deploys a deliberately unavailable image.
 It verifies the healthy replica remains available and rolls back. Afterward
 restart the port forward and run the [scene benchmark](scene-benchmark.md).
