@@ -75,6 +75,18 @@ Fonts and other assets must be served by the application, never by an external h
 | `geometry/geometry-cache.ts`, `materials/material-registry.ts` | Resources shared by reference count                                                         |
 | `geometry/transforms.ts`                                       | Local and nested world matrices, checked against `contracts/examples/TransformFixture.json` |
 
+`scene-viewer.ts` combines these parts for one facility. It loads the scene through a `SceneSource`
+(`features/explorer/api-scene-source.ts` in the application), draws repeated parts as instances and
+reports what the pointer touches. Everything that the tooltip and inspector show comes with the
+scene, so hovering never sends a request. The parameters of each generator are listed in
+[docs/geometry-generators.md](docs/geometry-generators.md).
+
+| Input                        | Effect                                                       |
+| ---------------------------- | ------------------------------------------------------------ |
+| Left drag, right drag, wheel | Orbit, pan, zoom                                             |
+| Click, double click          | Pin a part, move the camera to it                            |
+| F, Home, Escape              | Focus the pinned part, return to the overview, clear the pin |
+
 Frames are drawn only when something changes. Code that changes the scene calls
 `contentChanged()` or `requestRender()`. A cached resource is released through its lease and disposed
 with the last one.

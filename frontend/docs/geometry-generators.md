@@ -74,3 +74,26 @@ Connecting flanges that are cast onto equipment are part of it. Their bolting is
 | `exchanger-plate` 1       | `widthMm`, `heightMm`, `thicknessMm`, `portDiameterMm`, `portSpacingYMm`, `portSpacingZMm`                                                                                                                                                                                                                                                                                                                | Upright plate. X from 0 to thickness, Y from 0 to height, Z centred. Four ports centred on the plate                                                                                                                                                        | `front` −X, `back` +X                    |
 | `exchanger-frame` 1       | Those of `exchanger-plate`, plus `rodHoleDiameterMm`, `rodHoleCount`                                                                                                                                                                                                                                                                                                                                      | As `exchanger-plate`, with `rodHoleCount` equally spaced through holes near each vertical edge                                                                                                                                                              | `front` −X, `back` +X                    |
 | `pump-casing` 1           | `casingDiameterMm`, `casingWidthMm`, `axisHeightMm`, `suctionBoreDiameterMm`, `suctionReachMm`, `suctionFlangeDiameterMm`, `suctionBoltCircleDiameterMm`, `suctionBoltHoleCount`, `suctionBoltHoleDiameterMm`, `dischargeBoreDiameterMm`, `dischargeHeightMm`, `dischargeFlangeDiameterMm`, `dischargeBoltCircleDiameterMm`, `dischargeBoltHoleCount`, `dischargeBoltHoleDiameterMm`, `flangeThicknessMm` | Volute with its shaft along X at Y = axisHeight, casing X from −casingWidth/2 to casingWidth/2. Suction flange faces −X at X = −suctionReach, with hole 0 towards +Y. Discharge flange faces +Y at (0, dischargeHeight, 0), with hole 0 towards +X          | `suction` −X, `discharge` +Y, `shaft` +X |
+
+## Details that affect validation and dimensions
+
+**Pipework**
+
+- `pipe-elbow`: the bend radius must exceed the outer radius of the pipe.
+- `pipe-tee`: both pipes share one wall thickness. The branch may be as wide as the main pipe, not
+  wider. `lengthMm` must exceed the branch diameter and `branchLengthMm` the main radius.
+- `pipe-reducer`: a plain cone. It may widen or narrow. The wall is measured radially.
+- `flange` 2: `thicknessMm` includes the raised face. The `pipe` attachment is at the end of the hub.
+- `pipe-support`: the cradle covers 120° of the pipe, so the part ends at
+  Y = axisHeight − pipeDiameter / 4. Base, web and cradle are `plateThicknessMm` thick, and
+  (pipeDiameter / 2 + plateThickness) · sin 60° must not exceed width / 2.
+- `pipe-clamp`: ears are `thicknessMm` thick and `earLengthMm` is measured from the outside of the
+  body, so X reaches ±(innerDiameter / 2 + thickness + earLength).
+
+**Structure and fasteners**
+
+- `support-bracket`: holes must not touch the gusset or the shelf. The `wall` attachment is at the
+  local origin, the upper edge of the back plate.
+- `stair-tread`: `barCount` is at least 2.
+- `socket-screw`: `socketDepthMm` is less than `headHeightMm`.
+- All threads: `pitchMm` is less than `threadDiameterMm`.
