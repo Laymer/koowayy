@@ -22,7 +22,12 @@
           [class.leaf]="row.assembly.directChildCount === 0"
           [class.expanded]="row.expanded"
         ></span>
-        <span class="name">{{ row.assembly.name }}</span>
+        <span class="name">
+          {{ row.assembly.name }}
+          @if (row.code; as code) {
+            <span class="code">{{ code }}</span>
+          }
+        </span>
         <span class="count"
           >{{ formatNumber(row.assembly.descendantPartCount)
           }}<span class="kw-visually-hidden"> parts</span></span

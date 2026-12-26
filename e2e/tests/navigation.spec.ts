@@ -180,3 +180,25 @@ function selectionPixels(page: Page, image: Buffer): Promise<number> {
     `data:image/png;base64,${image.toString('base64')}`,
   );
 }
+
+test('a long list shows codes for equal names and scrolls only in its own panel', async ({
+  page,
+}) => {
+  const api = await MockApi.install(page, { signedIn: true });
+  const { assemblies } = api.catalogue;
+  const pump = assemblies.find(({ id }) => id === PUMP_TRAIN);
+  if (!pump) throw new Error('The pump train is missing');
+  for (let i = 1; i <= 40; i++) {
+    const id = `00000000-0000-4000-8099-${String(i).padStart(12, '0')}`;
+    assemblies.push({ ...pump, id, code: `X-${i}`, name: 'Spare pump', directChildCount: 0 });
+  }
+  await page.goto(`/plants/${api.catalogue.plant.id}`);
+  await item(page, 'Hot water system').locator('.toggle').click();
+  await expect(item(page, 'Spare pump X-40')).toBeAttached();
+  await expect(item(page, pump.name).locator('.code')).toHaveCount(0);
+  const overflow = await page.evaluate(() => {
+    const { scrollHeight, clientHeight } = document.documentElement;
+    return scrollHeight - clientHeight;
+  });
+  expect(overflow).toBe(0);
+});

@@ -9,6 +9,7 @@ ul {
 }
 
 [role='treeitem'] {
+  position: relative; /* Keeps the hidden text of the row inside the scrolling panel. */
   display: flex;
   align-items: center;
   gap: var(--kw-space-1);
@@ -57,6 +58,13 @@ ul {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.code {
+  display: inline-block;
+  color: var(--kw-color-text-muted);
+  font-family: var(--kw-font-mono);
+  font-size: var(--kw-text-xs);
 }
 
 .count {

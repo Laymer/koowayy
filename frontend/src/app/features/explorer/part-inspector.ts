@@ -51,7 +51,7 @@ export class PartInspector {
       ...(assembly ? [{ label: 'Assembly', value: `${assembly.code} ${assembly.name}` }] : []),
       { label: 'Catalogue code', value: definition.code },
       { label: 'Material', value: definition.material },
-      { label: 'Length × width × height', value: formatDimensions(definition.dimensionsMm) },
+      { label: 'Size (L × W × H)', value: formatDimensions(definition.dimensionsMm) },
       { label: 'Weight', value: formatWeight(definition.weightKg) },
     ];
   });

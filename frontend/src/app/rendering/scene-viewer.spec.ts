@@ -495,9 +495,7 @@ describe('SceneViewer', () => {
     expect(viewer.focusSelection()).toBe(true);
     const marked = () =>
       internals(viewer).engine.content.children.some(({ children }) =>
-        children.some(
-          (child) => child instanceof Mesh && child.material instanceof MeshBasicMaterial,
-        ),
+        children.some((child) => child instanceof Mesh && !(child instanceof InstancedMesh)),
       );
     expect(marked()).toBe(true);
     viewer.select(null);

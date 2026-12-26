@@ -1,9 +1,9 @@
 // Measures the 3D view on real graphics hardware, following section 14.2 of the plan.
 // Usage: E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD=... node benchmark.mjs [report.json]
 // See README.md for the settings, the meaning of the numbers and their limits.
-import { existsSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
-import { chromium } from '@playwright/test';
+import { launchHardwareBrowser } from './support/hardware-browser.mjs';
 
 const VIEWPORT = { width: 1920, height: 1080 };
 const BOLT_DEFINITION = 'PW-HB-M16';
@@ -43,29 +43,6 @@ function readInteger(name, standard, maximum) {
   if (!Number.isInteger(value) || value < 1 || value > maximum)
     throw new Error(`${name} must be a whole number from 1 to ${maximum}`);
   return value;
-}
-
-function launch() {
-  // WSL offers the graphics card to X11 programs through Direct3D.
-  const wslLibraries = '/usr/lib/wsl/lib';
-  const wsl = existsSync(wslLibraries);
-  return chromium.launch({
-    headless: false,
-    args: [
-      '--enable-gpu',
-      '--ignore-gpu-blocklist',
-      '--disable-software-rasterizer',
-      ...(wsl ? ['--ozone-platform=x11', '--use-gl=angle', '--use-angle=gl'] : []),
-    ],
-    env: {
-      ...environment,
-      ...(wsl && {
-        LD_LIBRARY_PATH: wslLibraries,
-        GALLIUM_DRIVER: 'd3d12',
-        MESA_D3D12_DEFAULT_ADAPTER_NAME: environment.MESA_D3D12_DEFAULT_ADAPTER_NAME ?? 'NVIDIA',
-      }),
-    },
-  });
 }
 
 /** Runs in the page before the application. Observes WebGL, frames, input and the tooltip. */
@@ -518,7 +495,7 @@ function print({ facility, renderer, browser, summary, results }) {
 }
 
 const load = loadavg()[0]; // Before the benchmark adds its own.
-const browser = await launch();
+const browser = await launchHardwareBrowser(environment);
 try {
   const session = await prepare(browser);
   const results = [];

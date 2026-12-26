@@ -4,12 +4,15 @@ import { Category, Definition, Probability } from '../../core/contracts/api';
 const decimal = new Intl.NumberFormat('en', { maximumFractionDigits: 9 });
 const compact = new Intl.NumberFormat('en', { maximumSignificantDigits: 4 });
 
+/** Sizes can be calculated, such as the width of a hexagon across its corners. */
+const millimetres = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
+
 export function formatNumber(value: number): string {
   return decimal.format(value);
 }
 
 export function formatDimensions({ length, width, height }: Definition['dimensionsMm']): string {
-  return `${[length, width, height].map(formatNumber).join(' × ')} mm`;
+  return `${[length, width, height].map((size) => millimetres.format(size)).join(' × ')} mm`;
 }
 
 export function formatWeight(kilograms: number): string {

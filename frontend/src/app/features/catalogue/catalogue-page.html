@@ -62,7 +62,7 @@
             <tr>
               <th scope="col">Name</th>
               <th scope="col">Code</th>
-              <th scope="col">Category</th>
+              <th scope="col" class="category">Category</th>
               <th scope="col">Material</th>
               <th scope="col" class="number">Weight</th>
               <th scope="col" class="number">Default failure probability</th>
@@ -81,7 +81,7 @@
                   >
                 </th>
                 <td class="code">{{ item.code }}</td>
-                <td>{{ categoryName(item.categoryId, item.category) }}</td>
+                <td class="category">{{ categoryName(item.categoryId, item.category) }}</td>
                 <td>{{ item.material }}</td>
                 <td class="number code">{{ formatWeight(item.weightKg) }}</td>
                 <td class="number code">{{ formatProbability(item.defaultFailureProbability) }}</td>

@@ -95,6 +95,31 @@ aside {
     grid-template-rows: minmax(0, 1fr);
   }
 
+  .bar {
+    justify-content: space-between;
+  }
+
+  h1 {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The path scrolls sideways in its own line. */
+  nav {
+    order: 1;
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    white-space: nowrap;
+  }
+
+  ol {
+    flex-wrap: nowrap;
+  }
+
   /* On a phone, the panels lie above and below the 3D view. */
   .workspace.with-tree {
     grid-template-rows: 40% minmax(0, 1fr);
