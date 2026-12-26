@@ -88,6 +88,7 @@ class KoowayyApplicationTest {
         if (startup == 0) firstRevision = revision;
         else {
           assertThat(revision).isEqualTo(firstRevision);
+          TestModel.verifyRejectedReimports(jdbc, models);
           verifyProjectionRollback(flyway.getConfiguration().getDataSource(), jdbc, revision);
         }
         String account =

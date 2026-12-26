@@ -1,5 +1,7 @@
 package com.laymer.koowayy.asset;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -10,6 +12,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** A single triangle with no external resources. */
 public final class TestModel {
@@ -37,6 +40,22 @@ public final class TestModel {
     file.putInt(36).putInt(0x004E4942);
     file.asFloatBuffer().put(new float[] {0, 0, 0, 1, 0, 0, 0, 1, 1});
     return file.array();
+  }
+
+  public static void verifyRejectedReimports(JdbcClient jdbc, Path directory) throws IOException {
+    var manifest = directory.resolve("triangle.model.json");
+    String approved = Files.readString(manifest);
+    var original = ModelRegistration.read(manifest);
+    Files.writeString(manifest, approved.replace("Koowayy tests", "Changed attribution"));
+    var conflict = ModelRegistration.read(manifest);
+    Files.writeString(manifest, approved);
+    assertThatThrownBy(() -> conflict.register(jdbc)).isInstanceOf(IllegalStateException.class);
+    jdbc.sql("UPDATE model_asset SET approval_status='REJECTED' WHERE id=?").param(ID).update();
+    try {
+      assertThatThrownBy(() -> original.register(jdbc)).isInstanceOf(IllegalStateException.class);
+    } finally {
+      jdbc.sql("UPDATE model_asset SET approval_status='APPROVED' WHERE id=?").param(ID).update();
+    }
   }
 
   public static byte[] install(Path directory) throws IOException {

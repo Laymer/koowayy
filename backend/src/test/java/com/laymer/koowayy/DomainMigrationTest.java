@@ -141,6 +141,7 @@ class DomainMigrationTest {
   void requiresValidGeneratedGeometryOrAnApprovedModel() throws SQLException {
     try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), "migrator", secret);
         var sql = connection.createStatement()) {
+      rejected(sql, "23514", "TRUNCATE model_content CASCADE");
       String set = "UPDATE part_definition SET ";
       rejected(sql, "23514", set + "weight_kg = 0");
       rejected(sql, "23514", set + "length_mm = -1");
