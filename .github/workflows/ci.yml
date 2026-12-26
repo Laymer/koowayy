@@ -30,6 +30,9 @@ jobs:
           cache: maven
           cache-dependency-path: backend/pom.xml
       - run: ./mvnw --batch-mode --no-transfer-progress verify
+        env:
+          # Reproduce a developer shell configured for the full Compose station.
+          KOOWAYY_FIXTURE: station
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
