@@ -5,6 +5,12 @@ contains 10,937 individually selectable components across seven systems,
 from the heat exchangers to the spare impeller on the maintenance bench.
 Angular and Spring Boot serve the application on one origin with PostgreSQL 19.
 
+[Illustrated user guide](frontend/docs/user-guide.md) ·
+[Watch the 33-second walkthrough](frontend/docs/guide/walkthrough.webm) ·
+[Candidate verification](docs/release.md#verification-record)
+
+[![Kőris station pump casing selected in the 3D viewer, with assembly navigation and component properties](frontend/docs/guide/part.png)](frontend/docs/user-guide.md)
+
 ## Start locally
 
 Use Linux containers with Docker Engine or Docker Desktop, Buildx and
@@ -48,11 +54,19 @@ for cookie handling and failure codes.
 
 ## Explore the station
 
-Sign in as `viewer`, open the heating station and select **SYS-300** in the
-assembly tree. Open **P-301** and its centrifugal pump, inspect the casing
-and return to Overview. In Catalogue search for `EQ-IMPELLER-200`. The four
-installed impellers and the spare share one definition. Choose
-`MA-701-IMPELLER` to see the spare on the maintenance bench.
+Sign in as `viewer`, open the heating station and expand **Secondary
+circulation**. Select **P-301**, expand it and open the centrifugal pump.
+Drag to orbit, use the wheel to zoom and point at a part to identify it.
+Click to pin its properties. Press **F** to focus. Choose **Overview**
+or press **Home** outside the assembly tree to return to the whole station.
+
+In **Catalogue**, search for `EQ-IMPELLER-200`. Drag the preview to turn
+the impeller. Four installed impellers and one spare share this definition.
+Choose `MA-701-IMPELLER` to see the spare on the maintenance bench.
+
+To compare individual fasteners, search for `PW-HB-M16`. Follow an
+occurrence into the station and inspect a neighbouring bolt. Each bolt
+has its own identity and can override the catalogue failure probability.
 
 Compose installs the station by default. Upgrading the sample joint keeps
 its 35 part IDs and moves J-101 to the bench. For the small regression fixture,
@@ -74,6 +88,14 @@ docker compose down
 
 Normal shutdown retains the volumes. Adding `--volumes` deletes local data
 and credentials. Use only for a deliberate reset of a disposable installation.
+
+## Verified candidate
+
+[Application revision d3684e6de1ae7563a20b8c5a067545ff18c8dab8](https://github.com/Laymer/koowayy/commit/d3684e6de1ae7563a20b8c5a067545ff18c8dab8)
+was tested from a fresh clone on Compose and kind. See the [verification
+record](docs/release.md#verification-record) for workflow links, recovery
+results and [hardware measurements](docs/release.md#hardware-measurements).
+The original impeller remains unlicensed. No release has been published.
 
 ## Development
 

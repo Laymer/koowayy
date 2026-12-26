@@ -1,0 +1,1127 @@
+{
+  "date": "2026-12-26T17:47:18.279Z",
+  "renderer": "ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 5090), OpenGL 4.6)",
+  "browser": "161.0.8219.4",
+  "facility": "KDH-001",
+  "bolt": "HDR-102-B1-J-B5",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "load": 5.73,
+  "settings": {
+    "runs": 5,
+    "orbitSeconds": 15,
+    "repeats": 10
+  },
+  "summary": {
+    "Overview, ms": {
+      "median": 405.9570519999834,
+      "p95": 599.8381159999999
+    },
+    "Orbit, frames per second": {
+      "median": 59.942825203333385,
+      "p95": 59.956165099895806
+    },
+    "Orbit, frame time p95, ms": {
+      "median": 16.799999999995634,
+      "p95": 16.799999999999272
+    },
+    "Zoom, frames per second": {
+      "median": 59.87870723406425,
+      "p95": 59.96258744544004
+    },
+    "Zoom, frame time p95, ms": {
+      "median": 16.799999999995634,
+      "p95": 16.80000000000291
+    },
+    "Hover latency p95, ms": {
+      "median": 17,
+      "p95": 17.399999999906868
+    },
+    "Requests while hovering": {
+      "median": 0,
+      "p95": 0
+    },
+    "Scene requests at once": {
+      "median": 4,
+      "p95": 4
+    },
+    "Scene requests at once, completed only": {
+      "median": 4,
+      "p95": 4
+    },
+    "Draw calls, close view": {
+      "median": 255,
+      "p95": 256
+    },
+    "Triangles, close view": {
+      "median": 1408472,
+      "p95": 1408472
+    },
+    "Draw calls, single frame with shadows": {
+      "median": 648,
+      "p95": 648
+    },
+    "Triangles, single frame with shadows": {
+      "median": 1983748,
+      "p95": 1983748
+    },
+    "Graphics memory estimate, MiB": {
+      "median": 99,
+      "p95": 99
+    }
+  },
+  "results": [
+    {
+      "metrics": {
+        "Overview, ms": 599.8381159999999,
+        "Orbit, frames per second": 59.956165099895806,
+        "Orbit, frame time p95, ms": 16.799999999995634,
+        "Zoom, frames per second": 59.87870723406425,
+        "Zoom, frame time p95, ms": 16.799999999995634,
+        "Hover latency p95, ms": 17.399999999906868,
+        "Requests while hovering": 0,
+        "Scene requests at once": 4,
+        "Scene requests at once, completed only": 4,
+        "Draw calls, close view": 255,
+        "Triangles, close view": 1408472,
+        "Draw calls, single frame with shadows": 648,
+        "Triangles, single frame with shadows": 1983748,
+        "Graphics memory estimate, MiB": 99
+      },
+      "cycles": [
+        {
+          "orbitMoves": 894,
+          "orbitFrames": 898,
+          "wheelsPerSecond": 59.142024156601416,
+          "zoomFrames": 71,
+          "hovers": 10,
+          "parts": 6063,
+          "chunks": 29,
+          "heapMiB": 15.081901550292969,
+          "backingStorageMiB": 3.4934635162353516,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 856,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 750,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 897,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.91055607121291,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 6445,
+          "chunks": 30,
+          "heapMiB": 15.56845474243164,
+          "backingStorageMiB": 3.519150733947754,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 856,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 762,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 898,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.93584332264762,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 6827,
+          "chunks": 31,
+          "heapMiB": 15.973278045654297,
+          "backingStorageMiB": 3.5433712005615234,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 859,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 766,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.945964201288064,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7209,
+          "chunks": 32,
+          "heapMiB": 16.300933837890625,
+          "backingStorageMiB": 3.567612648010254,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 862,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 770,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.779405573800446,
+          "zoomFrames": 71,
+          "hovers": 10,
+          "parts": 7209,
+          "chunks": 32,
+          "heapMiB": 16.415985107421875,
+          "backingStorageMiB": 3.567882537841797,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 878,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 775,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.93078416475803,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7209,
+          "chunks": 32,
+          "heapMiB": 16.49947738647461,
+          "backingStorageMiB": 3.5682239532470703,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 881,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 783,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.925725860902446,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7209,
+          "chunks": 32,
+          "heapMiB": 16.572708129882812,
+          "backingStorageMiB": 3.568368911743164,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 881,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 784,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.93584332263584,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7209,
+          "chunks": 32,
+          "heapMiB": 16.672622680664062,
+          "backingStorageMiB": 3.568490982055664,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 883,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 792,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.945964201276276,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7609,
+          "chunks": 33,
+          "heapMiB": 17.02938461303711,
+          "backingStorageMiB": 3.673689842224121,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 900,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 805,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.951025922483495,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7609,
+          "chunks": 33,
+          "heapMiB": 16.804187774658203,
+          "backingStorageMiB": 3.6735801696777344,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 900,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 806,
+            "Framebuffer": 40
+          }
+        }
+      ]
+    },
+    {
+      "metrics": {
+        "Overview, ms": 405.9570519999834,
+        "Orbit, frames per second": 59.94287216145219,
+        "Orbit, frame time p95, ms": 16.799999999999272,
+        "Zoom, frames per second": 59.87768575303438,
+        "Zoom, frame time p95, ms": 16.799999999999272,
+        "Hover latency p95, ms": 17.100000000093132,
+        "Requests while hovering": 0,
+        "Scene requests at once": 4,
+        "Scene requests at once, completed only": 4,
+        "Draw calls, close view": 255,
+        "Triangles, close view": 1408472,
+        "Draw calls, single frame with shadows": 648,
+        "Triangles, single frame with shadows": 1983748,
+        "Graphics memory estimate, MiB": 99
+      },
+      "cycles": [
+        {
+          "orbitMoves": 946,
+          "orbitFrames": 896,
+          "wheelsPerSecond": 59.09280066583438,
+          "zoomFrames": 71,
+          "hovers": 10,
+          "parts": 6063,
+          "chunks": 29,
+          "heapMiB": 15.03787612915039,
+          "backingStorageMiB": 3.4941883087158203,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 853,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 760,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.9409033347404,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 6445,
+          "chunks": 30,
+          "heapMiB": 15.580158233642578,
+          "backingStorageMiB": 3.518678665161133,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 853,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 762,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.945964201288064,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 6827,
+          "chunks": 31,
+          "heapMiB": 16.017776489257812,
+          "backingStorageMiB": 3.542938232421875,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 856,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 766,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.920668410841074,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7209,
+          "chunks": 32,
+          "heapMiB": 16.333145141601562,
+          "backingStorageMiB": 3.5671539306640625,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 859,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 770,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.76934085361189,
+          "zoomFrames": 71,
+          "hovers": 10,
+          "parts": 7209,
+          "chunks": 32,
+          "heapMiB": 16.35831069946289,
+          "backingStorageMiB": 3.5674238204956055,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 880,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 777,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.93078416476981,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7609,
+          "chunks": 33,
+          "heapMiB": 16.66613006591797,
+          "backingStorageMiB": 3.672769546508789,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 891,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 790,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.925725860902446,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7609,
+          "chunks": 33,
+          "heapMiB": 16.714553833007812,
+          "backingStorageMiB": 3.672914505004883,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 891,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 790,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.96115192973095,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7609,
+          "chunks": 33,
+          "heapMiB": 16.831787109375,
+          "backingStorageMiB": 3.6730403900146484,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 896,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 798,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 899,
+          "orbitFrames": 898,
+          "wheelsPerSecond": 59.925725860902446,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7609,
+          "chunks": 33,
+          "heapMiB": 16.95383071899414,
+          "backingStorageMiB": 3.6732006072998047,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 905,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 805,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.920668410841074,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7609,
+          "chunks": 33,
+          "heapMiB": 17.025436401367188,
+          "backingStorageMiB": 3.673354148864746,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 905,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 806,
+            "Framebuffer": 40
+          }
+        }
+      ]
+    },
+    {
+      "metrics": {
+        "Overview, ms": 405.10106299998006,
+        "Orbit, frames per second": 59.942825203333356,
+        "Orbit, frame time p95, ms": 16.799999999995634,
+        "Zoom, frames per second": 59.87972874994675,
+        "Zoom, frame time p95, ms": 16.79999999998836,
+        "Hover latency p95, ms": 17,
+        "Requests while hovering": 0,
+        "Scene requests at once": 4,
+        "Scene requests at once, completed only": 4,
+        "Draw calls, close view": 255,
+        "Triangles, close view": 1408472,
+        "Draw calls, single frame with shadows": 648,
+        "Triangles, single frame with shadows": 1983748,
+        "Graphics memory estimate, MiB": 99
+      },
+      "cycles": [
+        {
+          "orbitMoves": 993,
+          "orbitFrames": 896,
+          "wheelsPerSecond": 59.142024156601416,
+          "zoomFrames": 71,
+          "hovers": 10,
+          "parts": 6063,
+          "chunks": 29,
+          "heapMiB": 15.006439208984375,
+          "backingStorageMiB": 3.49343204498291,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 853,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 751,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.90044714418055,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 6445,
+          "chunks": 30,
+          "heapMiB": 15.495368957519531,
+          "backingStorageMiB": 3.5180234909057617,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 853,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 754,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.9409033347404,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 6827,
+          "chunks": 31,
+          "heapMiB": 15.925010681152344,
+          "backingStorageMiB": 3.542283058166504,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 856,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 758,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.99155048584706,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7209,
+          "chunks": 32,
+          "heapMiB": 16.23696517944336,
+          "backingStorageMiB": 3.5664987564086914,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 859,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 762,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.75425012624372,
+          "zoomFrames": 71,
+          "hovers": 10,
+          "parts": 7209,
+          "chunks": 32,
+          "heapMiB": 16.426471710205078,
+          "backingStorageMiB": 3.5667858123779297,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 880,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 769,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.951025922483495,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7609,
+          "chunks": 33,
+          "heapMiB": 16.656658172607422,
+          "backingStorageMiB": 3.6721534729003906,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 891,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 782,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.951025922483495,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7609,
+          "chunks": 33,
+          "heapMiB": 16.70846939086914,
+          "backingStorageMiB": 3.672281265258789,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 892,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 783,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.945964201288064,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7609,
+          "chunks": 33,
+          "heapMiB": 16.83190155029297,
+          "backingStorageMiB": 3.6724071502685547,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 895,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 789,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.905501181225816,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7609,
+          "chunks": 33,
+          "heapMiB": 16.955921173095703,
+          "backingStorageMiB": 3.6725234985351562,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 904,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 796,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.97128135822754,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7609,
+          "chunks": 33,
+          "heapMiB": 17.002685546875,
+          "backingStorageMiB": 3.672612190246582,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 904,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 797,
+            "Framebuffer": 40
+          }
+        }
+      ]
+    },
+    {
+      "metrics": {
+        "Overview, ms": 405.91840199998114,
+        "Orbit, frames per second": 59.942825203333385,
+        "Orbit, frame time p95, ms": 16.799999999995634,
+        "Zoom, frames per second": 59.96258744544004,
+        "Zoom, frame time p95, ms": 16.80000000000291,
+        "Hover latency p95, ms": 16.800000000046566,
+        "Requests while hovering": 0,
+        "Scene requests at once": 4,
+        "Scene requests at once, completed only": 4,
+        "Draw calls, close view": 255,
+        "Triangles, close view": 1408472,
+        "Draw calls, single frame with shadows": 648,
+        "Triangles, single frame with shadows": 1983748,
+        "Graphics memory estimate, MiB": 99
+      },
+      "cycles": [
+        {
+          "orbitMoves": 896,
+          "orbitFrames": 896,
+          "wheelsPerSecond": 59.945964201288064,
+          "zoomFrames": 71,
+          "hovers": 10,
+          "parts": 6063,
+          "chunks": 29,
+          "heapMiB": 14.883312225341797,
+          "backingStorageMiB": 3.4921302795410156,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 851,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 727,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.93584332263584,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 6445,
+          "chunks": 30,
+          "heapMiB": 15.380046844482422,
+          "backingStorageMiB": 3.516653060913086,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 851,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 731,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.945964201288064,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 6827,
+          "chunks": 31,
+          "heapMiB": 15.92599868774414,
+          "backingStorageMiB": 3.540938377380371,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 854,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 735,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.915611814345986,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7209,
+          "chunks": 32,
+          "heapMiB": 16.178733825683594,
+          "backingStorageMiB": 3.565150260925293,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 857,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 739,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.80458221024493,
+          "zoomFrames": 71,
+          "hovers": 10,
+          "parts": 7209,
+          "chunks": 32,
+          "heapMiB": 16.300655364990234,
+          "backingStorageMiB": 3.565436363220215,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 878,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 747,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.905501181225816,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7209,
+          "chunks": 32,
+          "heapMiB": 16.381298065185547,
+          "backingStorageMiB": 3.565779685974121,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 881,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 754,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.9409033347404,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7209,
+          "chunks": 32,
+          "heapMiB": 16.4327392578125,
+          "backingStorageMiB": 3.5659074783325195,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 883,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 756,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.96621621621622,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7209,
+          "chunks": 32,
+          "heapMiB": 16.561885833740234,
+          "backingStorageMiB": 3.5660667419433594,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 888,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 765,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.93584332263584,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7609,
+          "chunks": 33,
+          "heapMiB": 16.918697357177734,
+          "backingStorageMiB": 3.6712284088134766,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 905,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 777,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.956088498555,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7609,
+          "chunks": 33,
+          "heapMiB": 17.041427612304688,
+          "backingStorageMiB": 3.6713638305664062,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 905,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 778,
+            "Framebuffer": 40
+          }
+        }
+      ]
+    },
+    {
+      "metrics": {
+        "Overview, ms": 421.59697199997026,
+        "Orbit, frames per second": 59.942745240331284,
+        "Orbit, frame time p95, ms": 16.799999999995634,
+        "Zoom, frames per second": 59.87666430685504,
+        "Zoom, frame time p95, ms": 16.79999999998836,
+        "Hover latency p95, ms": 16.700000000186265,
+        "Requests while hovering": 0,
+        "Scene requests at once": 4,
+        "Scene requests at once, completed only": 4,
+        "Draw calls, close view": 256,
+        "Triangles, close view": 1408472,
+        "Draw calls, single frame with shadows": 648,
+        "Triangles, single frame with shadows": 1983748,
+        "Graphics memory estimate, MiB": 99
+      },
+      "cycles": [
+        {
+          "orbitMoves": 896,
+          "orbitFrames": 896,
+          "wheelsPerSecond": 59.17159763314069,
+          "zoomFrames": 71,
+          "hovers": 10,
+          "parts": 6063,
+          "chunks": 29,
+          "heapMiB": 14.892707824707031,
+          "backingStorageMiB": 3.4921178817749023,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 853,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 729,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.925725860890665,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 6445,
+          "chunks": 30,
+          "heapMiB": 15.4727783203125,
+          "backingStorageMiB": 3.5166807174682617,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 853,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 734,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.945964201264495,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 6827,
+          "chunks": 31,
+          "heapMiB": 15.919807434082031,
+          "backingStorageMiB": 3.5409250259399414,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 856,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 738,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.905501181249356,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7209,
+          "chunks": 32,
+          "heapMiB": 16.17560577392578,
+          "backingStorageMiB": 3.5651397705078125,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 859,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 742,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 899,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.75927952192108,
+          "zoomFrames": 71,
+          "hovers": 10,
+          "parts": 7209,
+          "chunks": 32,
+          "heapMiB": 16.297672271728516,
+          "backingStorageMiB": 3.5654802322387695,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 880,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 751,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.956088498555,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7209,
+          "chunks": 32,
+          "heapMiB": 16.37183380126953,
+          "backingStorageMiB": 3.565784454345703,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 883,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 758,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.90044714416879,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7209,
+          "chunks": 32,
+          "heapMiB": 16.415325164794922,
+          "backingStorageMiB": 3.5659122467041016,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 885,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 760,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.956088498555,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7209,
+          "chunks": 32,
+          "heapMiB": 16.53610610961914,
+          "backingStorageMiB": 3.566068649291992,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 891,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 770,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 59.920668410841074,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7609,
+          "chunks": 33,
+          "heapMiB": 16.895645141601562,
+          "backingStorageMiB": 3.6712141036987305,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 908,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 782,
+            "Framebuffer": 40
+          }
+        },
+        {
+          "orbitMoves": 900,
+          "orbitFrames": 899,
+          "wheelsPerSecond": 60.00169018844185,
+          "zoomFrames": 70,
+          "hovers": 10,
+          "parts": 7609,
+          "chunks": 33,
+          "heapMiB": 16.935016632080078,
+          "backingStorageMiB": 3.6713638305664062,
+          "gpuMiB": 99,
+          "alive": {
+            "Buffer": 908,
+            "Texture": 8,
+            "Program": 4,
+            "VertexArray": 783,
+            "Framebuffer": 40
+          }
+        }
+      ]
+    }
+  ]
+}

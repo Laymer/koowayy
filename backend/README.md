@@ -81,15 +81,17 @@ response DTOs from controllers.
 ## Domain migrations
 
 V2–V4 introduce plants, assemblies, catalogue definitions and occurrences.
-The migrator owns the schema. Compose creates a separate runtime login before
-Flyway runs and the migrations grant it SELECT on application tables.
+Compose grants the migrator USAGE and CREATE on the public schema.
+The migrator owns the tables it creates. Migrations grant the separate
+runtime login SELECT on application tables.
 An instance inherits the definition probability unless both override fields
 are present. A zero percent override remains meaningful.
 
 The domain tests require their own PostgreSQL container to create roles.
 Setting `KOOWAYY_TEST_URL` skips those role and fixture tests. Unset it for
-the full verification suite. Set `KOOWAYY_SEED_ENABLED=true` on the migration process to install the joint. Registering generators and checking
-generator-specific parameters belong to the preparation step.
+the full verification suite. To install the joint, set
+`KOOWAYY_SEED_ENABLED=true` and `KOOWAYY_FIXTURE=joint` on the migration
+process.
 
 ## Scene projections
 
@@ -104,16 +106,18 @@ Use a root chunk ID and the returned sceneRevision to fetch
 `/api/v1/plants/{id}/scene/chunks/{chunkId}?revision={sceneRevision}`.
 On HTTP 409, discard the cached scene and start again from the manifest.
 Use `/api/v1/plants/{id}/parts/{partId}/location` for the root-first
-assembly path and world bounds. The single-chunk builder is for the joint.
-Spatial partitioning and progressive loading follow in Phase 7.
+assembly path and world bounds. The joint fits in one chunk. For the station
+and stress fixtures the viewer follows child descriptors, replacing proxies
+with progressively more detailed [spatial chunks](../docs/architecture.md#scene-publication-and-retrieval).
 
 ## Industrial geometry
 
 The seed process registers each versioned [generator schema](../contracts/geometry/)
 packaged in the application and checks the dimensions before publishing a scene.
 The [material catalogue](src/main/java/com/laymer/koowayy/bootstrap/MaterialCatalogue.java)
-supplies twelve synthetic finishes. Each chunk includes only the finishes used by
-its parts.
+supplies twelve synthetic finishes. Each chunk includes the finishes used
+by its proxies and part definitions. A chunk containing only proxies can
+therefore include materials.
 
 For imported components see [approved model registration](ASSETS.md).
 A definition can reference a model only after the migration job has registered

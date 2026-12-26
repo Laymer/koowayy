@@ -1,13 +1,18 @@
-# Koowayy handoff · 26 December 2026
+# Koowayy candidate status · 26 December 2026
 
-Paused at `32a7e57` after [PR #47](https://github.com/Laymer/koowayy/pull/47) passed all nine checks. The backend, station, Compose and kind deployments, browser journeys and visual CI are merged. Earlier rehearsals covered recovery and 100,000 parts. Final acceptance and publication are pending. Automatic continuation is paused.
+The [application candidate](https://github.com/Laymer/koowayy/commit/d3684e6de1ae7563a20b8c5a067545ff18c8dab8)
+includes the catalogue preview, visual guide and walkthrough. The
+[verification record](docs/release.md#verification-record) covers clean
+installation, recovery, rollback, browser checks and performance.
 
-Local work is preserved on this computer. The unfinished frontend is in `../koowayy-claude` with snapshot `checkpoint/p10-frontend-20261226` (`1f42e4e`). The documentation commit is in `../koowayy-final` on `codex/P10-C01-final` (`a702e08`). The sibling `koowayy-evidence-20261226.*` directory holds hardware reports and a verified `shutdown/p10.bundle`. The two branches are local only.
+The earlier local checkpoint was integrated through
+[PR #49](https://github.com/Laymer/koowayy/pull/49) and
+[PR #50](https://github.com/Laymer/koowayy/pull/50). There is no need to
+restore it. The original impeller remains unlicensed by request. No tag
+or release has been published.
 
-## Copy and paste to resume
+## Resume prompt
 
 ```text
-Resume Koowayy from STATUS.md. Read AGENTS.md, CONTRIBUTING.md and FULL_IMPLEMENTATION_PLAN.md. Check GitHub, Docker and all worktrees first. Preserve local changes and compare the live frontend with its checkpoint before restoring anything. Coordinate with Claude Code to finish P10-F01, including the guide, walkthrough and regression tests. Verify that late materials preserve rotation without a second GLB download and failed previews clear. Inspect the temporary e2e/tests/tmp.spec.ts before staging. Never commit browser sessions or credentials.
-
-Complete P10-C01 on the integrated candidate. Verify a fresh clone, Compose recovery, kind rollback, security, browser and visual suites, and both hardware benchmarks. Check shadow peaks and repeated-navigation memory growth. Update README.md and docs/release.md with the exact commit and evidence. Continue automatically, using subagents as useful. Push feature branches, open PRs, post cross-reviews and merge only after required reviews and checks pass. Keep the impeller unlicensed. Do not tag or publish a release.
+Read STATUS.md, AGENTS.md, CONTRIBUTING.md, FULL_IMPLEMENTATION_PLAN.md and docs/release.md. Check GitHub, Docker and all worktrees before changing anything. Preserve local changes. Start from the latest verified main and use separate worktrees and cross-reviewed PRs. Keep the impeller unlicensed and do not tag or publish a release.
 ```
