@@ -113,3 +113,26 @@ For imported components see [approved model registration](ASSETS.md).
 A definition can reference a model only after the migration job has registered
 its approval, provenance and binary content. The viewer fetches the GLB by UUID
 through its authenticated session.
+
+## Station templates
+
+The [station builder](src/main/java/com/laymer/koowayy/bootstrap/station/)
+uses millimetres and XYZ Euler degrees relative to the parent assembly.
+It assigns stable IDs from the plant and engineering code. Add the parent
+before its children. Each occurrence has a suffix within its assembly and
+references a shared catalogue entry. Conflicting definitions fail construction.
+
+The hall origin is at floor level in the centre of the 36 m × 22 m footprint.
+Headers run along X. Moving towards +Z takes the viewer from primary supply
+and return through heat transfer to secondary distribution and the pump trains.
+The open perimeter frame reaches 9 m. The seven root systems follow plan §11.2.
+
+Pipe run endpoints are bare ends or outer sealing faces. Internal DN100 joints
+include two flanges, one gasket and eight sets of M16 hardware. Use the
+hardware-only connection when mating an existing equipment port. The pump
+template returns its suction and discharge faces in train-local coordinates.
+Pump casing and drive share the same shaft elevation.
+
+Ratings are illustrative annual percentages. A deterministic subset of
+occurrences receives overrides, including explicit zeroes. The template tests
+assemble a sample in memory. The default installation still shows the joint.
