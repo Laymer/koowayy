@@ -1,0 +1,86 @@
+# Rendering architecture
+
+`src/app/rendering` has no dependency on Angular:
+
+| Part                                                           | Responsibility                                                                              |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `engine/viewer-engine.ts`                                      | Canvas, renderer, frame scheduling, resizing, loss of the graphics context, destruction     |
+| `engine/lighting.ts`                                           | Lights, shadows and locally generated reflections                                           |
+| `camera/camera-rig.ts`                                         | Orbit controls, framing, focus transitions and clipping planes                              |
+| `geometry/geometry-provider.ts`                                | Common interface for generated and imported geometry                                        |
+| `geometry/geometry-cache.ts`, `materials/material-registry.ts` | Resources shared by reference count                                                         |
+| `geometry/transforms.ts`                                       | Local and nested world matrices, checked against `contracts/examples/TransformFixture.json` |
+| `streaming/scene-streamer.ts`                                  | Loads and shows the chunks that the camera needs                                            |
+| `scene/scene-view.ts`                                          | Visible objects, their identities, picking and highlights                                   |
+
+`scene-viewer.ts` combines these parts for one facility. It loads the scene through a `SceneSource`
+(`features/explorer/api-scene-source.ts` in the application), draws repeated parts as instances and
+reports what the pointer touches. Everything that the tooltip and inspector show comes with the
+scene, so hovering never sends a request. The parameters of each generator are listed in
+[geometry-generators.md](geometry-generators.md).
+
+The selected part or assembly is part of the address (`?part=` or `?assembly=`). The explorer reads
+its bounds from the API, so a link works before the 3D view has loaded the object. The assembly tree
+requests each level when it is first opened and follows the ARIA tree pattern: arrow keys move and
+open rows, Enter selects.
+
+## Loading by distance
+
+Each assembly starts as a box. A chunk replaces the box when the assembly is in view and looks large
+enough: 120 CSS pixels for a system, 180 for an assembly inside it. Fasteners appear when they are
+larger than 8 pixels. The box stays until its replacement is complete, and it returns when the
+assembly becomes 20 % smaller than these sizes. The meaning of chunks is described in issue #22.
+
+At most four requests run at the same time, the largest and most central assemblies first. Requests
+stop when the camera turns away. Parts that are not needed stay in memory up to 25,000 parts. Above
+that, those that were unused for the longest time are removed.
+
+## Performance
+
+- **Finding objects:** the pointer's ray is first compared with the bounds of each batch. Triangles are
+  examined only in batches that can contain the closest hit.
+- **Resolution:** if frames take longer than 25 ms, the picture has fewer pixels while the camera moves.
+  It is always sharp when the camera stops.
+- **Fasteners:** threads and other small details are drawn only while at least one part of a batch is
+  60 pixels large. Other batches use a simpler geometry with about 30 times fewer triangles per bolt.
+- **Shadows:** parts of level L4 cast none, because they would double the triangles of every shadow
+  update without a visible difference.
+- **No workers:** the 182 generated shapes of the station take 61 ms together and at most 8 ms each, so
+  creating them does not interrupt the camera.
+
+"Diagnostics" above the 3D view shows frame times, draw calls and the estimated graphics memory. The
+estimate includes both geometries of each fastener batch, even before the detailed one is drawn.
+
+## Navigation
+
+| Input                        | Effect                                                       |
+| ---------------------------- | ------------------------------------------------------------ |
+| Left drag, right drag, wheel | Orbit, pan, zoom                                             |
+| Click, double click          | Pin a part, move the camera to it                            |
+| F, Home, Escape              | Focus the pinned part, return to the overview, clear the pin |
+
+Frames are drawn only when something changes. Code that changes the scene calls
+`contentChanged()` or `requestRender()`. A cached resource is released through its lease and disposed
+with the last one.
+
+A movement is drawn until each step is invisible at the current distance. The controls themselves
+stop reporting steps below 1 mm, which is several pixels close to a bolt.
+
+## Marking parts
+
+- **Hover** draws a transparent tint over the part, so its own colour stays visible.
+- **Selection** draws a lit amber surface instead. It has the same colour on every part and keeps the
+  shape readable.
+- An assembly that is not loaded completely gets an outline of its bounds.
+
+Both lie slightly in front of the original. The offset is constant, because one that grows with the
+slope would pull steep inner faces through the surface in front of them.
+
+## Component preview
+
+`definition-preview.ts` draws one component in the catalogue with the same engine, geometry and
+materials. It has its own graphics context, which is released when the details are closed. The 3D code
+is loaded only when details are opened for the first time.
+
+- A new component clears the previous one at once, so the picture never belongs to another name.
+- A new material changes only the appearance. It does not load the geometry again or turn it back.

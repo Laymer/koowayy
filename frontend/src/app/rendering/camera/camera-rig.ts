@@ -5,6 +5,8 @@ import { boundingSphere, fitDistance, updateClipping } from './framing';
 
 const DEFAULT_VERTICAL_FOV = 45;
 const MIN_DISTANCE = 0.03;
+/** Movement per frame, as a part of the viewing distance, that nobody can see any more. */
+const SETTLED = 2e-5;
 const TRANSITION_MS = 450;
 const DEFAULT_DIRECTION = new Vector3(1, 0.7, 1).normalize();
 
@@ -111,7 +113,12 @@ export class CameraRig {
       if (progress === 1) this.transition = null;
       this.onChange();
     }
+    const before = this.camera.position.clone();
     this.controls.update();
+    // The controls report only steps above 1 mm, which is several pixels close to a bolt. Without this,
+    // a movement would stop early and jump to its end with the next frame.
+    const step = this.camera.position.distanceTo(before);
+    if (step > SETTLED * this.controls.getDistance()) this.onChange();
     updateClipping(this.camera, this.controls.target, this.scene);
   }
 
