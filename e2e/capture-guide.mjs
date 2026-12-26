@@ -5,11 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchHardwareBrowser } from './support/hardware-browser.mjs';
+import { readOrigin } from './support/origin.mjs';
 
 // The browser process does not need the password.
 const { E2E_PASSWORD: password, ...environment } = process.env;
-const { E2E_BASE_URL: baseURL, E2E_USERNAME: username = 'viewer' } = environment;
-if (!baseURL || !password) throw new Error('Set E2E_BASE_URL and E2E_PASSWORD');
+const username = environment.E2E_USERNAME ?? 'viewer';
+if (!password) throw new Error('Set E2E_PASSWORD');
+const baseURL = readOrigin(environment);
 
 const output = fileURLToPath(new URL('../frontend/docs/guide/', import.meta.url));
 const videos = await mkdtemp(join(tmpdir(), 'koowayy-guide-'));
@@ -55,11 +57,16 @@ async function walkthrough(page, { picture, pause, glide }) {
 
   await page.goto('/login');
   await picture('login');
-  await page.getByLabel('Username').fill(username);
-  await page.getByLabel('Password').fill(password);
-  await pause();
-  await click(page.getByRole('button', { name: 'Sign in' }));
-  await page.getByRole('link', { name: /^Open facility/ }).waitFor();
+  try {
+    await page.getByLabel('Username').fill(username);
+    await page.getByLabel('Password').fill(password);
+    await pause();
+    await click(page.getByRole('button', { name: 'Sign in' }));
+    await page.getByRole('link', { name: /^Open facility/ }).waitFor();
+  } catch {
+    // The original error can contain the text typed into the fields.
+    throw new Error('Could not sign in with E2E_USERNAME and E2E_PASSWORD');
+  }
   await pause();
   await picture('facilities');
 

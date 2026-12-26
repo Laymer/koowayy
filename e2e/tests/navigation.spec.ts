@@ -8,6 +8,7 @@ import {
 import { MockApi } from '../support/mock-api';
 import { HEATING, PUMP_TRAIN } from '../support/mock-catalogue';
 import { canvas, locate } from '../support/scene';
+import { settledPicture } from './settled-picture';
 
 const tree = (page: Page) => page.getByRole('tree', { name: 'Assemblies' });
 const item = (page: Page, name: string | RegExp) => tree(page).getByRole('treeitem', { name });
@@ -89,7 +90,7 @@ test('the tree works with the keyboard', async ({ page }) => {
 
 test('pointing at an assembly outlines it in 3D', async ({ page }) => {
   await open(page);
-  const before = await canvas(page).screenshot();
+  const before = await settledPicture(canvas(page));
   await item(page, 'Hot water system').hover();
   await expect.poll(async () => (await canvas(page).screenshot()).equals(before)).toBe(false);
   await page.getByRole('heading', { level: 1 }).hover();
@@ -141,9 +142,8 @@ test('a part that was pinned in 3D is centred when it is chosen again in a list'
   await breadcrumbs(page).getByRole('button').last().click();
   await expect(assemblyInspector(page)).toBeVisible();
   await page.mouse.move(0, 0);
-  await page.waitForTimeout(200); // Reduced motion: the camera moves in one step.
+  const before = await settledPicture(canvas(page));
   const assemblyView = await canvas(page).boundingBox();
-  const before = await canvas(page).screenshot();
 
   await assemblyInspector(page)
     .getByRole('button', { name: /J-101-B02/ })

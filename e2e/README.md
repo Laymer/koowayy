@@ -80,8 +80,24 @@ the overview.
   briefly exceed the viewer's limit of four. The second number leaves out all cancelled ones.
 - **Close view** is the last frame after zooming. The values "with shadows" are the highest of any
   frame in the run.
-- **Graphics memory** is the viewer's own estimate, not a value of the driver. The number of WebGL
-  objects and the JS heap after each cycle show whether something is not released.
+- **Graphics memory** is the viewer's own estimate, not a value of the driver. The summary uses the
+  highest value of any cycle in the run. The estimate adds up these parts:
+  - the buffers of all loaded geometry and instances, even if they are not drawn now
+  - the antialiased drawing buffer and the images shown on screen
+  - the reflections, with six cube faces at every mip level and 8 bytes per pixel
+  - the shadow map, with 4 bytes of colour and 4 bytes of depth per pixel, so 32 MiB at 2048 × 2048
+- **Memory of each cycle** is read after the return to the overview. It shows whether something is
+  not released. The console prints the first run, and the report has all runs under `cycles`.
+  - `parts` and `chunks` count what the viewer keeps in memory, including what is out of view. They
+    can grow while the cycles visit new assemblies, because the viewer keeps up to 25,000 parts. Other
+    memory that keeps growing while they stay the same suggests a leak.
+  - `heapMiB` is the used JS heap after a garbage collection.
+  - `backingStorageMiB` comes from the same call of the Chrome DevTools Protocol (CDP),
+    `Runtime.getHeapUsage`. It covers array buffers and external strings, which `heapMiB` leaves out.
+    Geometry data is in such buffers. The value is `null` if the browser does not report it.
+  - `gpuMiB` is the graphics memory estimate from above.
+  - `alive` contains the number of WebGL objects that were created and not deleted. The console shows
+    one column for each kind.
 - **Median and p95** in the summary compare the runs, by nearest rank. With five runs, p95 is the
   worst run for times, but the best one for frames per second. `results` contains every run.
 

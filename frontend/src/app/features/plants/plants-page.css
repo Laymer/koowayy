@@ -53,3 +53,19 @@ dd {
 a {
   margin-top: auto;
 }
+
+a:hover {
+  border-color: var(--kw-color-primary-hover);
+  background: var(--kw-color-primary-hover);
+}
+
+/* Short loads should not flicker. Screen readers get the text at once. */
+.loading {
+  animation: appear 0.2s 0.3s backwards;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}

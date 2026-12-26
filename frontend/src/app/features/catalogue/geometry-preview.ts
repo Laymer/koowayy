@@ -59,8 +59,8 @@ export class GeometryPreview {
           backgroundColor,
           model: (url) => firstValueFrom(this.api.download(url)),
         });
-      } catch (error) {
-        console.error('Cannot create the preview', error);
+      } catch {
+        console.error('Cannot create the component preview. WebGL 2 may be unavailable.');
         this.failed.set(true);
         return;
       }
@@ -88,9 +88,9 @@ export class GeometryPreview {
       onCleanup(() => {
         current = false;
       });
-      preview.show(definition.geometry).catch((error: unknown) => {
+      preview.show(definition.geometry).catch(() => {
         if (!current) return;
-        console.error(`Cannot preview ${definition.code}`, error);
+        console.error('Cannot load or draw the geometry of the component preview.');
         this.failed.set(true);
       });
     });

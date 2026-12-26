@@ -29,11 +29,18 @@ export function createEnvironment(renderer: WebGLRenderer): EnvironmentMap {
   generator.dispose();
   return {
     texture: target.texture,
-    bytes: target.width * target.height * 8, // Four half precision numbers per pixel.
+    bytes: cubeBytes(target.width, target.texture.mipmaps.length),
     dispose: () => {
       target.dispose();
     },
   };
+}
+
+/** Six faces per mip level, with four half precision numbers per pixel. */
+function cubeBytes(size: number, levels: number): number {
+  let bytes = 0;
+  for (let level = 0; level < levels; level++) bytes += (size >> level) ** 2 * 6 * 8;
+  return bytes;
 }
 
 /** Key light with shadows, and soft fill from the sky and floor. */
@@ -64,7 +71,9 @@ export class Lighting {
   /** Estimated GPU memory. */
   get shadowBytes(): number {
     const { x, y } = this.key.shadow.mapSize;
-    return x * y * 4;
+    // Three.js allocates RGBA8 colour and 24 bit depth. We estimate four bytes for each,
+    // because drivers usually pad the depth to 32 bits.
+    return x * y * 8;
   }
 
   dispose(): void {
