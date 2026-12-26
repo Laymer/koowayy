@@ -1,10 +1,10 @@
-import { Box3, Raycaster } from 'three';
+import { Box3, BoxGeometry, InstancedMesh, MeshStandardMaterial, Raycaster } from 'three';
 import { toError } from '../shared/to-error';
 import { Bounds } from '../core/contracts/api';
 import { PointerInput, PointerPosition } from './engine/pointer-input';
 import { bufferBytes } from './diagnostics/gpu-memory';
 import { RecentValues } from './diagnostics/recent-values';
-import { EngineDiagnostics, GraphicsBackend, ViewerEngine } from './engine/viewer-engine';
+import { EngineDiagnostics, GraphicsBackend, Size, ViewerEngine } from './engine/viewer-engine';
 import { GeometryCache } from './geometry/geometry-cache';
 import { ProceduralGeometryProvider } from './geometry/generators';
 import { ModelGeometryProvider } from './geometry/model-geometry-provider';
@@ -57,6 +57,12 @@ export interface SceneViewerOptions {
   readonly maxLoadedParts?: number;
   /** False moves the camera without transitions. */
   readonly animate: boolean;
+  /** Expected size of the container, to load the overview before there is one. */
+  readonly size?: Size;
+}
+
+/** Whoever shows the view, or keeps it for later. */
+export interface SceneListener {
   readonly onStatus: (status: SceneStatus) => void;
   /** The object under the pointer, and the pointer's position in the canvas. */
   readonly onHover: (hit: SceneHit | null, position: PointerPosition | null) => void;
@@ -65,7 +71,10 @@ export interface SceneViewerOptions {
   readonly onContextChange: (available: boolean) => void;
 }
 
-/** Interactive view of one facility: loads its scene, draws it and reports what is pointed at. */
+/**
+ * Interactive view of one facility: loads its scene, draws it and reports what is pointed at. It works
+ * without a page as well, so that a facility can be ready before somebody opens it.
+ */
 export class SceneViewer {
   private readonly geometries = new GeometryCache([
     new ProceduralGeometryProvider(),
@@ -90,27 +99,31 @@ export class SceneViewer {
   private status: SceneStatus | null = null;
   private readonly pickTimes = new RecentValues(120);
   private readonly settled: (() => void)[] = [];
-  /** The engine draws its first frame during construction, before anything can be picked. */
-  private canPick = false;
+  private revision = 0;
+  /** Keeps the shaders of parts, which are needed again whenever a scene is loaded. */
+  private readonly partSample = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial(), 1);
 
   constructor(
-    container: HTMLElement,
     private readonly options: SceneViewerOptions,
+    private listener: SceneListener,
     backend?: GraphicsBackend,
   ) {
     this.engine = new ViewerEngine(
-      container,
       {
         backgroundColor: options.backgroundColor,
-        onContextChange: options.onContextChange,
+        size: options.size,
+        onContextChange: (available) => {
+          this.listener.onContextChange(available);
+        },
         onFrame: () => {
-          if (!this.canPick) return;
           this.stream();
           this.updateHover();
         },
       },
       backend,
     );
+    this.engine.prepareShaders(this.partSample);
+    this.engine.prepareShadows(this.partSample);
     this.view = new SceneView(this.engine.content, options.highlightColors);
     this.streamer = new SceneStreamer({
       source: options.source,
@@ -127,14 +140,39 @@ export class SceneViewer {
         const hit = this.pick(ndc);
         this.clicked = hit && toSelection(hit);
         this.select(this.clicked);
-        options.onPin(hit);
+        this.listener.onPin(hit);
       },
       onDoubleClick: () => {
         const bounds = this.clicked && this.boundsOf(this.clicked);
         if (bounds) this.engine.rig.frame(bounds, { animate: options.animate });
       },
     });
-    this.canPick = true;
+  }
+
+  get phase(): SceneStatus['phase'] {
+    return this.status?.phase ?? 'loading';
+  }
+
+  /** Replaces the listener. The new one learns the current status at once. */
+  listen(listener: SceneListener): void {
+    this.listener = listener;
+    if (this.status) listener.onStatus(this.status);
+  }
+
+  /** Shows the view in a container. */
+  attach(container: HTMLElement): void {
+    this.engine.attach(container);
+  }
+
+  /** Takes the view out of the page and returns to the overview, ready to be shown again. */
+  detach(): void {
+    this.engine.detach();
+    this.engine.rig.stop();
+    this.pointer.reset();
+    this.clicked = null;
+    this.preview(null);
+    this.select(null);
+    if (this.sceneBounds) this.engine.rig.showOverview(false);
   }
 
   /** Resources in use, for leak checks. */
@@ -178,6 +216,8 @@ export class SceneViewer {
           if (this.streamer.error) throw this.streamer.error;
           this.loading = null;
           this.stream();
+          // Nobody can point at anything earlier.
+          this.engine.prepareShaders(this.view.highlightSamples);
           return;
         } catch (error) {
           if (!(error instanceof StaleSceneError) || retries >= MAX_REVISION_RETRIES) throw error;
@@ -188,6 +228,17 @@ export class SceneViewer {
       this.loading = null;
       this.gaveUp = error instanceof StaleSceneError;
       this.report('failed', toError(error));
+    }
+  }
+
+  /** Loads the scene again if it has changed since. */
+  async refresh(): Promise<void> {
+    const { signal } = new AbortController();
+    try {
+      const { sceneRevision } = await this.options.source.manifest(signal);
+      if (sceneRevision !== this.revision && !this.loading) await this.load();
+    } catch {
+      // The scene that is already here stays usable. Anything missing reports its own failure.
     }
   }
 
@@ -238,7 +289,6 @@ export class SceneViewer {
 
   destroy(): void {
     this.loading?.abort();
-    this.canPick = false;
     this.sceneBounds = null;
     this.pointer.dispose();
     this.streamer.close();
@@ -255,6 +305,7 @@ export class SceneViewer {
       (sum, { descendantPartCount }) => sum + descendantPartCount,
       0,
     );
+    this.revision = manifest.sceneRevision;
     this.streamer.open(manifest);
     rig.setRecommendedView(manifest.camera);
     this.engine.contentChanged(this.sceneBounds);
@@ -302,7 +353,7 @@ export class SceneViewer {
     this.view.highlight('selection', null);
     this.streamer.close();
     this.hovered = null;
-    this.options.onHover(null, null);
+    this.listener.onHover(null, null);
   }
 
   private report(phase: SceneStatus['phase'], error?: Error): void {
@@ -324,7 +375,7 @@ export class SceneViewer {
       return;
     }
     this.status = status;
-    this.options.onStatus(status);
+    this.listener.onStatus(status);
   }
 
   /** Tints a loaded part, and outlines anything else whose bounds are known. */
@@ -351,7 +402,7 @@ export class SceneViewer {
       this.hovered = hit;
       if (!this.previewed) this.view.highlight('hover', hit);
     }
-    this.options.onHover(this.hovered, position);
+    this.listener.onHover(this.hovered, position);
   }
 
   private pick(ndc: PointerPosition['ndc']): SceneHit | null {

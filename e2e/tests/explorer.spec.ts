@@ -7,7 +7,7 @@ import {
 } from '../../frontend/src/app/rendering/testing/joint-scene';
 import { MockApi } from '../support/mock-api';
 import { BOLT_M16 } from '../support/mock-catalogue';
-import { canvas, locate } from '../support/scene';
+import { canvas, locate, watchRelease } from '../support/scene';
 
 const tooltip = (page: Page) => page.getByRole('tooltip');
 const inspector = (page: Page) => page.getByRole('complementary', { name: 'Selected part' });
@@ -154,17 +154,22 @@ test('loads the scene again when its revision changed', async ({ page }) => {
   expect(api.requests.filter((request) => request === `GET /plants/${id}/scene`)).toHaveLength(2);
 });
 
-test('releases the graphics context when leaving the facility', async ({ page }) => {
-  await openJoint(page);
-  for (let visit = 0; visit < 2; visit++) {
-    const context = await canvas(page).evaluateHandle((element) =>
-      (element as HTMLCanvasElement).getContext('webgl2'),
-    );
-    expect(await context.evaluate((gl) => gl?.isContextLost())).toBe(false);
-    await page.getByRole('link', { name: 'Facilities' }).click();
-    await expect(canvas(page)).toHaveCount(0);
-    await expect.poll(() => context.evaluate((gl) => gl?.isContextLost())).toBe(true);
-    await page.getByRole('link', { name: /^Open / }).click();
-    await expect(page.getByText('35 parts shown', { exact: true })).toBeVisible();
-  }
+test('keeps the 3D view of the last facility until the user signs out', async ({ page }) => {
+  const api = await openJoint(page);
+  const isReleased = await watchRelease(page);
+  const facilities = page.getByRole('link', { name: 'Facilities' });
+  await facilities.click();
+  await expect(canvas(page)).toHaveCount(0);
+
+  api.requests.length = 0;
+  await page.getByRole('link', { name: /^Open / }).click();
+  await expect(page.getByText('35 parts shown', { exact: true })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(api.requests.filter((request) => request.includes('/chunks/'))).toEqual([]);
+  expect(await isReleased()).toBe(false);
+
+  await facilities.click();
+  await expect(canvas(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect.poll(isReleased).toBe(true);
 });

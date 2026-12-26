@@ -1,5 +1,14 @@
-import { Box3, Texture, Vector3, WebGLRenderer } from 'three';
-import { GraphicsBackend, ViewerEngine } from './viewer-engine';
+import {
+  Box3,
+  BoxGeometry,
+  InstancedMesh,
+  MeshStandardMaterial,
+  Texture,
+  Vector3,
+  WebGLRenderer,
+  WebGLRenderTarget,
+} from 'three';
+import { GraphicsBackend, Size, ViewerEngine } from './viewer-engine';
 
 const observers: { callback: () => void; disconnect: ReturnType<typeof vi.fn> }[] = [];
 
@@ -11,7 +20,7 @@ class FakeResizeObserver {
   }
 }
 
-function setup() {
+function setup(expectedSize?: Size) {
   let frames: FrameRequestCallback[] = [];
   vi.stubGlobal('ResizeObserver', FakeResizeObserver);
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
@@ -19,12 +28,15 @@ function setup() {
     frames = [];
   });
 
+  const flush = vi.fn();
   const renderer = {
     shadowMap: {},
     info: { reset: vi.fn(), render: { calls: 0, triangles: 0 } },
     render: vi.fn(),
-    setSize: vi.fn(),
-    setPixelRatio: vi.fn(),
+    compile: vi.fn(),
+    getContext: () => ({ flush }),
+    setRenderTarget: vi.fn(),
+    setDrawingBufferSize: vi.fn(),
     dispose: vi.fn(),
     forceContextLoss: vi.fn(),
   };
@@ -46,18 +58,18 @@ function setup() {
 
   const onContextChange = vi.fn();
   const engine = new ViewerEngine(
-    container,
-    { backgroundColor: '#1b2024', onContextChange },
+    { backgroundColor: '#1b2024', onContextChange, size: expectedSize },
     backend,
   );
-  const canvas = container.querySelector('canvas');
-  if (!canvas) throw new Error('missing canvas');
+  const { canvas } = engine;
+  if (!expectedSize) engine.attach(container);
 
   return {
     engine,
     canvas,
     container,
     renderer,
+    flush,
     onContextChange,
     createEnvironment,
     environmentDispose,
@@ -106,7 +118,7 @@ describe('ViewerEngine', () => {
   ])('adapts the resolution of a moving picture to $intervalMs ms per frame', (example) => {
     const { engine, renderer, runFrames } = setup();
     runFrames();
-    renderer.setPixelRatio.mockClear();
+    renderer.setDrawingBufferSize.mockClear();
     let frames = 60;
     vi.spyOn(engine.rig, 'update').mockImplementation(() => {
       if (frames-- > 0) engine.requestRender();
@@ -114,18 +126,64 @@ describe('ViewerEngine', () => {
     engine.requestRender();
     runFrames(500, example.intervalMs);
     // The last frame, when the picture stands still, has the full resolution again.
-    expect(renderer.setPixelRatio.mock.calls.flat()).toEqual(example.expected);
+    const ratios = renderer.setDrawingBufferSize.mock.calls.map((call: unknown[]) => call[2]);
+    expect(ratios).toEqual(example.expected);
     engine.destroy();
   });
 
   it('follows the container size and ignores a hidden container', () => {
     const { engine, renderer, resizeTo } = setup();
     resizeTo(1000, 500);
-    expect(renderer.setSize).toHaveBeenLastCalledWith(1000, 500);
+    expect(renderer.setDrawingBufferSize).toHaveBeenLastCalledWith(1000, 500, 1);
     expect(engine.rig.camera.aspect).toBe(2);
 
     resizeTo(0, 0);
-    expect(renderer.setSize).toHaveBeenLastCalledWith(1000, 500);
+    expect(renderer.setDrawingBufferSize).toHaveBeenLastCalledWith(1000, 500, 1);
+    engine.destroy();
+  });
+
+  it('draws before there is a container, which then shows the picture at once', () => {
+    const { engine, canvas, container, renderer, runFrames } = setup({ width: 800, height: 600 });
+    expect([canvas.width, canvas.height]).toEqual([800, 600]);
+    engine.requestRender();
+    runFrames();
+    expect(renderer.render).toHaveBeenCalled();
+
+    renderer.render.mockClear();
+    renderer.setDrawingBufferSize.mockClear();
+    engine.attach(container);
+    expect(canvas.parentElement).toBe(container);
+    expect(renderer.render).toHaveBeenCalledOnce();
+    // The size was right, and changing it again would take several milliseconds.
+    expect(renderer.setDrawingBufferSize).not.toHaveBeenCalled();
+    engine.destroy();
+  });
+
+  it('keeps everything while it is taken out of the page', () => {
+    const { engine, canvas, container, renderer, resizeTo } = setup();
+    engine.detach();
+    expect(container.childElementCount).toBe(0);
+    expect(observers.at(-1)?.disconnect).toHaveBeenCalled();
+    resizeTo(1000, 500);
+    expect(renderer.setDrawingBufferSize).toHaveBeenLastCalledWith(800, 600, 1);
+    expect(renderer.dispose).not.toHaveBeenCalled();
+
+    engine.attach(container);
+    expect(canvas.parentElement).toBe(container);
+    expect(renderer.setDrawingBufferSize).toHaveBeenLastCalledWith(1000, 500, 1);
+    engine.destroy();
+  });
+
+  it('hands shaders to the graphics device before the next picture', () => {
+    const { engine, renderer, flush } = setup();
+    const part = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial(), 1);
+    engine.prepareShaders(part);
+    engine.prepareShadows(part);
+    expect(renderer.compile).toHaveBeenCalledTimes(2);
+    expect(flush).toHaveBeenCalledTimes(2);
+    // Shadows need a variant for drawing into a texture.
+    const targets = renderer.setRenderTarget.mock.calls.flat();
+    expect(targets).toEqual([expect.any(WebGLRenderTarget), null]);
     engine.destroy();
   });
 
@@ -155,7 +213,7 @@ describe('ViewerEngine', () => {
     expect(renderer.dispose).toHaveBeenCalledOnce();
     expect(renderer.forceContextLoss).toHaveBeenCalledOnce();
     expect(environmentDispose).toHaveBeenCalledOnce();
-    expect(observers.at(-1)?.disconnect).toHaveBeenCalledOnce();
+    expect(observers.at(-1)?.disconnect).toHaveBeenCalled();
     expect(container.childElementCount).toBe(0);
     expect(pendingFrames()).toBe(0);
   });

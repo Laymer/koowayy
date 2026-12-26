@@ -8,6 +8,7 @@ Run `npm ci` in `frontend` and `e2e`, and `npx playwright install chromium` firs
 | `npm run test:browsers` | Signing in and the catalogue in Firefox and WebKit              |
 | `npm run test:visual`   | Approved pictures of the 3D view, see below                     |
 | `node benchmark.mjs`    | Speed of the 3D view on graphics hardware, see below            |
+| `node limits.mjs`       | How far each step is from its shortest possible time, see below |
 | `npm run typecheck`     | Types of the tests                                              |
 
 ## Against a deployment
@@ -108,6 +109,26 @@ the budgets in section 14.1. Counting adds a little work to each frame.
 The password is not passed to the browser process, and the session is kept only in memory. Addresses
 other than this computer need HTTPS. Do not set Playwright's `DEBUG` variable, because its log can
 contain the password.
+
+## Limits
+
+`limits.mjs` takes about 40 seconds and needs the same variables and hardware as the benchmark. It
+measures how long opening, turning and pointing take, and the shortest time that is possible for each
+step in the same browser:
+
+- **Opening** ends when the graphics card has finished the first picture with the complete overview. Its
+  lower limit is an empty page with the same graphics context and shaders, or half a frame if the 3D view
+  is ready before the click.
+- **Turning and pointing** cannot be faster than the display. "Frame without display limit" switches
+  that limit off and compares the viewer with an empty picture. This value varies by a quarter.
+
+`frontend/docs/performance.md` contains and explains the results.
+
+## Reflections
+
+`node bake-reflections.mjs` calculates the reflections of the 3D view and writes them to
+`reflections.generated.ts`. Run it only to change them, or if an update of Three.js filters reflections
+differently. The approved pictures show whether the result is the same.
 
 ## Pictures of the user guide
 

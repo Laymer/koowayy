@@ -68,8 +68,7 @@ export class PointerInput {
       canvas.addEventListener(
         type,
         () => {
-          this.client = null;
-          this.pressed = null;
+          this.reset();
           listener.onHoverMove();
         },
         { signal },
@@ -99,6 +98,12 @@ export class PointerInput {
     const position = this.locate(this.client);
     const { x, y } = position.ndc;
     return Math.abs(x) <= 1 && Math.abs(y) <= 1 ? position : null;
+  }
+
+  /** Forgets the pointer, for example because the canvas was taken out of the page. */
+  reset(): void {
+    this.client = null;
+    this.pressed = null;
   }
 
   dispose(): void {

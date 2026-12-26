@@ -46,7 +46,8 @@ requirement. Its output with TypeScript 6.0 is identical.
 
 `core/auth` keeps the signed-in user in memory. The session itself is an HttpOnly cookie, and nothing
 is written to browser storage. A 401 on any request returns the user to the login page, which destroys
-the current page. Engineering data must therefore belong to a page, never to a root service.
+the current page. Engineering data must therefore belong to a page. The only exception is
+`FacilityViewers`, which keeps one 3D view and releases it when the session ends.
 
 ## Structure
 

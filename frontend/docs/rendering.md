@@ -5,7 +5,7 @@
 | Part                                                           | Responsibility                                                                              |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | `engine/viewer-engine.ts`                                      | Canvas, renderer, frame scheduling, resizing, loss of the graphics context, destruction     |
-| `engine/lighting.ts`                                           | Lights, shadows and locally generated reflections                                           |
+| `engine/lighting.ts`, `engine/environment.ts`                  | Lights, shadows and ready-made reflections                                                  |
 | `camera/camera-rig.ts`                                         | Orbit controls, framing, focus transitions and clipping planes                              |
 | `geometry/geometry-provider.ts`                                | Common interface for generated and imported geometry                                        |
 | `geometry/geometry-cache.ts`, `materials/material-registry.ts` | Resources shared by reference count                                                         |
@@ -23,6 +23,32 @@ The selected part or assembly is part of the address (`?part=` or `?assembly=`).
 its bounds from the API, so a link works before the 3D view has loaded the object. The assembly tree
 requests each level when it is first opened and follows the ARIA tree pattern: arrow keys move and
 open rows, Enter selects.
+
+## Opening a facility
+
+Creating the graphics context, compiling the shaders and building the geometry takes much longer than
+showing the result. `features/explorer/facility-viewers.ts` therefore separates the 3D view from its
+page:
+
+- The list prepares the first facility, and any other one that the pointer or the keyboard reaches. An
+  address such as `/plants/{id}` prepares its facility while Angular starts.
+- A closed facility stays ready for five minutes. When it opens again, the viewer compares the scene
+  revision and loads the scene again only if it has changed.
+- Only one facility is kept. It is released when the session ends, when another one is opened or
+  prepared, and when the graphics context is lost. A guest gets a graphics context but no data.
+
+The engine draws without a page as well. It assumes the size that the 3D view will have. Changing the
+size afterwards costs about 10 ms, so the page reserves the space of texts that appear later.
+
+- **Shaders** are compiled in the background as soon as the context exists. The viewer keeps one sample
+  of every material, so they are never compiled twice. Those for marking parts follow after the first
+  complete picture.
+- **Reflections** are part of the program. `e2e/bake-reflections.mjs` calculates them in advance. The
+  brightness differs from the calculated one by 0.4 % at most. The two sharpest levels are left out,
+  because only surfaces with a roughness below 0.23 could show them. The material registry limits the
+  roughness accordingly.
+- **Program files:** `announce-explorer.mjs` names the two large files of the explorer in the page, so
+  that the browser fetches them together with the program.
 
 ## Loading by distance
 

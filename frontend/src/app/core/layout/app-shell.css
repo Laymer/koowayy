@@ -123,6 +123,8 @@ main:focus {
 
 footer {
   flex: none;
+  /* Stays the same while the text is missing. Otherwise the 3D view would change its size. */
+  min-height: calc(1lh + 2 * var(--kw-space-1) + 1px);
   padding: var(--kw-space-1) var(--kw-space-4);
   border-top: 1px solid var(--kw-color-border);
   background: var(--kw-color-shell);

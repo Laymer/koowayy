@@ -1,9 +1,22 @@
-import { ACESFilmicToneMapping, Box3, Color, Group, Scene, WebGLRenderer } from 'three';
+import {
+  ACESFilmicToneMapping,
+  BackSide,
+  Box3,
+  Color,
+  Group,
+  InstancedMesh,
+  MeshDepthMaterial,
+  Object3D,
+  Scene,
+  WebGLRenderer,
+  WebGLRenderTarget,
+} from 'three';
 import { CameraRig } from '../camera/camera-rig';
 import { drawingBufferBytes } from '../diagnostics/gpu-memory';
 import { RecentValues } from '../diagnostics/recent-values';
 import { AdaptiveResolution } from './adaptive-resolution';
-import { createEnvironment, EnvironmentMap, Lighting } from './lighting';
+import { createEnvironment, EnvironmentMap } from './environment';
+import { Lighting } from './lighting';
 
 const MAX_PIXEL_RATIO = 2;
 const MEASURED_FRAMES = 120;
@@ -24,8 +37,15 @@ export interface EngineDiagnostics {
   readonly targetBytes: number;
 }
 
+export interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface ViewerEngineOptions {
   readonly backgroundColor: string;
+  /** Expected size of the container, to start before there is one. */
+  readonly size?: Size;
   /** Runs once per frame, after the camera moved and before drawing. */
   readonly onFrame?: () => void;
   /** Reports loss and recovery of the graphics context. */
@@ -38,46 +58,78 @@ export interface GraphicsBackend {
   createEnvironment(renderer: WebGLRenderer): EnvironmentMap;
 }
 
+/** Three.js always enables these, about 1 ms each, but nothing here uses them. */
+const UNUSED_EXTENSIONS: ReadonlySet<string> = new Set([
+  'EXT_color_buffer_half_float',
+  'EXT_texture_filter_anisotropic',
+  'OES_texture_float_linear',
+  'WEBGL_clip_cull_distance',
+]);
+
+function createContext(canvas: HTMLCanvasElement): WebGL2RenderingContext {
+  const context = canvas.getContext('webgl2', {
+    antialias: true,
+    powerPreference: 'high-performance',
+  });
+  if (!context) throw new Error('WebGL 2 is not available');
+  const enable = context.getExtension.bind(context) as (name: string) => unknown;
+  const getExtension = (name: string) => (UNUSED_EXTENSIONS.has(name) ? null : enable(name));
+  return Object.assign(context, { getExtension });
+}
+
 const webglBackend: GraphicsBackend = {
-  createRenderer: (canvas) =>
-    new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }),
+  createRenderer: (canvas) => {
+    const renderer = new WebGLRenderer({ canvas, context: createContext(canvas) });
+    // Reading the compiler's messages waits for each shader in turn, about 150 ms in total. All
+    // shaders come from Three.js, so there is nothing to find in them.
+    renderer.debug.checkShaderErrors = false;
+    return renderer;
+  },
   createEnvironment,
 };
 
 /**
  * Owns the canvas, renderer, camera and lighting, independent of Angular.
  *
- * Frames are drawn only when something changes. Callers own the objects they add to `content`
- * and must dispose them.
+ * Frames are drawn only when something changes, also before the canvas is part of a page. Callers own
+ * the objects they add to `content` and must dispose them.
  */
 export class ViewerEngine {
   readonly content = new Group();
   readonly rig: CameraRig;
 
   readonly canvas = document.createElement('canvas');
-  /** Height of the canvas in CSS pixels. */
-  viewportHeight = 0;
+  private size: Size;
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
   private readonly lighting: Lighting;
-  private readonly resizeObserver: ResizeObserver;
+  private readonly resizeObserver = new ResizeObserver(() => {
+    this.fillContainer();
+  });
+  private container: HTMLElement | null = null;
   private environment: EnvironmentMap;
   private frameRequest: number | null = null;
   /** Start of the latest frame if the camera was still moving then. */
   private movingSince: number | null = null;
-  private pixelRatio = 1;
+  private pixelRatio: number;
   private readonly resolution = new AdaptiveResolution();
   private readonly frameTimes = new RecentValues(MEASURED_FRAMES);
   private readonly workTimes = new RecentValues(MEASURED_FRAMES);
+  /** The same material as Three.js uses for shadows. */
+  private readonly shadowMaterial = new MeshDepthMaterial({ side: BackSide });
   private contextAvailable = true;
   private destroyed = false;
 
   constructor(
-    private readonly container: HTMLElement,
     private readonly options: ViewerEngineOptions,
     private readonly backend: GraphicsBackend = webglBackend,
   ) {
     this.canvas.style.display = 'block';
+    this.size = options.size ?? { width: 0, height: 0 };
+    // Every change of the size takes several milliseconds once the graphics context exists.
+    this.pixelRatio = this.fullPixelRatio;
+    this.canvas.width = Math.floor(this.size.width * this.pixelRatio);
+    this.canvas.height = Math.floor(this.size.height * this.pixelRatio);
     this.renderer = backend.createRenderer(this.canvas);
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = true;
@@ -91,12 +143,47 @@ export class ViewerEngine {
     this.scene.environment = this.environment.texture;
 
     this.rig = new CameraRig(this.canvas, this.requestRender);
+    if (this.size.height > 0) this.applySize();
     this.canvas.addEventListener('webglcontextlost', this.onContextLost);
     this.canvas.addEventListener('webglcontextrestored', this.onContextRestored);
+  }
+
+  /** Shows the picture in a container and follows its size. */
+  attach(container: HTMLElement): void {
+    this.detach();
+    this.container = container;
     container.append(this.canvas);
-    this.resizeObserver = new ResizeObserver(this.resize);
     this.resizeObserver.observe(container);
-    this.resize();
+    this.fillContainer();
+  }
+
+  /** Takes the canvas out of the page. The engine keeps everything and can be attached again. */
+  detach(): void {
+    this.resizeObserver.disconnect();
+    this.container = null;
+    this.canvas.remove();
+  }
+
+  /**
+   * Compiles the shaders for objects with the same materials, without waiting for them. They stay
+   * ready for as long as these materials exist.
+   */
+  prepareShaders(samples: Object3D): void {
+    if (!this.contextAvailable) return;
+    this.renderer.compile(samples, this.rig.camera, this.scene);
+    // Otherwise the browser hands the shaders over only with the next picture.
+    this.renderer.getContext().flush();
+  }
+
+  /** Compiles the shader that draws the shadows of instanced meshes, like prepareShaders(). */
+  prepareShadows(sample: InstancedMesh): void {
+    const shadow = new InstancedMesh(sample.geometry, this.shadowMaterial, 1);
+    // Three.js uses another variant while it draws into a texture.
+    const target = new WebGLRenderTarget(1, 1);
+    this.renderer.setRenderTarget(target);
+    this.prepareShaders(shadow);
+    this.renderer.setRenderTarget(null);
+    target.dispose();
   }
 
   /** Call after changing `content`, with the bounds of everything that can be shown. */
@@ -110,7 +197,7 @@ export class ViewerEngine {
   }
 
   readonly requestRender = (): void => {
-    if (this.destroyed || !this.contextAvailable) return;
+    if (this.destroyed || !this.contextAvailable || this.viewportHeight === 0) return;
     this.frameRequest ??= requestAnimationFrame(this.renderFrame);
   };
 
@@ -119,7 +206,7 @@ export class ViewerEngine {
     if (this.destroyed) return;
     this.destroyed = true;
     this.cancelFrame();
-    this.resizeObserver.disconnect();
+    this.detach();
     this.canvas.removeEventListener('webglcontextlost', this.onContextLost);
     this.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
     this.rig.dispose();
@@ -128,7 +215,11 @@ export class ViewerEngine {
     this.scene.clear();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
-    this.canvas.remove();
+  }
+
+  /** Height of the canvas in CSS pixels. */
+  get viewportHeight(): number {
+    return this.size.height;
   }
 
   get diagnostics(): EngineDiagnostics {
@@ -177,27 +268,40 @@ export class ViewerEngine {
   private setPixelRatio(ratio: number): void {
     if (ratio === this.pixelRatio) return;
     this.pixelRatio = ratio;
-    this.renderer.setPixelRatio(ratio);
+    this.applySize();
+  }
+
+  private applySize(): void {
+    const { width, height } = this.size;
+    this.renderer.setDrawingBufferSize(width, height, this.pixelRatio);
+    this.canvas.style.width = `${String(width)}px`;
+    this.canvas.style.height = `${String(height)}px`;
+    this.rig.resize(width, height);
   }
 
   private hasFrameRequest(): boolean {
     return this.frameRequest !== null;
   }
 
-  private readonly resize = (): void => {
+  private fillContainer(): void {
+    if (!this.container) return;
     const { clientWidth: width, clientHeight: height } = this.container;
     if (width === 0 || height === 0) return;
-    this.setPixelRatio(this.fullPixelRatio);
-    this.renderer.setSize(width, height);
-    this.viewportHeight = height;
-    this.rig.resize(width, height);
-    // Resizing clears the canvas. Drawing now rather than in the next frame avoids a flash.
-    if (this.contextAvailable) {
-      this.movingSince = null;
-      this.cancelFrame();
-      this.renderFrame();
+    if (width !== this.size.width || height !== this.size.height) {
+      this.size = { width, height };
+      this.pixelRatio = this.fullPixelRatio;
+      this.applySize();
     }
-  };
+    // Resizing clears the canvas. Drawing now rather than in the next frame avoids a flash.
+    this.drawNow();
+  }
+
+  private drawNow(): void {
+    if (!this.contextAvailable) return;
+    this.movingSince = null;
+    this.cancelFrame();
+    this.renderFrame();
+  }
 
   private readonly onContextLost = (event: Event): void => {
     event.preventDefault(); // Without this the browser never restores the context.

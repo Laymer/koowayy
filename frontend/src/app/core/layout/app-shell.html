@@ -16,7 +16,7 @@
   }
 </header>
 
-@if (!webgl.supported) {
+@if (webgl() === false) {
   <p class="notice" role="note">
     This browser cannot open the 3D explorer because WebGL 2 is unavailable. Enable hardware
     acceleration or use a current desktop browser.
@@ -27,4 +27,8 @@
   <router-outlet />
 </main>
 
-<footer>{{ webgl.supported ? 'WebGL 2 available' : 'WebGL 2 unavailable' }}</footer>
+<footer>
+  @if (webgl() !== null) {
+    {{ webgl() ? 'WebGL 2 available' : 'WebGL 2 unavailable' }}
+  }
+</footer>

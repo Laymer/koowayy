@@ -1,4 +1,4 @@
-@if (webgl.supported && !definition.error()) {
+@if (webgl() !== false && !definition.error()) {
   <div class="preview">
     @defer (on immediate) {
       <kw-geometry-preview [definition]="loaded()" [material]="material()" />

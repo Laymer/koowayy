@@ -50,7 +50,9 @@ export class DefinitionPreview {
       new ModelGeometryProvider(model),
     ]);
     this.material = this.materials.acquire(materialDescriptor(null));
-    this.engine = new ViewerEngine(container, options, backend);
+    const { clientWidth: width, clientHeight: height } = container;
+    this.engine = new ViewerEngine({ ...options, size: { width, height } }, backend);
+    this.engine.attach(container);
     // The wheel and vertical swipes scroll the panel around the preview.
     this.engine.rig.controls.enableZoom = false;
     this.engine.rig.controls.enablePan = false;

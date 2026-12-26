@@ -42,7 +42,7 @@ export class CameraRig {
 
   /** @param onChange called whenever a new frame is needed */
   constructor(
-    element: HTMLElement,
+    private readonly element: HTMLElement,
     private readonly onChange: () => void,
     private readonly now: () => number = () => performance.now(),
   ) {
@@ -120,6 +120,18 @@ export class CameraRig {
     const step = this.camera.position.distanceTo(before);
     if (step > SETTLED * this.controls.getDistance()) this.onChange();
     updateClipping(this.camera, this.controls.target, this.scene);
+  }
+
+  /** Ends every movement, also one that the user is still making. */
+  stop(): void {
+    const { controls } = this;
+    this.transition = null;
+    controls.disconnect(); // Forgets pressed buttons.
+    controls.connect(this.element);
+    // Without damping, one update uses up the rest of the movement.
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = true;
   }
 
   dispose(): void {

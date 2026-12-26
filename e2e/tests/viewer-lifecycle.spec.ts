@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { boltOffset, JOINT_POSITION } from '../../frontend/src/app/rendering/testing/joint-scene';
 import { signIn } from '../support/login';
 import { credentials, MockApi } from '../support/mock-api';
-import { canvas, locate } from '../support/scene';
+import { canvas, locate, watchRelease } from '../support/scene';
 
 const [jx, jy, jz] = JOINT_POSITION;
 const tooltip = (page: Page) => page.getByRole('tooltip');
@@ -50,11 +50,13 @@ test('an expired session removes the facility from the page', async ({ page }) =
   const { id } = api.catalogue.plant;
   await page.goto(`/plants/${id}`);
   await expect(partsShown(page)).toBeVisible();
+  const isReleased = await watchRelease(page);
 
   api.signedIn = false;
   await page.getByRole('link', { name: 'Catalogue' }).click();
   await expect(page).toHaveURL(/\/login\?reason=expired&returnUrl=/);
   await expect(canvas(page)).toHaveCount(0);
+  await expect.poll(isReleased).toBe(true);
   await page.goBack();
   await expect(page).toHaveURL(/\/login/);
   await expect(canvas(page)).toHaveCount(0);

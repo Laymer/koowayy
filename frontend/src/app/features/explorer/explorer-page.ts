@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, signal, viewChild } from '@
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, forkJoin, of, throwError } from 'rxjs';
-import { WEBGL_CAPABILITY } from '../../core/configuration/webgl-capability.token';
+import { WebglSupport } from '../../core/configuration/webgl-support';
 import { Assembly } from '../../core/contracts/api';
 import { ApiClient } from '../../core/http/api-client';
 import { ApiError } from '../../core/http/api-error';
@@ -43,7 +43,7 @@ export class ExplorerPage {
   private readonly directory = inject(AssemblyDirectory);
   private readonly viewport = viewChild(SceneViewport);
 
-  protected readonly webgl = inject(WEBGL_CAPABILITY);
+  protected readonly webgl = inject(WebglSupport).available;
   protected readonly treeOpen = signal(!window.matchMedia('(width < 48rem)').matches);
   protected readonly inspectorOpen = signal(true);
   protected readonly previewed = signal<Assembly | null>(null);
