@@ -26,3 +26,4 @@ access or an invalid CSRF token. A scene 409 requires a new manifest.
 | 403 | INVALID_CSRF_TOKEN | Fetch a fresh token before the next submission. |
 | 403 | ACCESS_DENIED | Keep the session and report forbidden access. |
 | 429 | LOGIN_THROTTLED | Wait for the Retry-After interval. |
+| 503 | SERVICE_UNAVAILABLE | Retry sign-in later. This does not count as a failed password. |

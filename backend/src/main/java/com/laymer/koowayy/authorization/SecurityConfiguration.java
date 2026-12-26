@@ -2,10 +2,12 @@ package com.laymer.koowayy.authorization;
 
 import com.laymer.koowayy.authentication.Viewer;
 import com.laymer.koowayy.bootstrap.ShellController;
+import jakarta.servlet.DispatcherType;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
@@ -30,9 +32,18 @@ class SecurityConfiguration {
                   response.setContentType("application/json");
                   json.writeValue(response.getOutputStream(), Viewer.from(auth));
                 })
-                .failureHandler((request, response, failure) ->
+                .failureHandler((request, response, failure) -> {
+                  if (failure instanceof AuthenticationServiceException) {
                     ApiErrors.write(
-                        response, 401, "INVALID_CREDENTIALS", "Invalid username or password.")))
+                        response,
+                        503,
+                        "SERVICE_UNAVAILABLE",
+                        "Sign-in is temporarily unavailable.");
+                  } else {
+                    ApiErrors.write(
+                        response, 401, "INVALID_CREDENTIALS", "Invalid username or password.");
+                  }
+                }))
         .logout(logout ->
             logout
                 .logoutUrl("/api/v1/auth/logout")
@@ -56,6 +67,8 @@ class SecurityConfiguration {
                 }))
         .authorizeHttpRequests(requests ->
             requests
+                .dispatcherTypeMatchers(DispatcherType.ERROR)
+                .permitAll()
                 .requestMatchers(
                     HttpMethod.GET,
                     "/api/v1/auth/csrf",
