@@ -23,9 +23,10 @@ export KOOWAYY_TEST_USER=koowayy_test
 ./mvnw --batch-mode clean verify
 ```
 
-The test starts the HTTP server on a random loopback port, checks the
-test-only migration via JDBC, validates checksums, runs migration again
-and verifies the health probes and anonymous access restrictions.
+The test runs the non-web migration profile, validates checksums and runs
+migration again. It starts the default HTTP runtime on a random loopback
+port, checks the test-only migration via JDBC and verifies public routes,
+health probes and anonymous access restrictions.
 The compiler treats lint warnings as errors. Run `./mvnw spotless:apply`
 to apply the Java formatting checked during verification.
 
@@ -40,14 +41,15 @@ java -jar target/koowayy-0.0.1-SNAPSHOT.jar
 
 Check `http://127.0.0.1:8080/actuator/health/readiness` for database and
 application readiness. Liveness at `/actuator/health/liveness` is independent
-of database availability. Only the health summary and these probes are public.
+of database availability. When packaged with Angular, the runtime also
+serves the shell, its top-level routes and its JS, CSS and favicon.
 All other requests are denied until the authentication bundle lands.
 
 The default runtime has Flyway disabled. For migration testing, activate
 `SPRING_PROFILES_ACTIVE=migrate` and supply separate
 `KOOWAYY_MIGRATION_USER` and `KOOWAYY_MIGRATION_PASSWORD` values.
-This profile runs Flyway during startup. The first production schema
-migration and standalone initialization job are future work.
+Set `SPRING_MAIN_WEB_APPLICATION_TYPE=none` to run migrations without
+starting the HTTP server. The first production schema migration is future work.
 
 ## Implementation baseline
 
