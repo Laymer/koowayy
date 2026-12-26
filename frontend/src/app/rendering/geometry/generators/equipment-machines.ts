@@ -56,7 +56,11 @@ export const electricMotor: Generator = (parameters, level) => {
   // The core is a polygon, so its surface is nearer to the axis between two corners.
   const coreSurface = core * Math.cos(Math.PI / segments);
   const finWidth = Math.min(0.35 * p.finHeightMm, (0.8 * Math.PI * core) / p.finCount);
-  const finTop = 0.98 * Math.cos(Math.PI / segments) * Math.sqrt(frame ** 2 - finWidth ** 2 / 4);
+  // The fins end just inside the end shields, which are polygons too.
+  const finTop = Math.min(
+    frame - 0.02 * p.finHeightMm,
+    Math.cos(Math.PI / segments) * Math.sqrt(frame ** 2 - finWidth ** 2 / 4),
+  );
   const fins =
     finTop <= core
       ? []

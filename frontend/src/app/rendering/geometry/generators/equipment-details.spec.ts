@@ -138,6 +138,15 @@ describe('handwheel', () => {
 });
 
 describe('electric-motor', () => {
+  it('keeps shallow fins at inspection detail', async () => {
+    const [few, many] = await Promise.all(
+      [12, 36].map((finCount) => build('electric-motor', { finHeightMm: 2, finCount })),
+    );
+    expect(many?.getAttribute('position').count).toBeGreaterThan(
+      few?.getAttribute('position').count ?? Infinity,
+    );
+  });
+
   it('has fins separated by grooves down to the core', async () => {
     const geometry = await build('electric-motor');
     const depth = (angle: number) =>

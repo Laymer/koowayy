@@ -116,6 +116,7 @@ describe('impossible equipment', () => {
     ['handwheel', { boreDiameterMm: 50 }, 'wider than the hub'],
     ['handwheel', { hubDiameterMm: 210 }, 'touches the rim'],
     ['handwheel', { spokeCount: 40 }, 'spokes overlap'],
+    ['electric-motor', { finCount: 361 }, 'finCount'],
     ['electric-motor', { finHeightMm: 130 }, 'frame radius'],
     ['electric-motor', { shaftDiameterMm: 230 }, 'shaft is wider'],
     ['electric-motor', { axisHeightMm: 120 }, 'below the feet'],
