@@ -6,7 +6,6 @@ on:
       assets:
         value: ${{ jobs.assets.outputs.verified }}
   push:
-    branches: [main]
     tags: ['v*-rc*']
   workflow_dispatch:
 

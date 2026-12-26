@@ -32,12 +32,15 @@ def check_tests(backend):
 
 def changed_lines(diff):
     changes = {}
+    path = None
     for line in diff.splitlines():
-        if line.startswith('+++ b/'):
+        if line == '+++ /dev/null':
+            path = None
+        elif line.startswith('+++ b/'):
             path = line.removeprefix('+++ b/backend/src/main/java/')
             changes[path] = set()
         match = re.match(r'^@@ .*? \+(\d+)(?:,(\d+))? @@', line)
-        if match:
+        if match and path is not None:
             start, size = map(int, match.groups('1'))
             changes[path].update(range(start, start + size))
     return changes

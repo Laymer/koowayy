@@ -29,6 +29,11 @@ class CoverageTest(unittest.TestCase):
 +++ b/backend/src/main/java/app/B.java
 @@ -0,0 +1,2 @@"""), {'app/A.java': {2, 5, 6}, 'app/B.java': {1, 2}})
 
+    def test_deleted_files_have_no_changed_lines(self):
+        self.assertEqual(changed_lines("""--- a/backend/src/main/java/app/Removed.java
++++ /dev/null
+@@ -1,2 +0,0 @@"""), {})
+
     def test_changed_limits_ignore_non_executable_lines(self):
         check_coverage(self.report, self.report, {'app/A.java': {1, 2}})
         for number in [3, 6]:

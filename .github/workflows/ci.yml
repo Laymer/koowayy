@@ -146,7 +146,7 @@ jobs:
         run: |
           BENCH_FIXTURE=joint BENCH_RUNS=1 BENCH_WARMUP=0 node ../scripts/scene-benchmark.mjs "$E2E_BASE_URL"
           ../scripts/browser-check.sh 7 npx playwright test --project=chromium --trace=off \
-            --output="$RUNNER_TEMP/joint" tests/integrated/{auth,catalogue,explorer,navigation}.spec.ts
+            --output="$RUNNER_TEMP/joint" tests/integrated --grep-invert 'integrated/(station|parity)\.spec\.ts'
       - name: Verify authentication and catalogue in Firefox and WebKit
         working-directory: e2e
         env:
