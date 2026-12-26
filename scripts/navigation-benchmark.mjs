@@ -56,6 +56,11 @@ async function navigate(request, capture) {
   assert.equal(first.page, 0);
   assert.equal(first.items.length, first.size);
   const lastPage = Math.ceil(first.totalElements / first.size) - 1;
+  const midpoint = Math.floor(first.totalElements / (2 * first.size));
+  const middle = await get('middlePage', occurrences + midpoint);
+  assert.equal(middle.page, midpoint);
+  assert.equal(middle.totalElements, first.totalElements);
+  assert.equal(middle.items.length, first.size);
   const last = await get('lastPage', occurrences + lastPage);
   assert.equal(last.page, lastPage);
   assert.equal(last.totalElements, first.totalElements);

@@ -4,9 +4,12 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.laymer.koowayy.reliability.EffectiveProbability;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.ResultSetExtractor;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -133,63 +136,88 @@ public class CatalogueQueries {
             .addValue("q", q)
             .addValue("category", categoryId)
             .addValue("material", materialId);
-    long total =
-        jdbc.sql("SELECT count(*) FROM part_definition d " + FILTERS)
-            .paramSource(params)
-            .query(Long.class)
-            .single();
-    var items =
-        jdbc.sql(DEFINITION_SELECT + FILTERS + order + " LIMIT :size OFFSET :offset")
-            .paramSource(params.addValue("size", size).addValue("offset", (long) page * size))
-            .query(this::mapDefinition)
-            .list();
-    return new Page<>(page, size, total, items);
+    // One statement gives both reads the same PostgreSQL snapshot, even for an empty page.
+    return jdbc.sql(
+            """
+            SELECT t.total, d.*
+            FROM (SELECT count(*) AS total FROM part_definition d %s) t
+            LEFT JOIN (%s %s %s LIMIT :size OFFSET :offset) d ON true
+            %s
+            """
+                .formatted(FILTERS, DEFINITION_SELECT, FILTERS, order, order))
+        .paramSource(params.addValue("size", size).addValue("offset", (long) page * size))
+        .query(readPage(page, size, this::mapDefinition));
   }
 
   Page<Occurrence> occurrences(UUID id, int page, int size) {
-    // A definition without instances must still return an empty page, not a 404.
-    long total =
-        jdbc.sql(
-                """
-                SELECT count(i.id)
-                FROM part_definition d LEFT JOIN part_instance i ON i.definition_id = d.id
-                WHERE d.id = ? GROUP BY d.id
-                """)
-            .param(id)
-            .query(Long.class)
-            .optional()
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-    var items =
-        jdbc.sql(
-                """
-                SELECT i.id, i.plant_id, i.parent_assembly_id, i.instance_code, p.name AS plant_name,
-                       a.code AS parent_code, a.name AS parent_name, d.default_failure_percent,
-                       d.default_failure_period, i.failure_percent_override, i.failure_period_override
-                FROM part_instance i
-                JOIN plant p ON p.id = i.plant_id
-                JOIN assembly a ON a.id = i.parent_assembly_id AND a.plant_id = i.plant_id
-                JOIN part_definition d ON d.id = i.definition_id
-                WHERE i.definition_id = ?
-                ORDER BY i.plant_id, i.instance_code, i.id LIMIT ? OFFSET ?
-                """)
-            .params(id, size, (long) page * size)
-            .query((rs, row) ->
-                new Occurrence(
-                    rs.getObject("id", UUID.class),
-                    rs.getObject("plant_id", UUID.class),
-                    rs.getObject("parent_assembly_id", UUID.class),
-                    id,
-                    rs.getString("instance_code"),
-                    rs.getString("plant_name"),
-                    rs.getString("parent_code"),
-                    rs.getString("parent_name"),
-                    EffectiveProbability.resolve(
-                        rs.getBigDecimal("default_failure_percent"),
-                        rs.getString("default_failure_period"),
-                        rs.getBigDecimal("failure_percent_override"),
-                        rs.getString("failure_period_override"))))
-            .list();
-    return new Page<>(page, size, total, items);
+    // (plant_id, instance_code) is unique. Walk the occurrences index from the
+    // nearer end, then join only the requested page and restore ascending order.
+    // The limit on the union also bounds the planner estimate for the joins.
+    return jdbc.sql(
+            """
+            WITH target AS (
+              SELECT d.id, d.default_failure_percent, d.default_failure_period,
+                     coalesce(c.total,0) AS total, coalesce(c.total,0) - :offset AS remaining
+              FROM part_definition d
+              LEFT JOIN definition_occurrence_count c ON c.definition_id = d.id
+              WHERE d.id = :id
+            )
+            SELECT d.total, i.id, i.plant_id, i.parent_assembly_id, i.instance_code,
+                   p.name AS plant_name, a.code AS parent_code, a.name AS parent_name,
+                   d.default_failure_percent, d.default_failure_period,
+                   i.failure_percent_override, i.failure_period_override
+            FROM target d
+            LEFT JOIN LATERAL (
+              (SELECT * FROM part_instance
+               WHERE definition_id = d.id AND :offset < d.remaining - :size
+               ORDER BY plant_id, instance_code LIMIT :size OFFSET :offset)
+              UNION ALL
+              (SELECT * FROM part_instance
+               WHERE definition_id = d.id AND :offset >= d.remaining - :size
+               ORDER BY plant_id DESC, instance_code DESC
+               LIMIT least(:size, greatest(0, d.remaining)) OFFSET greatest(0, d.remaining - :size))
+              LIMIT :size
+            ) i ON true
+            LEFT JOIN plant p ON p.id = i.plant_id
+            LEFT JOIN assembly a ON a.id = i.parent_assembly_id AND a.plant_id = i.plant_id
+            ORDER BY i.plant_id, i.instance_code
+            """)
+        .param("id", id)
+        .param("offset", (long) page * size)
+        .param("size", size)
+        .query(
+            readPage(
+                page,
+                size,
+                (rs, row) ->
+                    new Occurrence(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("plant_id", UUID.class),
+                        rs.getObject("parent_assembly_id", UUID.class),
+                        id,
+                        rs.getString("instance_code"),
+                        rs.getString("plant_name"),
+                        rs.getString("parent_code"),
+                        rs.getString("parent_name"),
+                        EffectiveProbability.resolve(
+                            rs.getBigDecimal("default_failure_percent"),
+                            rs.getString("default_failure_period"),
+                            rs.getBigDecimal("failure_percent_override"),
+                            rs.getString("failure_period_override")))));
+  }
+
+  // A missing definition returns no row. Empty pages retain one totals-only row.
+  private static <T> ResultSetExtractor<Page<T>> readPage(int page, int size, RowMapper<T> mapper) {
+    return rows -> {
+      if (!rows.next()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+      long total = rows.getLong("total");
+      var items = new ArrayList<T>();
+      if (rows.getObject("id") != null) {
+        do items.add(mapper.mapRow(rows, items.size()));
+        while (rows.next());
+      }
+      return new Page<>(page, size, total, items);
+    };
   }
 
   private Definition mapDefinition(ResultSet rs, int row) throws SQLException {
