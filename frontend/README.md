@@ -105,12 +105,15 @@ that, those that were unused for the longest time are removed.
   examined only in batches that can contain the closest hit.
 - **Resolution:** if frames take longer than 25 ms, the picture has fewer pixels while the camera moves.
   It is always sharp when the camera stops.
+- **Fasteners:** threads and other small details are drawn only while at least one part of a batch is
+  60 pixels large. Other batches use a simpler geometry with about 30 times fewer triangles per bolt.
 - **Shadows:** parts of level L4 cast none, because they would double the triangles of every shadow
   update without a visible difference.
 - **No workers:** the 182 generated shapes of the station take 61 ms together and at most 8 ms each, so
   creating them does not interrupt the camera.
 
-"Diagnostics" above the 3D view shows frame times, draw calls and the estimated graphics memory.
+"Diagnostics" above the 3D view shows frame times, draw calls and the estimated graphics memory. The
+estimate includes both geometries of each fastener batch, even before the detailed one is drawn.
 
 ### Navigation
 

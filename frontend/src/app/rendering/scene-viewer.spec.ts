@@ -3,11 +3,13 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  Raycaster,
   Texture,
   Vector3,
   WebGLRenderer,
 } from 'three';
 import { SceneChunk, SceneManifest } from '../core/contracts/api';
+import { bufferBytes } from './diagnostics/gpu-memory';
 import { GraphicsBackend, ViewerEngine } from './engine/viewer-engine';
 import { SceneHit, SceneView } from './scene/scene-view';
 import { SceneStatus, SceneViewer } from './scene-viewer';
@@ -53,6 +55,15 @@ const backend: GraphicsBackend = {
 /** Private parts that these tests look at directly. */
 const internals = (viewer: SceneViewer) =>
   viewer as unknown as { readonly engine: ViewerEngine; readonly view: SceneView };
+
+/** Meshes of the loaded parts. The box that they replaced is hidden. */
+function partMeshes(viewer: SceneViewer): InstancedMesh[] {
+  const meshes: InstancedMesh[] = [];
+  internals(viewer).engine.content.traverse((object) => {
+    if (object instanceof InstancedMesh && object.visible) meshes.push(object as InstancedMesh);
+  });
+  return meshes;
+}
 
 function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => SceneChunk }> = {}) {
   let frame: FrameRequestCallback | null = null;
@@ -295,6 +306,53 @@ describe('SceneViewer', () => {
     viewer.destroy();
   });
 
+  it('includes the simpler and the detailed geometry in the memory, whichever is drawn', async () => {
+    const { viewer } = setup();
+    await viewer.load();
+    const { view } = internals(viewer);
+    const meshes = partMeshes(viewer);
+    expect(meshes).toHaveLength(5);
+
+    view.updateDetail(() => 0);
+    const simpler = meshes.map(({ geometry }) => geometry);
+    const whileSimpler = viewer.diagnostics;
+    view.updateDetail(() => 100);
+    const detailed = meshes.map(({ geometry }) => geometry);
+    const whileDetailed = viewer.diagnostics;
+    expect(new Set([...simpler, ...detailed]).size).toBe(10);
+
+    const expected = whileSimpler.targetBytes + bufferBytes(meshes, [...simpler, ...detailed]);
+    expect(whileSimpler.gpuBytes).toBe(expected);
+    expect(whileDetailed.gpuBytes).toBe(expected);
+    view.updateDetail(() => 0);
+    expect(viewer.diagnostics.gpuBytes).toBe(expected);
+    viewer.destroy();
+  });
+
+  it('identifies the same bolt before and after its details are swapped', async () => {
+    const { viewer } = setup();
+    await viewer.load();
+    const { view } = internals(viewer);
+    const meshes = partMeshes(viewer);
+    const down = new Vector3(0, -1, 0);
+    const drawn = [0, 100, 0].map((size) => {
+      view.updateDetail(() => size);
+      BOLT_IDS.forEach((id, i) => {
+        // Beside the axis, where triangles of the head meet.
+        const above = boltHead(i).add(new Vector3(0.002, 1, 0.001));
+        const hit = view.pick(new Raycaster(above, down));
+        expect(hitId(hit)).toBe(id);
+        expect(hit?.kind === 'part' && hit.part.instance.failureProbability.percent).toBe(
+          BOLT_PERCENTAGES[i],
+        );
+      });
+      return meshes.map(({ geometry }) => geometry.uuid);
+    });
+    expect(drawn[1]).not.toEqual(drawn[0]);
+    expect(drawn[2]).toEqual(drawn[0]);
+    viewer.destroy();
+  });
+
   it('never changes instance colours or matrices for highlights', async () => {
     const { viewer, send } = setup();
     await viewer.load();
@@ -405,7 +463,8 @@ describe('SceneViewer', () => {
   it('releases every resource when destroyed, also while loading', async () => {
     const complete = setup();
     await complete.viewer.load();
-    expect(complete.viewer.resourceCounts).toEqual({ geometries: 5, materials: 3 });
+    // Two geometries for each of the five definitions, with and without small details.
+    expect(complete.viewer.resourceCounts).toEqual({ geometries: 10, materials: 3 });
     complete.viewer.destroy();
     expect(complete.viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
 

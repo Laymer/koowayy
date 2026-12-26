@@ -1,8 +1,14 @@
 import { BufferAttribute, BufferGeometry, InstancedMesh, InterleavedBufferAttribute } from 'three';
 
-/** Bytes of all buffers that the meshes use. Shared geometry counts once. */
-export function bufferBytes(meshes: Iterable<InstancedMesh>): number {
-  const geometries = new Set<BufferGeometry>();
+/**
+ * Bytes of all buffers that the meshes use. Shared buffers count once.
+ * @param retained geometries that stay in memory although no mesh may draw them now
+ */
+export function bufferBytes(
+  meshes: Iterable<InstancedMesh>,
+  retained: Iterable<BufferGeometry> = [],
+): number {
+  const geometries = new Set<BufferGeometry>(retained);
   let bytes = 0;
   for (const mesh of meshes) {
     bytes += mesh.instanceMatrix.array.byteLength;

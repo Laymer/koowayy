@@ -2,7 +2,7 @@ import { Box3, Group, InstancedMesh, Object3D, Raycaster } from 'three';
 import { SceneAssembly } from '../../core/contracts/api';
 import { ChunkView } from './chunk-view';
 import { Highlight } from './highlight';
-import { InstanceBatch, ScenePart } from './instance-batch';
+import { InstanceBatch, ScenePart, ScreenSize } from './instance-batch';
 import { pickClosest } from './picking';
 import { ProxyLayer } from './proxy-layer';
 
@@ -91,6 +91,13 @@ export class SceneView {
     }
   }
 
+  /** Adapts the geometry of small parts to their size on the screen. */
+  updateDetail(screenSize: ScreenSize): void {
+    for (const { batches } of this.chunks) {
+      for (const batch of batches) batch.updateDetail(screenSize);
+    }
+  }
+
   /** Closest visible object on the ray. */
   pick(raycaster: Raycaster): SceneHit | null {
     const hit = pickClosest(raycaster, [...this.batchByMesh.keys(), ...this.proxiesByMesh.keys()]);
@@ -121,10 +128,7 @@ export class SceneView {
     const proxy = hit?.kind === 'assembly' ? this.findProxy(hit.id) : null;
     if (position) {
       const { batch, index } = position;
-      highlight.show(
-        batch.meshes.map(({ geometry }) => geometry),
-        batch.matrixAt(index),
-      );
+      highlight.show(batch.detailedGeometries, batch.matrixAt(index));
     } else if (proxy) {
       highlight.show([proxy.geometry], proxy.matrix);
     } else {
