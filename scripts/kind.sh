@@ -47,6 +47,8 @@ render() {
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources: [$1.yaml]
+commonAnnotations:
+  koowayy.dev/config-sha256: "$(sha256sum "$dir/application.yaml" | cut -d' ' -f1)"
 images:
   - name: koowayy
     newTag: "$tag"

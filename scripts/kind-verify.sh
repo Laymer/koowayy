@@ -21,6 +21,12 @@ k rollout status deployment/koowayy --timeout=180s
 
 # A nonexistent local image cannot replace the healthy replica with maxUnavailable zero.
 previous=$(image_name)
+restore_on_failure() {
+  if [[ $(image_name) == koowayy:missing-rollback-test ]]; then
+    k rollout undo deployment/koowayy || echo 'Run scripts/kind.sh rollback to recover.' >&2
+  fi
+}
+trap 'restore_on_failure; rm -rf "$work"' EXIT
 k set image deployment/koowayy koowayy=koowayy:missing-rollback-test
 observed=false
 for attempt in {1..30}; do
@@ -33,6 +39,7 @@ for attempt in {1..30}; do
 done
 available=$(k get deployment koowayy -o jsonpath='{.status.availableReplicas}')
 k rollout undo deployment/koowayy
+trap 'rm -rf "$work"' EXIT
 k rollout status deployment/koowayy --timeout=180s
 test "$previous" = "$(image_name)"
 test "$observed" = true

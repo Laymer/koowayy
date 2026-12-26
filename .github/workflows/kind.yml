@@ -73,7 +73,11 @@ jobs:
           BENCH_RUNS=1 BENCH_WARMUP=0 node scripts/scene-benchmark.mjs http://127.0.0.1:8080
       - name: Report workload status on failure
         if: failure() && steps.tools.outcome == 'success'
-        run: scripts/kind.sh status
+        run: |
+          scripts/kind.sh status
+          kubectl -n koowayy get events --sort-by=.lastTimestamp
+          kubectl -n koowayy logs job/initialize --tail=80 || true
+          kubectl -n koowayy logs deployment/koowayy -c koowayy --tail=80 || true
       - name: Remove backup and cluster
         if: always() && steps.tools.outcome == 'success'
         run: |

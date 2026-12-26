@@ -45,6 +45,7 @@ SQL
 }
 
 staging=$(mktemp -d -- "$(dirname -- "$backup")/.koowayy.XXXXXXXX")
+config=$(mktemp)
 created=false
 cleanup() {
   status=$?
@@ -57,12 +58,15 @@ cleanup() {
     fi
   fi
   rm -f -- "$staging/archive" "$staging/source" "$staging/restored"
+  rm -f -- "$config"
   rmdir -- "$staging"
   exit "$status"
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
+kind get kubeconfig --name "${KOOWAYY_CLUSTER:-koowayy}" > "$config"
+export KUBECONFIG="$config"
 snapshot koowayy > "$staging/source"
 postgres pg_dump -U postgres -Fc -d koowayy </dev/null > "$staging/archive"
 chmod 600 "$staging/archive"
