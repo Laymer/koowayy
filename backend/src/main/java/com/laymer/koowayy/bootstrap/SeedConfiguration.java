@@ -25,6 +25,8 @@ class SeedConfiguration {
       new TransactionTemplate(new JdbcTransactionManager(source))
           .executeWithoutResult(tx -> {
             var jdbc = JdbcClient.create(source);
+            // Serialize fixture checks even when the plant table is still empty.
+            jdbc.sql("LOCK TABLE plant IN SHARE ROW EXCLUSIVE MODE").update();
             switch (fixture) {
               case "joint" -> {
                 if (jdbc.sql(
@@ -36,6 +38,7 @@ class SeedConfiguration {
                 JointSeed.seed(jdbc);
               }
               case "station" -> StationWriter.install(jdbc);
+              case "stress" -> StationWriter.installStress(jdbc);
               default -> throw new IllegalArgumentException("Unknown sample fixture " + fixture);
             }
           });

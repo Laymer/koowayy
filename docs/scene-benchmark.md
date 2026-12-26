@@ -1,0 +1,138 @@
+# Scene API benchmark
+
+Use Node.js 24 and the [local Compose setup](../README.md) from the repository root.
+This measures authenticated HTTP reads of published scene data. Run the hardware
+browser benchmark in plan §14 separately for interaction and rendering metrics.
+
+## Run both fixtures
+
+Use separate project names to keep each fixture's database and credentials
+together. Enter a local viewer password of at least 12 characters in Bash.
+The benchmark reads the exported environment directly, including when Compose
+also has a local `.env` file.
+
+```bash
+read -rs KOOWAYY_VIEWER_PASSWORD
+export KOOWAYY_VIEWER_PASSWORD
+KOOWAYY_FIXTURE=station KOOWAYY_PORT=8080 docker compose -p bench-station up --build --wait
+node scripts/scene-benchmark.mjs http://127.0.0.1:8080 > station.json
+KOOWAYY_FIXTURE=stress KOOWAYY_PORT=8081 docker compose -p bench-stress up --build --wait
+node scripts/scene-benchmark.mjs http://127.0.0.1:8081 > stress.json
+unset KOOWAYY_VIEWER_PASSWORD
+```
+
+Supply an optional second argument after the origin to select a single plant
+by exact code or UUID. The default is all accessible plants. Use HTTPS
+outside loopback. The script signs in once as `viewer` (override with
+`KOOWAYY_VIEWER_USERNAME`), keeps cookies in memory, obtains fresh CSRF
+tokens for login and logout, and signs out after the run. No npm install is needed.
+
+Set `BENCH_WARMUP` (default 1) and `BENCH_RUNS` (default 5) to change the number
+of full traversals per plant. Keep at least five measured passes for comparisons.
+Save both JSON reports outside version control along with the commit, machine,
+Docker CPU and memory limits, date and server configuration.
+
+## Read the report
+
+Each pass fetches a fresh manifest, then visits every root and child in breadth-first
+order with one request at a time. Every response must match the plant and revision.
+Each descriptor must match its chunk and count only directly included instances.
+The script checks assembly, definition and material references for parts, checks
+proxy materials, rejects duplicate chunk or part IDs, and compares unique instance
+count with the plant's published part count. A failed check exits nonzero. Run
+against a stable revision.
+
+- `manifest` measures the initial proxy overview. `manifestAndRoots` adds all
+  root bodies once per pass to show the upper bound before deeper requests.
+- `allChunks` includes routing nodes. `detail` covers every chunk with at least
+  one instance. Statistics pool individual requests across measured passes.
+  Median averages the middle pair for even counts. The p95 is nearest rank.
+- `ms` runs from request issuance through receipt of the final byte, including
+  server work and transport. Authentication, plant discovery, local decompression,
+  JSON parsing and integrity checks are outside the timed interval.
+- `wireBytes` counts actual response body bytes excluding headers and framing.
+  The client requests gzip. Small bodies may arrive uncompressed, so compare
+  `gzipResponses` with `requests`. `decodedBytes` counts uncompressed JSON bytes.
+  Model files and frontend assets are outside this measurement.
+- `withinBudget` applies §14's 500 KiB initial limit to the largest manifest,
+  250 KiB typical detail limit to median detail bytes, and 200 ms limit to
+  detail p95. Budget misses are reported as false and leave the report available.
+
+## Inspect database execution
+
+To separate PostgreSQL work from transport and application costs, inspect the
+manifest and the largest transferred chunk on the same revision. The following
+uses the first result and the runtime role. Change both variables for the stress
+run. PostgreSQL 19's `SERIALIZE TEXT` includes output conversion. Record planning
+and execution times and buffer reads separately from the HTTP statistics.
+
+```bash
+report=station.json
+project=bench-station
+docker compose -p "$project" exec -T postgres psql -X -U postgres -d koowayy \
+  -v ON_ERROR_STOP=1 \
+  -v plant="$(node -p "require('./$report').results[0].id")" \
+  -v revision="$(node -p "require('./$report').results[0].revision")" \
+  -v chunk="$(node -p "require('./$report').results[0].largestChunkId")" <<'SQL'
+SET ROLE runtime;
+EXPLAIN (ANALYZE, BUFFERS, SERIALIZE TEXT)
+SELECT m.payload FROM plant p
+JOIN scene_manifest m ON m.plant_id = p.id AND m.scene_revision = p.scene_revision
+WHERE p.id = :'plant';
+EXPLAIN (ANALYZE, BUFFERS, SERIALIZE TEXT)
+SELECT p.scene_revision, c.payload FROM plant p
+LEFT JOIN scene_chunk c ON c.plant_id = p.id AND c.scene_revision = p.scene_revision
+    AND c.id = :'chunk' AND c.scene_revision = :'revision'
+WHERE p.id = :'plant';
+SQL
+```
+
+## P07-C01 measurements on 2026-12-26
+
+Both fixtures passed all three API budgets. Detailed chunk p95 was **7.672 ms**
+on the station and **3.944 ms** on the stress fixture. The largest gzip body
+among detailed chunks was 20,031 bytes. These local runs establish a baseline
+for serial requests with warm caches. Browser frame rate and concurrent load
+require separate tests.
+
+The P07-C01 working tree based on `78263a8` ran on an AMD Ryzen 9 9950X3D
+under x86-64 WSL2 Linux 6.6.87.2. Docker Engine 29.8.2 reported 32 logical
+CPUs and 31.2 GiB of memory with no per-container CPU or memory limits.
+The station and stress application image IDs started with `4661003246da` and
+`08e117e39f54` respectively. Node.js 24.19.0 ran one warmup and five measured
+passes per fixture against separate Compose deployments of KDH-001 revision 1.
+
+Every pass verified **10,937** unique station parts across 46 chunks (8 roots)
+and **100,000** stress parts across 510 chunks (10 roots). All measured scene
+responses used gzip. The stress traversal included 10 routing chunks per pass.
+The manifest p95 is the slowest of five requests.
+
+| Fixture and request | Samples | Median ms | p95 ms | Max ms | Median gzip bytes | Median decoded bytes |
+|---|---:|---:|---:|---:|---:|---:|
+| Station manifest | 5 | 3.242 | 5.821 | 5.821 | 1,757 | 7,736 |
+| Station chunks (all detailed) | 230 | 4.786 | 7.672 | 16.786 | 14,474 | 146,896.5 |
+| Stress manifest | 5 | 1.509 | 1.823 | 1.823 | 1,403 | 9,850 |
+| Stress chunks (all) | 2,550 | 2.514 | 3.938 | 11.094 | 8,405.5 | 68,541.5 |
+| Stress detailed chunks | 2,500 | 2.785 | 3.944 | 11.094 | 11,710.5 | 123,828.5 |
+
+Including every root with the manifest raised station transfer to 93,768 bytes
+(735,901 decoded) and stress transfer to 29,248 bytes (240,747 decoded).
+Both totals stayed constant across the five passes.
+
+### PostgreSQL 19.0 spot checks
+
+One read-only execution of each query above used the runtime role after
+the HTTP runs. All four plans returned one row and reported zero shared
+blocks read from storage. Execution includes text serialization. The two
+hit counts show the top plan node and serialization separately, excluding planning.
+
+| Fixture and query | Planning ms | Execution ms | Serialization ms | Shared hits (plan / serialization) |
+|---|---:|---:|---:|---:|
+| Station manifest | 0.268 | 0.140 | 0.094 | 4 / 30 |
+| Station largest chunk | 0.145 | 0.680 | 0.642 | 10 / 31 |
+| Stress manifest | 0.324 | 0.165 | 0.109 | 4 / 30 |
+| Stress largest chunk | 0.146 | 0.534 | 0.495 | 5 / 29 |
+
+Both manifest lookups used the primary key. For the station, PostgreSQL
+used `scene_chunk_children` and filtered 23 rows by ID. For the larger
+stress fixture it used the unique index on plant, revision and chunk ID.

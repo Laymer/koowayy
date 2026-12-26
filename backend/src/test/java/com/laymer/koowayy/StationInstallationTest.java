@@ -2,6 +2,7 @@ package com.laymer.koowayy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.ByteArrayInputStream;
 import java.net.CookieManager;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -10,10 +11,13 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.UUID;
+import java.util.zip.GZIPInputStream;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledIfEnvironmentVariable;
@@ -75,19 +79,19 @@ class StationInstallationTest {
               .query(Long.class)
               .single();
       var parts = ids(jdbc, "SELECT instance_code, id FROM part_instance");
-      // A part may be published at several detail levels. Compare unique IDs in the current
-      // revision.
+      // Scene levels are additive. No instance can be repeated across the hierarchy.
       var published =
           jdbc.sql(
                   """
-                  SELECT DISTINCT m.part_instance_id FROM scene_chunk_member m
+                  SELECT m.part_instance_id FROM scene_chunk_member m
                   JOIN scene_chunk c ON c.id=m.chunk_id
                   WHERE c.plant_id=? AND c.scene_revision=?
                   """)
               .params(plant, revision)
               .query(UUID.class)
-              .set();
-      assertThat(published).isEqualTo(java.util.Set.copyOf(parts.values()));
+              .list();
+      assertThat(published).hasSize(parts.size());
+      assertThat(new HashSet<>(published)).isEqualTo(new HashSet<>(parts.values()));
       return new Inventory(plant, revision, ids(jdbc, "SELECT code, id FROM assembly"), parts);
     }
   }
@@ -134,6 +138,7 @@ class StationInstallationTest {
       assertThat(systems)
           .containsExactlyInAnyOrder(
               "SYS-100", "SYS-200", "SYS-300", "SYS-400", "SYS-500", "SYS-600", "SYS-700");
+      traverse(api, jdbc, inventory, manifest);
       api.select(inventory, "J-101-B01", "SYS-700", "MA-701", "J-101");
       var pump = api.select(inventory, "P-301-PUMP-IMPELLER", "SYS-300", "P-301", "P-301-PUMP");
       var spare = api.select(inventory, "MA-701-IMPELLER", "SYS-700", "MA-701");
@@ -158,6 +163,148 @@ class StationInstallationTest {
     }
   }
 
+  private record Pending(UUID parent, JsonNode descriptor, JsonNode enclosingBounds) {}
+
+  private record Member(String chunk, String assembly, String definition, JsonNode bounds) {}
+
+  private static void traverse(Viewer api, JdbcClient jdbc, Inventory inventory, JsonNode manifest)
+      throws Exception {
+    var parents = ids(jdbc, "SELECT id::text, parent_chunk_id FROM scene_chunk");
+    var members = new HashMap<String, Member>();
+    jdbc.sql(
+            """
+            SELECT i.id, m.chunk_id, i.parent_assembly_id, i.definition_id, m.bounds
+            FROM scene_chunk_member m JOIN part_instance i ON i.id=m.part_instance_id
+            """)
+        .query(rs -> {
+          while (rs.next()) {
+            members.put(
+                rs.getString(1),
+                new Member(
+                    rs.getString(2),
+                    rs.getString(3),
+                    rs.getString(4),
+                    api.json().readTree(rs.getString(5))));
+          }
+          return members;
+        });
+    assertThat(members).hasSize(inventory.parts().size());
+    var queue = new ArrayDeque<Pending>();
+    references(inventory, manifest, "rootAssemblies");
+    assertThat(manifest.get("proxies").size()).isPositive();
+    for (var root : manifest.get("rootChunks")) {
+      queue.add(new Pending(null, root, manifest.get("bounds")));
+    }
+
+    String prefix = "plants/" + inventory.plant() + "/scene/chunks/";
+    String first = prefix + queue.getFirst().descriptor().get("id").asString();
+    var stale = api.request(first + "?revision=" + (inventory.revision() - 1)).build();
+    var conflict = api.browser().send(stale, HttpResponse.BodyHandlers.ofString());
+    assertThat(conflict.statusCode()).isEqualTo(409);
+    assertThat(api.json().readTree(conflict.body()).get("code").asString())
+        .isEqualTo("SCENE_REVISION_CHANGED");
+
+    boolean compressed = false;
+    while (!queue.isEmpty()) {
+      var pending = queue.removeFirst();
+      var descriptor = pending.descriptor();
+      String id = descriptor.get("id").asString();
+      assertThat(parents).containsKey(id);
+      assertThat(parents.remove(id)).as("Parent of %s", id).isEqualTo(pending.parent());
+      var bounds = descriptor.get("bounds");
+      encloses(pending.enclosingBounds(), bounds);
+      int count = descriptor.get("instanceCount").asInt();
+      assertThat(count).isBetween(0, 512);
+      String path = prefix + id + "?revision=" + inventory.revision();
+      var chunk = api.get(path);
+      if (!compressed && count >= 100) {
+        api.verifyGzip(path, chunk);
+        compressed = true;
+      }
+      assertThat(chunk.get("chunk")).isEqualTo(descriptor);
+      var assemblies = references(inventory, chunk, "assemblies");
+      assertThat(assemblies).containsKey(descriptor.get("assemblyId").asString());
+      var children = chunk.get("children");
+      double error = descriptor.get("geometricErrorM").asDouble();
+      assertThat(error).isFinite().isNotNegative();
+      if (children.isEmpty()) assertThat(error).isZero();
+      boolean fine = descriptor.get("level").asString().equals("L4");
+      if (fine) {
+        assertThat(pending.parent()).isNotNull();
+        assertThat(children.size()).isZero();
+        assertThat(chunk.get("proxies").size()).isZero();
+      }
+      for (var child : children) {
+        queue.add(new Pending(UUID.fromString(id), child, bounds));
+      }
+
+      assertThat(chunk.get("instances").size()).isEqualTo(count);
+      var used = new HashSet<String>();
+      for (var part : chunk.get("instances")) {
+        String partId = part.get("id").asString();
+        var member = members.remove(partId);
+        assertThat(member).as("Unique published member %s", partId).isNotNull();
+        assertThat(member.chunk()).isEqualTo(id);
+        assertThat(part.get("parentAssemblyId").asString()).isEqualTo(member.assembly());
+        assertThat(part.get("definitionId").asString()).isEqualTo(member.definition());
+        assertThat(assemblies).containsKey(member.assembly());
+        encloses(bounds, member.bounds());
+        encloses(assemblies.get(member.assembly()), member.bounds());
+        used.add(member.definition());
+        if (partId.equals(inventory.parts().get("J-101-B01").toString())) assertThat(fine).isTrue();
+      }
+      assertThat(chunk.get("definitions").propertyNames())
+          .containsExactlyInAnyOrderElementsOf(used);
+    }
+    assertThat(parents).isEmpty();
+    assertThat(members).isEmpty();
+    assertThat(compressed).isTrue();
+  }
+
+  private static Map<String, JsonNode> references(
+      Inventory inventory, JsonNode payload, String field) {
+    assertThat(payload.get("plantId").asString()).isEqualTo(inventory.plant().toString());
+    assertThat(payload.get("sceneRevision").asLong()).isEqualTo(inventory.revision());
+    var assemblies = new HashMap<String, JsonNode>();
+    for (var node : payload.get(field)) {
+      String id = node.get("id").asString();
+      assertThat(inventory.assemblies().get(node.get("code").asString()))
+          .isEqualTo(UUID.fromString(id));
+      assertThat(assemblies.put(id, node.get("bounds"))).isNull();
+    }
+    var materials = new HashSet<String>();
+    for (var material : payload.get("materials")) {
+      assertThat(materials.add(material.get("id").asString())).isTrue();
+    }
+    var used = new HashSet<String>();
+    for (var proxy : payload.get("proxies")) {
+      String id = proxy.get("assemblyId").asString();
+      assertThat(assemblies).containsKey(id);
+      assertThat(proxy.get("bounds")).isEqualTo(assemblies.get(id));
+      var descriptors =
+          payload.has("rootChunks") ? payload.get("rootChunks") : payload.get("children");
+      assertThat(descriptors.values())
+          .anyMatch(child -> child.get("assemblyId").asString().equals(id));
+      used.add(proxy.get("materialId").asString());
+    }
+    for (String id : payload.path("definitions").propertyNames()) {
+      var definition = payload.get("definitions").get(id);
+      assertThat(definition.get("id").asString()).isEqualTo(id);
+      used.add(definition.get("materialId").asString());
+    }
+    assertThat(materials).isEqualTo(used);
+    return assemblies;
+  }
+
+  private static void encloses(JsonNode outer, JsonNode inner) {
+    for (String axis : new String[] {"x", "y", "z"}) {
+      double min = inner.get("min").get(axis).asDouble();
+      double max = inner.get("max").get(axis).asDouble();
+      assertThat(min).isFinite().isGreaterThanOrEqualTo(outer.get("min").get(axis).asDouble());
+      assertThat(max).isFinite().isBetween(min, outer.get("max").get(axis).asDouble());
+    }
+  }
+
   private record Viewer(URI base, HttpClient browser, ObjectMapper json) {
     HttpRequest.Builder request(String path) {
       return HttpRequest.newBuilder(base.resolve(path)).timeout(Duration.ofSeconds(30));
@@ -179,6 +326,16 @@ class StationInstallationTest {
       var response = browser.send(request(path).build(), HttpResponse.BodyHandlers.ofString());
       assertThat(response.statusCode()).as(path).isEqualTo(200);
       return json.readTree(response.body());
+    }
+
+    void verifyGzip(String path, JsonNode expected) throws Exception {
+      var compressed = request(path).header("Accept-Encoding", "gzip").build();
+      var response = browser.send(compressed, HttpResponse.BodyHandlers.ofByteArray());
+      assertThat(response.statusCode()).isEqualTo(200);
+      assertThat(response.headers().firstValue("Content-Encoding")).contains("gzip");
+      try (var gzip = new GZIPInputStream(new ByteArrayInputStream(response.body()))) {
+        assertThat(json.readTree(gzip)).isEqualTo(expected);
+      }
     }
 
     Map<String, UUID> menu(String path) throws Exception {
