@@ -198,9 +198,15 @@ record SceneStore(JdbcClient jdbc, JsonMapper json) {
                 """)
             .param(plant)
             .update();
-    // A missing manifest cascades to its chunks, but leaves the published summaries.
+    // Bounds are set on first publication. They survive loss of all scene tables.
     // Reusing that revision could combine old browser data with repaired projections.
-    if (manifests > 0 || summaries > 0 || revision > 1) revision = Math.incrementExact(revision);
+    if (manifests > 0
+        || summaries > 0
+        || revision > 1
+        || jdbc.sql("SELECT bounds IS NOT NULL FROM plant WHERE id=?")
+            .param(plant)
+            .query(Boolean.class)
+            .single()) revision = Math.incrementExact(revision);
     jdbc.sql(
             """
             INSERT INTO scene_manifest(plant_id,scene_revision,payload)

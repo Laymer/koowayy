@@ -1,6 +1,10 @@
 name: Security
 
-on: pull_request
+on:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '13 3 * * 2'
 
 permissions:
   contents: read
@@ -11,6 +15,7 @@ concurrency:
 
 jobs:
   dependencies:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -41,5 +46,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '27'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Populate the local Maven repository for Trivy
+        working-directory: backend
+        run: ./mvnw -B -ntp test-compile
       - name: Scan dependency files and the built application image
         run: scripts/security.sh image

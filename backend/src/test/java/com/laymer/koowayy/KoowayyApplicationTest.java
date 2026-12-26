@@ -177,17 +177,21 @@ class KoowayyApplicationTest {
     new TransactionTemplate(new JdbcTransactionManager(source))
         .executeWithoutResult(tx -> {
           int total = members.query(Integer.class).single();
+          assertThat(jdbc.sql("DELETE FROM scene_manifest WHERE plant_id=?").param(plant).update())
+              .isOne();
+          assertThat(members.query(Integer.class).single()).isZero();
+          jdbc.sql(
+                  "DELETE FROM assembly_summary WHERE assembly_id IN (SELECT id FROM assembly WHERE plant_id=?)")
+              .param(plant)
+              .update();
+          builder.rebuild(plant);
+          assertThat(members.query(Integer.class).single()).isEqualTo(total);
+          assertThat(current.query(Long.class).single()).isEqualTo(revision + 1);
           assertThat(
                   jdbc.sql("DELETE FROM scene_chunk_member WHERE plant_id=? AND sort_order=0")
                       .param(plant)
                       .update())
               .isPositive();
-          builder.rebuild(plant);
-          assertThat(members.query(Integer.class).single()).isEqualTo(total);
-          assertThat(current.query(Long.class).single()).isEqualTo(revision + 1);
-          assertThat(jdbc.sql("DELETE FROM scene_manifest WHERE plant_id=?").param(plant).update())
-              .isOne();
-          assertThat(members.query(Integer.class).single()).isZero();
           builder.rebuild(plant);
           builder.rebuild(plant);
           assertThat(members.query(Integer.class).single()).isEqualTo(total);
