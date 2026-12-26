@@ -1,0 +1,35 @@
+<h1>Facilities</h1>
+
+@if (plants.error(); as error) {
+  <kw-request-error [error]="error" (retry)="plants.reload()" />
+} @else if (plants.hasValue()) {
+  <ul>
+    @for (plant of plants.value(); track plant.id) {
+      <li>
+        <h2>{{ plant.name }}</h2>
+        <p class="code">{{ plant.code }}</p>
+        <p class="kw-muted">{{ plant.description }}</p>
+        <dl>
+          <div>
+            <dt>Assemblies</dt>
+            <dd>{{ formatNumber(plant.assemblyCount) }}</dd>
+          </div>
+          <div>
+            <dt>Parts</dt>
+            <dd>{{ formatNumber(plant.partCount) }}</dd>
+          </div>
+        </dl>
+        <a
+          class="kw-button kw-button-primary"
+          [routerLink]="['/plants', plant.id]"
+          [attr.aria-label]="'Open ' + plant.name"
+          >Open facility</a
+        >
+      </li>
+    } @empty {
+      <li>No facilities are available.</li>
+    }
+  </ul>
+} @else {
+  <p class="kw-muted" role="status">Loading facilities…</p>
+}

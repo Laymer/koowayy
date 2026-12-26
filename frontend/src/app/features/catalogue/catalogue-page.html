@@ -1,0 +1,152 @@
+<div class="results" [class.covered]="definition()">
+  <h1>Catalogue</h1>
+
+  <form role="search" [formGroup]="filters" (ngSubmit)="submit()">
+    <div class="field wide">
+      <label for="q">Search</label>
+      <input
+        id="q"
+        type="search"
+        formControlName="q"
+        maxlength="200"
+        placeholder="Name or engineering code"
+        autocomplete="off"
+        spellcheck="false"
+      />
+    </div>
+    <div class="field">
+      <label for="category">Category</label>
+      <select id="category" formControlName="category">
+        <option value="">All categories</option>
+        @for (item of categoryList(); track item.id) {
+          <option [value]="item.id">{{ item.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="field">
+      <label for="material">Material</label>
+      <select id="material" formControlName="material">
+        <option value="">All materials</option>
+        @for (item of materialList(); track item.id) {
+          <option [value]="item.id">{{ item.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="field">
+      <label for="sort">Sort by</label>
+      <select id="sort" formControlName="sort">
+        <option value="">Name</option>
+        <option value="code">Engineering code</option>
+      </select>
+    </div>
+  </form>
+
+  @if (search.error(); as error) {
+    <kw-request-error [error]="error" (retry)="retry()" />
+  } @else if (results(); as results) {
+    <p class="count kw-muted" role="status">
+      @if (results.items.length > 0 && summary(); as summary) {
+        {{ formatNumber(summary.first) }}–{{ formatNumber(summary.last) }} of
+        {{ formatNumber(summary.total) }} components
+      } @else if (results.totalElements > 0) {
+        This page is past the last result.
+      } @else {
+        No components found.
+      }
+    </p>
+
+    @if (results.items.length > 0) {
+      <div class="scroll" [attr.aria-busy]="search.isLoading()">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Code</th>
+              <th scope="col">Category</th>
+              <th scope="col">Material</th>
+              <th scope="col" class="number">Weight</th>
+              <th scope="col" class="number">Default failure probability</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of results.items; track item.id) {
+              <tr [class.selected]="item.id === definition()">
+                <th scope="row">
+                  <a
+                    [routerLink]="[]"
+                    [queryParams]="{ definition: item.id }"
+                    queryParamsHandling="merge"
+                    [attr.aria-current]="item.id === definition() ? 'true' : null"
+                    >{{ item.name }}</a
+                  >
+                </th>
+                <td class="code">{{ item.code }}</td>
+                <td>{{ categoryName(item.categoryId, item.category) }}</td>
+                <td>{{ item.material }}</td>
+                <td class="number code">{{ formatWeight(item.weightKg) }}</td>
+                <td class="number code">{{ formatProbability(item.defaultFailureProbability) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else if (results.totalElements > 0) {
+      <a
+        class="kw-button"
+        [routerLink]="[]"
+        [queryParams]="{ page: null }"
+        queryParamsHandling="merge"
+        >Go to the first page</a
+      >
+    } @else if (filtered()) {
+      <button type="button" class="kw-button" (click)="clearFilters()">Clear filters</button>
+    }
+
+    @if (summary(); as summary) {
+      @if (summary.pageCount > 1 && results.items.length > 0) {
+        <nav class="pages" aria-label="Result pages">
+          @if (pageNumber() > 1) {
+            <a
+              class="kw-button"
+              rel="prev"
+              [routerLink]="[]"
+              [queryParams]="{ page: pageNumber() === 2 ? null : pageNumber() - 1 }"
+              queryParamsHandling="merge"
+              >Previous</a
+            >
+          }
+          <span>Page {{ pageNumber() }} of {{ summary.pageCount }}</span>
+          @if (pageNumber() < summary.pageCount) {
+            <a
+              class="kw-button"
+              rel="next"
+              [routerLink]="[]"
+              [queryParams]="{ page: pageNumber() + 1 }"
+              queryParamsHandling="merge"
+              >Next</a
+            >
+          }
+        </nav>
+      }
+    }
+  } @else {
+    <p class="kw-muted" role="status">Loading components…</p>
+  }
+</div>
+
+@if (definition(); as definitionId) {
+  <aside aria-label="Component details">
+    <a
+      class="kw-button close"
+      [routerLink]="[]"
+      [queryParams]="{ definition: null }"
+      queryParamsHandling="merge"
+      >Close details</a
+    >
+    <kw-definition-inspector
+      [definitionId]="definitionId"
+      [categories]="categoryList()"
+      [materials]="materialList()"
+    />
+  </aside>
+}

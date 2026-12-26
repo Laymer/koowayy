@@ -20,6 +20,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/plants/plants-page').then((m) => m.PlantsPage),
       },
       {
+        path: 'plants/:plantId',
+        title: 'Explorer · koowayy',
+        loadComponent: () =>
+          import('./features/explorer/explorer-page').then((m) => m.ExplorerPage),
+      },
+      {
         path: 'catalogue',
         title: 'Catalogue · koowayy',
         loadComponent: () =>
