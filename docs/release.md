@@ -42,7 +42,7 @@ or a [local kind cluster](kubernetes.md).
 
 The 2026-12-26 rehearsal used a fresh Git clone, a separate Compose project
 and empty volumes matching the source tree of
-[bc339fb](https://github.com/Laymer/koowayy/commit/bc339fb).
+[31a3318](https://github.com/Laymer/koowayy/commit/31a3318).
 Docker's local build cache was available. For the
 following checks, use the commands in [operations](operations.md),
 [model validation](../assets/README.md) and [scene benchmarks](scene-benchmark.md).
@@ -51,16 +51,21 @@ acceptance criteria in sections 14 and 21.
 
 | Check | Evidence |
 | --- | --- |
-| Backend | 130 tests passed on JDK 27 with PostgreSQL 19, including populated migration, invalid references, authorization, read-only grants and projection recovery |
+| Backend | 138 tests passed on JDK 27 with PostgreSQL 19, including populated migration, invalid references, authorization, read-only grants and projection recovery |
 | Contracts | 18 operations, 17 examples, 33 generator versions and nested transforms validated |
 | Assets | Five checks passed and rebuilding the impeller left the approved files unchanged |
-| Frontend | Lint, 1,072 unit tests and production build passed on the P07-F01 viewer |
-| Cross-browser | An isolated Playwright 1.66.1 configuration ran the integrated auth and catalogue specs from this checkout in Firefox and WebKit over loopback on the joint fixture. All eight checks passed |
-| Clean Compose installation | The authenticated traversal verified 10,937 parts in 46 chunks. Chromium completed pump inspection and spare focus |
-| Stress | Two installations of the seed on the same database retained revision 1. Five measured traversals verified 100,000 parts in 510 chunks |
+| Frontend | Lint, 1,093 unit tests and production build passed |
+| Cross-browser | [Main CI](https://github.com/Laymer/koowayy/actions/runs/51929299874) passed 58 simulated checks, seven Chromium joint checks, 47 Firefox and WebKit checks and five Chromium station checks. Fixture-specific cases and Chromium-only login failures skipped in the other configurations |
+| Clean Compose installation | The live check validated 18 operations, protected GLB delivery, stale revisions and 10,937 parts in 46 chunks. Chromium verified assembly hover, a valve, two neighbouring bolts and the imported impeller |
+| Stress | [Stress CI](https://github.com/Laymer/koowayy/actions/runs/51936212759) retained revision 1 after two installations. Five measured traversals verified 100,000 parts in 510 chunks. Detailed request p95 was 5.305 ms across 2,500 requests |
 | Security | [PR #29](https://github.com/Laymer/koowayy/pull/29) passed dependency review, history scanning and image checks for fixable high and critical issues |
-| Persistence | Independent Compose restore verified a working viewer and new database credentials. The kind restore matched all public table digests and checked grants |
-| Kubernetes | [PR #30](https://github.com/Laymer/koowayy/pull/30) documents local initialization failure, recovery, pod replacement, image rollback and the forwarded browser journey |
+| Persistence | An isolated Compose restore with fresh database credentials preserved revision 1, all 10,937 parts, 46 chunks, one model and read-only grants. The same API and browser checks passed on both installations |
+| Kubernetes | [Kind CI](https://github.com/Laymer/koowayy/actions/runs/51936210177) verified both pod replacements, Service readiness, image rollback, all public table digests after restore, the live API and five browser checks through the local forward |
+
+The clean backend suite passed with `KOOWAYY_FIXTURE` unset for Maven. Exporting
+`station` while running the original joint test exposed a fixture mismatch.
+[PR #42](https://github.com/Laymer/koowayy/pull/42) records the fix and the
+regression check.
 
 ## Before publication
 
