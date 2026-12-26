@@ -165,8 +165,13 @@ over sorted engineering records. The station has 10,937 occurrences, 183
 referenced definitions and 563 assemblies. Rerunning the initializer with
 unchanged inputs preserves the scene revision. Installation validates the
 hierarchy, pipe endpoints, flange and bolt alignment, probability limits
-and fastener clearance along straight DN100 runs. Other mesh intersections
-still require a visual check. The joint browser journeys in CI run with
+and fastener clearance. The clearance check projects separate head and shaft
+envelopes into the local coordinates of piping, equipment and structures.
+It allows designed contact at holes, taps and anchors. It does not check
+individual triangles or collisions between pairs of fasteners. Visually
+inspect remaining intersections. The four discharge supports retain their
+original `SUP-3250` tags for existing links, with their centres now at
+3,100 mm along the run to clear the flange bolts. The joint browser journeys in CI run with
 `KOOWAYY_FIXTURE=joint`. The backend suite also upgrades a disposable joint
 database, installs the station twice and verifies scene membership, HTTP
 navigation, catalogue occurrences and model delivery.

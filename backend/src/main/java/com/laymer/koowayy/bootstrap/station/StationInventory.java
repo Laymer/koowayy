@@ -169,39 +169,9 @@ record StationInventory(
     return ((Number) stock.parameters().get(name)).doubleValue();
   }
 
-  /**
-   * Conservative clearance envelopes for straight DN100 process pipes and fasteners. Their axes
-   * follow the hall grid. Measure separation between the two finite centre lines before expanding
-   * each by its maximum radius, including bolt heads.
-   */
-  private record Envelope(
-      String code, double x, double y, double z, double hx, double hy, double hz, double radius) {
-    static Envelope of(Station.Part p, double[] w, double start, double length, double diameter) {
-      double centre = start + length / 2;
-      return new Envelope(
-          p.code(),
-          w[12] + w[4] * centre,
-          w[13] + w[5] * centre,
-          w[14] + w[6] * centre,
-          Math.abs(w[4]) * length / 2,
-          Math.abs(w[5]) * length / 2,
-          Math.abs(w[6]) * length / 2,
-          diameter / 2);
-    }
-
-    boolean intersects(Envelope other) {
-      double dx = Math.max(0, Math.abs(x - other.x) - hx - other.hx);
-      double dy = Math.max(0, Math.abs(y - other.y) - hy - other.hy);
-      double dz = Math.max(0, Math.abs(z - other.z) - hz - other.hz);
-      double clearance = radius + other.radius;
-      return dx * dx + dy * dy + dz * dz < clearance * clearance;
-    }
-  }
-
   /** DN100 connections use the attachment origins and axes from contracts/geometry. */
   private static final class Connections {
-    final List<Envelope> spools = new ArrayList<>();
-    final List<Envelope> fasteners = new ArrayList<>();
+    final HardwareClearance clearance = new HardwareClearance();
     final Map<String, double[]> joints = new LinkedHashMap<>();
     final Map<String, Station.Part> hardware = new HashMap<>();
     final Map<Point, Face> faces = new LinkedHashMap<>();
@@ -247,16 +217,12 @@ record StationInventory(
                 : code;
         require(hardware.put(key, p) == null, "Duplicate connection hardware " + code);
       }
+      clearance.add(p, w);
       if (item.modelId() != null) return;
       if (system.equals(Layout.MAINTENANCE)
           && item.generator().equals("flange")
           && !joints.containsKey(p.parent())) return;
       switch (item.generator()) {
-        case "hex-bolt", "socket-screw" ->
-            fasteners.add(
-                Envelope.of(p, w, -parameter(item, "lengthMm"), item.height(), item.length()));
-        case "threaded-rod", "hex-nut", "washer" ->
-            fasteners.add(Envelope.of(p, w, 0, item.height(), item.length()));
         case "flange", "blind-flange" -> {
           face(p, w, 0, 0, 2, "");
           if (item.generator().equals("flange") && !system.equals(Layout.MAINTENANCE))
@@ -287,10 +253,6 @@ record StationInventory(
               "flange");
         }
         case "straight-pipe", "pipe-reducer" -> {
-          if (item.code().startsWith("PW-DN100-"))
-            spools.add(
-                Envelope.of(
-                    p, w, 0, parameter(item, "lengthMm"), parameter(item, "outerDiameterMm")));
           if (item.code().startsWith("PW-DN100-") || item.code().startsWith("PM-CHECK-")) {
             end(code, w, 0, 0, 0, -2);
             end(code, w, 0, parameter(item, "lengthMm"), 0, 2);
@@ -328,13 +290,8 @@ record StationInventory(
     }
 
     void verify() {
-      for (var spool : spools)
-        for (var fastener : fasteners) {
-          if (spool.intersects(fastener))
-            throw new IllegalArgumentException(
-                "Hardware clearance " + fastener.code() + " and " + spool.code());
-        }
       joints.forEach(this::joint);
+      clearance.verify();
       for (int side : new int[] {-1, 1})
         for (int z : new int[] {-9570, -9130}) {
           var terminal = faces.remove(Point.at(side * 18000, 4200, z));
