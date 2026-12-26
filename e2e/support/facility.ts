@@ -23,14 +23,19 @@ async function getJson<T>(page: Page, url: string): Promise<T> {
   return (await response.json()) as T;
 }
 
-/** Reads the installed facility and skips the test if it is another one. */
-export async function openDeployment(page: Page, fixture: FixtureName) {
+/**
+ * Reads the installed facility and skips the test if it is another one. Tests whose result would
+ * be worthless when all of them skip set `required`, and fail instead.
+ */
+export async function openDeployment(page: Page, fixture: FixtureName, { required = false } = {}) {
   const [plant] = await getJson<Schemas['Plant'][]>(page, '/api/v1/plants');
   if (!plant) throw new Error('No facility is installed');
   const api = `/api/v1/plants/${plant.id}`;
   const manifest = await getJson<Schemas['SceneManifest']>(page, `${api}/scene`);
   const parts = manifest.rootAssemblies.reduce((sum, root) => sum + root.descendantPartCount, 0);
-  test.skip(parts > 1000 !== (fixture === 'station'), `The ${fixture} is not installed`);
+  const installed = parts > 1000 === (fixture === 'station');
+  if (required && !installed) throw new Error(`The ${fixture} is not installed`);
+  test.skip(!installed, `The ${fixture} is not installed`);
   return {
     api,
     manifest,

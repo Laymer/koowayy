@@ -141,6 +141,7 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
       WebGL2RenderingContext.prototype.clear = draw;
       return times.size;
     });
+    expect(frames).toBeGreaterThan(0);
     if (reducedMotion === 'reduce') expect(frames).toBeLessThanOrEqual(3);
     else expect(frames).toBeGreaterThan(3);
   });

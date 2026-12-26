@@ -55,7 +55,7 @@ async function openView(page: Page, path: string): Promise<void> {
 
 for (const [name, query] of Object.entries(views)) {
   test(`looks as approved: ${name}`, async ({ page }) => {
-    const deployment = await openDeployment(page, 'station');
+    const deployment = await openDeployment(page, 'station', { required: true });
     await openView(page, `${deployment.path}${await query(deployment)}`);
     await expect(canvas(page)).toHaveScreenshot(`${name}.png`, {
       stylePath: new URL('./hide-overlays.css', import.meta.url).pathname,
