@@ -13,7 +13,7 @@ test('hovering identifies every real bolt without any request', async ({ page })
   await page.goto('/plants');
   await signIn(page, username, password ?? '');
   await page.getByRole('link', { name: /^Open / }).click();
-  await expect(page.getByText('35 parts loaded', { exact: true })).toBeVisible();
+  await expect(page.getByText('35 parts shown', { exact: true })).toBeVisible();
 
   const scene = `/api/v1${new URL(page.url()).pathname}/scene`;
   const manifest = (await (await page.request.get(scene)).json()) as Schemas['SceneManifest'];

@@ -40,6 +40,8 @@ async function installImpeller(page: Page): Promise<MockApi> {
       worldMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, jx, jy + HEIGHT, jz, 1],
     },
   ];
+  const [assembly] = api.catalogue.manifest.rootAssemblies;
+  if (assembly) assembly.descendantPartCount = chunk.instances.length;
   return api;
 }
 
@@ -53,7 +55,7 @@ test('an imported model is hovered and pinned like a generated part', async ({ p
     return route.fulfill({ body: glb, contentType: 'model/gltf-binary' });
   });
   await open(page, api);
-  await expect(page.getByText('36 parts loaded', { exact: true })).toBeVisible();
+  await expect(page.getByText('36 parts shown', { exact: true })).toBeVisible();
 
   // The front shroud, halfway between the eye and the rim.
   const shroud = await locate(page, api.catalogue.manifest, [jx + 0.075, jy + HEIGHT + 0.028, jz]);
@@ -70,7 +72,7 @@ test('a failed model download leaves the other parts usable', async ({ page }) =
   const api = await installImpeller(page);
   api.on(`GET /models/${MODEL}`, (route) => MockApi.problem(route, 503, 'SERVICE_UNAVAILABLE'));
   await open(page, api);
-  await expect(page.getByText('35 parts loaded, 1 cannot be shown')).toBeVisible();
+  await expect(page.getByText('35 of 36 parts shown, 1 cannot be shown')).toBeVisible();
 
   const { x, z } = boltOffset(0);
   const bolt = await locate(page, api.catalogue.manifest, [jx + x, jy + 0.035, jz + z]);

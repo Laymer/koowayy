@@ -22,3 +22,4 @@ export type Assembly = Schemas['Assembly'];
 export type Bounds = Schemas['Bounds'];
 export type Location = Schemas['Location'];
 export type Part = Schemas['Part'];
+export type SceneProxy = Schemas['SceneProxy'];

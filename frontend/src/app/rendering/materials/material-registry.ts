@@ -1,3 +1,4 @@
+import { Material as CatalogueMaterial } from '../../core/contracts/api';
 import { MeshStandardMaterial } from 'three';
 import { Lease, LeaseCache } from '../lease-cache';
 
@@ -25,4 +26,16 @@ export class MaterialRegistry {
       () => new MeshStandardMaterial({ color: baseColor, metalness, roughness }),
     );
   }
+}
+
+const FALLBACK_MATERIAL = { baseColor: '#8a9299', metalness: 0.2, roughness: 0.7 };
+
+export function materialDescriptor(material: CatalogueMaterial | null | undefined) {
+  return material
+    ? {
+        baseColor: material.baseColour,
+        metalness: material.metalness,
+        roughness: material.roughness,
+      }
+    : FALLBACK_MATERIAL;
 }

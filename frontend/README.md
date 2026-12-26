@@ -74,6 +74,8 @@ Fonts and other assets must be served by the application, never by an external h
 | `geometry/geometry-provider.ts`                                | Common interface for generated and imported geometry                                        |
 | `geometry/geometry-cache.ts`, `materials/material-registry.ts` | Resources shared by reference count                                                         |
 | `geometry/transforms.ts`                                       | Local and nested world matrices, checked against `contracts/examples/TransformFixture.json` |
+| `streaming/scene-streamer.ts`                                  | Loads and shows the chunks that the camera needs                                            |
+| `scene/scene-view.ts`                                          | Visible objects, their identities, picking and highlights                                   |
 
 `scene-viewer.ts` combines these parts for one facility. It loads the scene through a `SceneSource`
 (`features/explorer/api-scene-source.ts` in the application), draws repeated parts as instances and
@@ -85,6 +87,19 @@ The selected part or assembly is part of the address (`?part=` or `?assembly=`).
 its bounds from the API, so a link works before the 3D view has loaded the object. The assembly tree
 requests each level when it is first opened and follows the ARIA tree pattern: arrow keys move and
 open rows, Enter selects.
+
+### Loading by distance
+
+Each assembly starts as a box. A chunk replaces the box when the assembly is in view and looks large
+enough: 120 CSS pixels for a system, 180 for an assembly inside it. Fasteners appear when they are
+larger than 8 pixels. The box stays until its replacement is complete, and it returns when the
+assembly becomes 20 % smaller than these sizes. The meaning of chunks is described in issue #22.
+
+At most four requests run at the same time, the largest and most central assemblies first. Requests
+stop when the camera turns away. Parts that are not needed stay in memory up to 25,000 parts. Above
+that, those that were unused for the longest time are removed.
+
+### Navigation
 
 | Input                        | Effect                                                       |
 | ---------------------------- | ------------------------------------------------------------ |

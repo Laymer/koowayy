@@ -22,7 +22,7 @@ const boltHead = (page: Page, api: MockApi, index: number) => {
 async function openJoint(page: Page, query = ''): Promise<MockApi> {
   const api = await MockApi.install(page, { signedIn: true });
   await page.goto(`/plants/${api.catalogue.plant.id}${query}`);
-  await expect(page.getByText('35 parts loaded', { exact: true })).toBeVisible();
+  await expect(page.getByText('35 parts shown', { exact: true })).toBeVisible();
   return api;
 }
 
@@ -123,7 +123,7 @@ test('recovers from a failed scene request', async ({ page }) => {
   await expect(page.getByText('Loading failed')).toBeVisible();
   fail = false;
   await page.getByRole('button', { name: /again|retry/i }).click();
-  await expect(page.getByText('35 parts loaded', { exact: true })).toBeVisible();
+  await expect(page.getByText('35 parts shown', { exact: true })).toBeVisible();
 });
 
 test('loads the scene again when its revision changed', async ({ page }) => {
@@ -137,7 +137,7 @@ test('loads the scene again when its revision changed', async ({ page }) => {
     return MockApi.problem(route, 409, 'STALE_SCENE_REVISION');
   });
   await page.goto(`/plants/${id}`);
-  await expect(page.getByText('35 parts loaded', { exact: true })).toBeVisible();
+  await expect(page.getByText('35 parts shown', { exact: true })).toBeVisible();
   expect(api.requests.filter((request) => request === `GET /plants/${id}/scene`)).toHaveLength(2);
 });
 
@@ -152,6 +152,6 @@ test('releases the graphics context when leaving the facility', async ({ page })
     await expect(canvas(page)).toHaveCount(0);
     await expect.poll(() => context.evaluate((gl) => gl?.isContextLost())).toBe(true);
     await page.getByRole('link', { name: /^Open / }).click();
-    await expect(page.getByText('35 parts loaded', { exact: true })).toBeVisible();
+    await expect(page.getByText('35 parts shown', { exact: true })).toBeVisible();
   }
 });

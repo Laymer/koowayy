@@ -1,30 +1,22 @@
-import { Material, SceneChunk, SceneInstance } from '../../core/contracts/api';
+import { SceneChunk, SceneInstance } from '../../core/contracts/api';
 import { GeometryCache } from '../geometry/geometry-cache';
 import { DetailLevel } from '../geometry/geometry-provider';
-import { MaterialRegistry } from '../materials/material-registry';
+import { MaterialRegistry, materialDescriptor } from '../materials/material-registry';
 import { InstanceBatch, ScenePart } from './instance-batch';
+import { ProxyLayer } from './proxy-layer';
 
 export interface SceneResources {
   readonly geometries: GeometryCache;
   readonly materials: MaterialRegistry;
 }
 
-const FALLBACK_MATERIAL = { baseColor: '#8a9299', metalness: 0.2, roughness: 0.7 };
-
-export function materialDescriptor(material: Material | null | undefined) {
-  return material
-    ? {
-        baseColor: material.baseColour,
-        metalness: material.metalness,
-        roughness: material.roughness,
-      }
-    : FALLBACK_MATERIAL;
-}
-
 /** Drawable content of one chunk. */
 export class ChunkView {
   private constructor(
+    readonly chunk: SceneChunk,
     readonly batches: readonly InstanceBatch[],
+    /** Boxes for the assemblies of the child chunks. */
+    readonly proxies: ProxyLayer,
     /** Parts that cannot be drawn because their geometry failed. */
     readonly failedParts: number,
   ) {}
@@ -71,12 +63,15 @@ export class ChunkView {
       }),
     );
     return new ChunkView(
+      chunk,
       batches.filter((batch) => batch !== null),
+      new ProxyLayer(chunk, materials),
       failedParts,
     );
   }
 
   dispose(): void {
+    this.proxies.dispose();
     this.batches.forEach((batch) => {
       batch.dispose();
     });
