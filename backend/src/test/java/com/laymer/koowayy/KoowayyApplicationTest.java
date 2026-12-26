@@ -15,10 +15,13 @@ import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.apache.catalina.Context;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.tomcat.TomcatWebServer;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -115,6 +118,7 @@ class KoowayyApplicationTest {
                 KoowayyApplication.class,
                 "--server.address=127.0.0.1",
                 "--server.port=0",
+                "--KOOWAYY_SESSION_TIMEOUT=2m",
                 "--spring.datasource.url=" + url,
                 "--spring.datasource.username=" + user,
                 "--spring.datasource.password=" + password);
@@ -161,11 +165,15 @@ class KoowayyApplicationTest {
         assertThat(response.statusCode()).as(path).isIn(401, 403);
         assertThat(response.body()).doesNotContain("<kw-root>");
       }
-      new SessionChecks(root.resolve("/api/v1/"), context.getBean(ObjectMapper.class))
-          .verify(
-              http,
-              viewerPassword,
-              new ModelChecks(jdbc, context.getBean(ModelQueries.class), modelContent));
+      var sessions =
+          new SessionChecks(root.resolve("/api/v1/"), context.getBean(ObjectMapper.class));
+      var server = (TomcatWebServer) ((WebServerApplicationContext) context).getWebServer();
+      var app = (Context) server.getTomcat().getHost().findChild("");
+      sessions.verifyIdleExpiry(http, viewerPassword, app.getManager());
+      sessions.verify(
+          http,
+          viewerPassword,
+          new ModelChecks(jdbc, context.getBean(ModelQueries.class), modelContent));
     }
   }
 
