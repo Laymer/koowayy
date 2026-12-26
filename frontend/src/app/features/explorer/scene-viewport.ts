@@ -84,8 +84,14 @@ export class SceneViewport {
         return;
       }
       viewer.select(selection);
-      if (!selection || selection.id === this.pinnedHere) {
-        settledId = selection?.id ?? null;
+      if (!selection) {
+        settledId = null;
+        return;
+      }
+      if (selection.id === this.pinnedHere) {
+        // Only this selection came from a click in the view. Choosing it again elsewhere moves.
+        this.pinnedHere = null;
+        settledId = selection.id;
       } else if (overviewReady && settledId !== selection.id && viewer.focusSelection()) {
         settledId = selection.id;
       }

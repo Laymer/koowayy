@@ -1,8 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
-import { BOLT_IDS, JOINT_ID } from '../../frontend/src/app/rendering/testing/joint-scene';
+import {
+  BOLT_IDS,
+  boltOffset,
+  JOINT_ID,
+  JOINT_POSITION,
+} from '../../frontend/src/app/rendering/testing/joint-scene';
 import { MockApi } from '../support/mock-api';
 import { HEATING, PUMP_TRAIN } from '../support/mock-catalogue';
-import { canvas } from '../support/scene';
+import { canvas, locate } from '../support/scene';
 
 const tree = (page: Page) => page.getByRole('tree', { name: 'Assemblies' });
 const item = (page: Page, name: string | RegExp) => tree(page).getByRole('treeitem', { name });
@@ -121,3 +126,57 @@ test('a failed level can be loaded again', async ({ page }) => {
   await panel.getByRole('button', { name: /again|retry/i }).click();
   await expect(item(page, 'Hot water system')).toBeVisible();
 });
+
+test('a part that was pinned in 3D is centred when it is chosen again in a list', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const api = await open(page);
+  const { x, z } = boltOffset(1);
+  const [jx, jy, jz] = JOINT_POSITION;
+  const bolt = await locate(page, api.catalogue.manifest, [jx + x, jy + 0.035, jz + z]);
+  await page.mouse.click(bolt.x, bolt.y);
+  const part = page.getByRole('complementary', { name: 'Selected part' });
+  await expect(part).toContainText('J-101-B02');
+  await breadcrumbs(page).getByRole('button').last().click();
+  await expect(assemblyInspector(page)).toBeVisible();
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(200); // Reduced motion: the camera moves in one step.
+  const assemblyView = await canvas(page).boundingBox();
+  const before = await canvas(page).screenshot();
+
+  await assemblyInspector(page)
+    .getByRole('button', { name: /J-101-B02/ })
+    .click();
+  await expect(part).toContainText('J-101-B02');
+  await page.mouse.move(0, 0);
+  expect(await canvas(page).boundingBox()).toEqual(assemblyView);
+  // The bolt fills much of the view now, so its colour covers far more pixels than before.
+  await expect
+    .poll(
+      async () =>
+        (await selectionPixels(page, await canvas(page).screenshot())) /
+        (await selectionPixels(page, before)),
+    )
+    .toBeGreaterThan(3);
+});
+
+/** Pixels with the yellow tint of the selection. */
+function selectionPixels(page: Page, image: Buffer): Promise<number> {
+  return page.evaluate(
+    async (data) => {
+      const bitmap = await createImageBitmap(await (await fetch(data)).blob());
+      const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+      if (!context) throw new Error('No canvas');
+      context.drawImage(bitmap, 0, 0);
+      const { data: rgba } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+      let count = 0;
+      for (let i = 0; i < rgba.length; i += 4) {
+        const [r = 0, g = 0, b = 0] = rgba.subarray(i, i + 3);
+        if (r > 150 && r - b > 60 && g > b) count++;
+      }
+      return count;
+    },
+    `data:image/png;base64,${image.toString('base64')}`,
+  );
+}
