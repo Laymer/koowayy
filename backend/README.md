@@ -1,0 +1,71 @@
+# Koowayy backend
+
+Run commands from `backend/` with `JAVA_HOME` pointing to JDK 27.
+The wrapper checks the Maven distribution against the SHA-256 in
+`.mvn/wrapper/maven-wrapper.properties`.
+
+## Verify
+
+```sh
+./mvnw --batch-mode clean verify
+```
+
+By default Testcontainers starts a disposable PostgreSQL 19 instance.
+The image digest in `KoowayyApplicationTest` should also be used for Compose.
+For hosts without Docker, supply a **dedicated disposable PostgreSQL 19
+database** with schema creation privileges. The test writes a probe table and
+Flyway history. Never point it at an application database.
+
+```sh
+export KOOWAYY_TEST_URL=jdbc:postgresql://127.0.0.1:5432/koowayy_test
+export KOOWAYY_TEST_USER=koowayy_test
+# Supply KOOWAYY_TEST_PASSWORD through the environment if required.
+./mvnw --batch-mode clean verify
+```
+
+The test starts the HTTP server on a random loopback port, checks the
+test-only migration via JDBC, validates checksums, runs migration again
+and verifies the health probes and anonymous access restrictions.
+The compiler treats lint warnings as errors. Run `./mvnw spotless:apply`
+to apply the Java formatting checked during verification.
+
+## Run locally
+
+Set `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and
+`SPRING_DATASOURCE_PASSWORD` for the runtime database, then run
+
+```sh
+java -jar target/koowayy-0.0.1-SNAPSHOT.jar
+```
+
+Check `http://127.0.0.1:8080/actuator/health/readiness` for database and
+application readiness. Liveness at `/actuator/health/liveness` is independent
+of database availability. Only the health summary and these probes are public.
+All other requests are denied until the authentication bundle lands.
+
+The default runtime has Flyway disabled. For migration testing, activate
+`SPRING_PROFILES_ACTIVE=migrate` and supply separate
+`KOOWAYY_MIGRATION_USER` and `KOOWAYY_MIGRATION_PASSWORD` values.
+This profile runs Flyway during startup. The first production schema
+migration and standalone initialization job are future work.
+
+## Implementation baseline
+
+| Component | Version |
+| --- | --- |
+| OpenJDK | 27.0.1.1 |
+| Maven / Wrapper | 3.10.3 / 3.4.0 |
+| Spring Boot / Security | 4.2.1 / 7.2.1 |
+| PostgreSQL / JDBC driver | 19.0 / 42.7.15 |
+| Flyway with PostgreSQL module | 12.11.0 |
+| Testcontainers | 2.0.5 |
+| Spotless Maven plugin | 3.12.0 |
+
+Flyway warns that its latest verified PostgreSQL major is 18. The smoke
+test covers initial and repeated migration on PostgreSQL 19. Keep it
+running as production migrations are added.
+
+Use feature packages under `com.laymer.koowayy` as listed in section 6.3
+of the [implementation plan](../FULL_IMPLEMENTATION_PLAN.md). Keep each
+feature's queries, services and HTTP mapping together. Return explicit
+response DTOs from controllers.
