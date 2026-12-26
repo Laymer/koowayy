@@ -22,7 +22,10 @@ export function boundingSphere(bounds: Box3): Sphere {
  * facility and for a single washer.
  */
 export function updateClipping(camera: PerspectiveCamera, target: Vector3, scene: Sphere): void {
-  const toCenter = camera.position.distanceTo(scene.center);
+  // Clipping planes are perpendicular to the view, so measure depth along it. The distance to the
+  // center would be too large once the view is panned.
+  const forward = target.clone().sub(camera.position).normalize();
+  const toCenter = scene.center.clone().sub(camera.position).dot(forward);
   const near = Math.max(
     toCenter - scene.radius,
     camera.position.distanceTo(target) * NEAR_FRACTION,
