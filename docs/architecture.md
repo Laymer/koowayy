@@ -119,6 +119,41 @@ repairs advance it, even if all scene tables lost their rows and the plant
 still carries its published bounds. A failed rebuild rolls back. On HTTP
 409 `SCENE_REVISION_CHANGED`, discard stale chunks and fetch a new manifest.
 
+## Ready-made answers
+
+Reading, converting and compressing a chunk takes several times longer than
+the rest of its request. [CompressedAnswers](../backend/src/main/java/com/laymer/koowayy/delivery/CompressedAnswers.java)
+therefore keeps the gzip bytes of manifests, chunks and models in the memory
+of the server, up to 32 MiB for scenes and 16 MiB for models. The answers
+that were unused for the longest time go first.
+
+- Every request still passes Spring Security and asks the database for the
+  current revision or approval. A new publication or a revoked model takes
+  effect with the next request, and stale chunks still give a 409.
+- The key of a scene answer includes the time of the publication, because a
+  database that was set up again can repeat a revision. The key of a model
+  is its digest.
+- Browsers still must not store engineering data (`no-store`).
+
+`/plants` and `/assemblies` read their counts from `assembly_summary`, which
+belongs to the same publication as the scene. Without a complete summary they
+answer 503, as they do without bounds.
+
+The build of the [frontend](../frontend/finish-build.mjs) stores a Brotli and
+a gzip copy of each program file. Their names contain a hash of the content,
+so browsers keep them for a year. The page itself is never stored and always
+names the current files.
+
+## Start
+
+The image contains the classes of the web application in loaded and linked
+form (`app.aot`, a JDK AOT cache) and the bean definitions that Spring
+prepared during the build. Java maps the file instead of loading the classes
+from the libraries. If it does not fit, for example with another Java version,
+Java ignores it and starts more slowly. The prepared bean definitions apply
+only to the web application, so the initialization starts without
+`spring.aot.enabled`.
+
 ## API and access control
 
 The [OpenAPI contract](../contracts/openapi/openapi.yaml) defines UUIDs,

@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.ResponseEntity;
 
 class CompressedAnswersTest {
@@ -36,6 +38,26 @@ class CompressedAnswersTest {
       assertThat(response.getBody()).isEqualTo(content);
       assertThat(response.getHeaders().getFirst("Content-Encoding")).isNull();
     }
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      value = {
+        "gzip, deflate, br, zstd | true",
+        "br;q=1.0, GZIP;q=0.5 | true",
+        "gzip;q=0.001 | true",
+        "gzip;q=0 | false",
+        "gzip; q=0.0, br | false",
+        "br | false"
+      })
+  void followsTheEncodingsOfTheClient(String accepted, boolean compressed) {
+    byte[] answer = answer("a");
+    var response = CompressedAnswers.send(answer, accepted, ResponseEntity.ok());
+    assertThat(response.getBody()).isEqualTo(compressed ? answer : content("a"));
+    assertThat(response.getHeaders().getFirst("Content-Encoding"))
+        .isEqualTo(compressed ? "gzip" : null);
+    assertThat(response.getHeaders().getVary()).containsExactly("Accept-Encoding");
   }
 
   @Test

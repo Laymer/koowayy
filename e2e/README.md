@@ -2,14 +2,15 @@
 
 Run `npm ci` in `frontend` and `e2e`, and `npx playwright install chromium` first.
 
-| Command                 | Tests                                                           |
-| ----------------------- | --------------------------------------------------------------- |
-| `npm test`              | Everything in Chromium, with a simulated API and a local server |
-| `npm run test:browsers` | Signing in and the catalogue in Firefox and WebKit              |
-| `npm run test:visual`   | Approved pictures of the 3D view, see below                     |
-| `node benchmark.mjs`    | Speed of the 3D view on graphics hardware, see below            |
-| `node limits.mjs`       | How far each step is from its shortest possible time, see below |
-| `npm run typecheck`     | Types of the tests                                              |
+| Command                   | Tests                                                           |
+| ------------------------- | --------------------------------------------------------------- |
+| `npm test`                | Everything in Chromium, with a simulated API and a local server |
+| `npm run test:browsers`   | Signing in and the catalogue in Firefox and WebKit              |
+| `npm run test:visual`     | Approved pictures of the 3D view, see below                     |
+| `node benchmark.mjs`      | Speed of the 3D view on graphics hardware, see below            |
+| `node limits.mjs`         | How far each step is from its shortest possible time, see below |
+| `node request-limits.mjs` | The same for each request to the server, see below              |
+| `npm run typecheck`       | Types of the tests                                              |
 
 ## Against a deployment
 
@@ -121,6 +122,11 @@ step in the same browser:
   is ready before the click.
 - **Turning and pointing** cannot be faster than the display. "Frame without display limit" switches
   that limit off and compares the viewer with an empty picture. This value varies by a quarter.
+
+`request-limits.mjs` needs no graphics card and takes about 50 seconds. It sends every kind of request
+300 times, one after another, and then for a moment on 32 connections. The lower limit is a bare server
+that sends the same number of bytes. "Most possible per second" is what the measuring program itself
+achieves with that server.
 
 `frontend/docs/performance.md` contains and explains the results.
 

@@ -7,6 +7,7 @@ import java.io.UncheckedIOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import java.util.zip.Deflater;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
@@ -19,6 +20,10 @@ import org.springframework.http.ResponseEntity;
  * an answer and whether it is still current.
  */
 public final class CompressedAnswers {
+  /** A quality of zero refuses an encoding. */
+  private static final Pattern GZIP =
+      Pattern.compile("\\bgzip\\b(?!\\s*;\\s*q=0(\\.0*)?\\s*(,|$))", Pattern.CASE_INSENSITIVE);
+
   private final long limit;
   private final Map<Object, byte[]> answers = new LinkedHashMap<>(16, 0.75f, true);
   private long size;
@@ -55,7 +60,7 @@ public final class CompressedAnswers {
   public static ResponseEntity<byte[]> send(
       byte[] answer, String acceptEncoding, ResponseEntity.BodyBuilder response) {
     response.varyBy(HttpHeaders.ACCEPT_ENCODING);
-    return acceptEncoding.contains("gzip")
+    return GZIP.matcher(acceptEncoding).find()
         ? response.header(HttpHeaders.CONTENT_ENCODING, "gzip").body(answer)
         : response.body(expand(answer));
   }

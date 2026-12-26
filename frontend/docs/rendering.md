@@ -47,8 +47,8 @@ size afterwards costs about 10 ms, so the page reserves the space of texts that 
   brightness differs from the calculated one by 0.4 % at most. The two sharpest levels are left out,
   because only surfaces with a roughness below 0.23 could show them. The material registry limits the
   roughness accordingly.
-- **Program files:** `announce-explorer.mjs` names the two large files of the explorer in the page, so
-  that the browser fetches them together with the program.
+- **Program files:** `finish-build.mjs` names the two large files of the explorer in the page, so that
+  the browser fetches them together with the program. It also compresses every file in advance.
 
 ## Loading by distance
 
