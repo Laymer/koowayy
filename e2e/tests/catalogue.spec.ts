@@ -13,7 +13,7 @@ test('lists facilities and opens one', async ({ page }) => {
   const card = page.getByRole('listitem').filter({ hasText: 'KDH-001' });
   await expect(card.getByRole('heading')).toHaveText('Kőris District Heating Station');
   await expect(card.getByRole('term')).toHaveText(['Assemblies', 'Parts']);
-  await card.getByRole('link', { name: 'Open Kőris District Heating Station' }).click();
+  await card.getByRole('link', { name: 'Open facility Kőris District Heating Station' }).click();
   await expect(page).toHaveURL(new RegExp(`/plants/${api.catalogue.plant.id}$`));
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'Kőris District Heating Station',

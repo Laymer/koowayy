@@ -10,7 +10,6 @@
         [attr.aria-level]="row.level"
         [attr.aria-expanded]="row.assembly.directChildCount > 0 ? row.expanded : null"
         [attr.aria-selected]="row.assembly.id === selectedId()"
-        [attr.aria-label]="row.assembly.name"
         [tabindex]="row.assembly.id === tabStop() ? 0 : -1"
         [style.--level]="row.level"
         (click)="onClick($event, row)"
@@ -24,7 +23,10 @@
           [class.expanded]="row.expanded"
         ></span>
         <span class="name">{{ row.assembly.name }}</span>
-        <span class="count">{{ formatNumber(row.assembly.descendantPartCount) }}</span>
+        <span class="count"
+          >{{ formatNumber(row.assembly.descendantPartCount)
+          }}<span class="kw-visually-hidden"> parts</span></span
+        >
       </li>
     } @empty {
       <li class="kw-muted" role="none">This facility has no assemblies.</li>

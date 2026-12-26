@@ -1,0 +1,6 @@
+/* Screenshots show only the 3D view. */
+.toolbar,
+.status,
+.tooltip {
+  visibility: hidden !important;
+}

@@ -49,6 +49,16 @@ a:hover {
   color: var(--kw-color-text-muted);
 }
 
+/* Read by screen readers only. */
+.kw-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .kw-button {
   display: inline-block;
   padding: var(--kw-space-1) var(--kw-space-3);
