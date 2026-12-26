@@ -1,0 +1,27 @@
+@if (definition.error(); as error) {
+  <kw-request-error [error]="error" (retry)="definition.reload()" />
+} @else if (definition.hasValue()) {
+  @let item = definition.value();
+  <h2>{{ item.name }}</h2>
+  <p class="code">{{ item.code }}</p>
+  <p class="kind">
+    {{ categoryName() }} ·
+    @if (colour(); as colour) {
+      <span class="swatch" [style.background]="colour"></span>
+    }
+    {{ item.material }}
+  </p>
+  @if (item.description) {
+    <p>{{ item.description }}</p>
+  }
+  <kw-property-list [properties]="general()" />
+  @if (specific().length > 0) {
+    <section>
+      <h3>Specific properties</h3>
+      <kw-property-list [properties]="specific()" />
+    </section>
+  }
+  <kw-occurrence-list [definitionId]="item.id" />
+} @else {
+  <p class="kw-muted" role="status">Loading component…</p>
+}

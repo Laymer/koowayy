@@ -48,3 +48,33 @@ a:hover {
 .kw-muted {
   color: var(--kw-color-text-muted);
 }
+
+.kw-button {
+  display: inline-block;
+  padding: var(--kw-space-1) var(--kw-space-3);
+  border: 1px solid var(--kw-color-control-border);
+  border-radius: var(--kw-radius);
+  background: transparent;
+  color: var(--kw-color-text);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.kw-button:hover {
+  border-color: var(--kw-color-primary);
+  color: var(--kw-color-text);
+}
+
+.kw-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.kw-button-primary,
+.kw-button-primary:hover {
+  border-color: var(--kw-color-primary);
+  background: var(--kw-color-primary);
+  color: var(--kw-color-shell);
+  font-weight: 600;
+}

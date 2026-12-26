@@ -1,11 +1,6 @@
-import { readFileSync } from 'node:fs';
 import type { Page, Route } from '@playwright/test';
-
-/** Reads an approved contract example, so that mocks cannot drift from the API. */
-export function example<T = Record<string, unknown>>(name: string): T {
-  const file = new URL(`../../contracts/examples/${name}.json`, import.meta.url);
-  return JSON.parse(readFileSync(file, 'utf8')) as T;
-}
+import { example } from './examples';
+import { MockCatalogue } from './mock-catalogue';
 
 type Handler = (route: Route, url: URL) => Promise<void> | void;
 
@@ -14,6 +9,7 @@ export const credentials = { username: 'viewer', password: 'correct horse+batter
 /** Simulates the API in the browser. The application under test is unchanged. */
 export class MockApi {
   signedIn = false;
+  readonly catalogue = new MockCatalogue();
   readonly requests: string[] = [];
   private readonly handlers = new Map<string, Handler>();
 
@@ -68,14 +64,14 @@ export class MockApi {
     }
 
     if (!this.signedIn) return MockApi.problem(route, 401, 'AUTHENTICATION_REQUIRED');
+    const engineering = this.catalogue.respond(url);
+    if (engineering !== undefined) return route.fulfill({ json: engineering });
     switch (endpoint) {
       case 'GET /auth/me':
         return route.fulfill({ json: example('User') });
       case 'POST /auth/logout':
         this.signedIn = false;
         return route.fulfill({ status: 204 });
-      case 'GET /plants':
-        return route.fulfill({ json: [example('Plant')] });
       default:
         return MockApi.problem(route, 404, 'NOT_FOUND');
     }

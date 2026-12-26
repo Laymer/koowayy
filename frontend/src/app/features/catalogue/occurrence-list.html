@@ -1,0 +1,46 @@
+<h3>
+  Occurrences
+  @if (summary(); as summary) {
+    <span class="kw-muted">{{ formatNumber(summary.total) }}</span>
+  }
+</h3>
+
+@if (occurrences.error(); as error) {
+  <kw-request-error [error]="error" (retry)="occurrences.reload()" />
+} @else if (occurrences.hasValue()) {
+  <ul>
+    @for (occurrence of occurrences.value().items; track occurrence.id) {
+      <li>
+        <span class="code">{{ occurrence.instanceCode }}</span>
+        <kw-failure-probability [probability]="occurrence.failureProbability" />
+      </li>
+    } @empty {
+      <li class="kw-muted">No facility uses this component.</li>
+    }
+  </ul>
+  @if (summary(); as summary) {
+    @if (summary.pageCount > 1) {
+      <nav aria-label="Occurrence pages">
+        <button
+          type="button"
+          class="kw-button"
+          [disabled]="page() === 0"
+          (click)="page.set(page() - 1)"
+        >
+          Previous
+        </button>
+        <span>{{ summary.first }}–{{ summary.last }}</span>
+        <button
+          type="button"
+          class="kw-button"
+          [disabled]="page() + 1 >= summary.pageCount"
+          (click)="page.set(page() + 1)"
+        >
+          Next
+        </button>
+      </nav>
+    }
+  }
+} @else {
+  <p class="kw-muted" role="status">Loading occurrences…</p>
+}

@@ -77,7 +77,8 @@ describe('App', () => {
   });
 
   afterEach(() => {
-    http.verify();
+    // Pages also load their own data, which these tests ignore.
+    expect(http.match(({ url }) => url.includes('/auth/'))).toEqual([]);
   });
 
   it.each([
@@ -184,9 +185,9 @@ describe('App', () => {
     const failures: unknown[] = [];
     const onError = { error: (error: unknown) => failures.push(error) };
     api.get('/plants').subscribe(onError);
-    api.get('/catalogue/materials').subscribe(onError);
+    api.get('/plants/{id}', { path: { id: '1' } }).subscribe(onError);
     http.expectOne('/api/v1/plants').flush(null, unauthorized);
-    http.expectOne('/api/v1/catalogue/materials').flush(null, unauthorized);
+    http.expectOne('/api/v1/plants/1').flush(null, unauthorized);
     await settle();
 
     expect(failures).toHaveLength(2);

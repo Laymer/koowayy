@@ -1,0 +1,30 @@
+h3 {
+  margin: 0 0 var(--kw-space-1);
+  font-size: var(--kw-text-md);
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--kw-space-3);
+  padding: var(--kw-space-1) 0;
+  border-bottom: 1px solid var(--kw-color-border);
+}
+
+.code {
+  font-family: var(--kw-font-mono);
+}
+
+nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--kw-space-2);
+}
