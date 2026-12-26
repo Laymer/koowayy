@@ -51,16 +51,14 @@ export class CameraRig {
     if (bounds.isEmpty()) return;
     this.overview = bounds.clone();
     this.scene = boundingSphere(bounds);
-    this.controls.maxDistance = Math.max(
-      fitDistance(this.scene.radius, VERTICAL_FOV, this.camera.aspect) * 3,
-      MIN_DISTANCE * 2,
-    );
+    this.updateMaxDistance();
     this.onChange();
   }
 
   resize(width: number, height: number): void {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    this.updateMaxDistance();
   }
 
   showOverview(animate = true): void {
@@ -115,6 +113,14 @@ export class CameraRig {
     this.controls.removeEventListener('change', this.onChange);
     this.controls.removeEventListener('start', this.cancelTransition);
     this.controls.dispose();
+  }
+
+  /** A narrow view needs more distance, so this depends on the aspect ratio. */
+  private updateMaxDistance(): void {
+    this.controls.maxDistance = Math.max(
+      fitDistance(this.scene.radius, VERTICAL_FOV, this.camera.aspect) * 3,
+      MIN_DISTANCE * 2,
+    );
   }
 
   private readonly cancelTransition = (): void => {

@@ -73,4 +73,22 @@ describe('CameraRig', () => {
     expect(rig.camera.position).toEqual(before);
     rig.dispose();
   });
+
+  it('still fits the scene after the view becomes narrow', () => {
+    const { rig } = setup();
+    rig.setSceneBounds(box(new Vector3(), 2));
+    rig.resize(200, 1000);
+    rig.showOverview(false);
+    rig.update();
+    rig.camera.updateMatrixWorld();
+    for (const x of [-1, 1]) {
+      for (const y of [-1, 1]) {
+        for (const z of [-1, 1]) {
+          const corner = new Vector3(x, y, z).project(rig.camera);
+          expect(Math.max(Math.abs(corner.x), Math.abs(corner.y))).toBeLessThan(1);
+        }
+      }
+    }
+    rig.dispose();
+  });
 });

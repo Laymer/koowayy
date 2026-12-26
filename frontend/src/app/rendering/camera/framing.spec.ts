@@ -39,4 +39,25 @@ describe('camera framing', () => {
     expect(camera.near).toBeCloseTo(0.005);
     expect(camera.far).toBeGreaterThanOrEqual(20.1);
   });
+
+  it('keeps geometry in front of the near plane after panning', () => {
+    const bounds = new Box3(new Vector3(-0.05, -0.05, -1), new Vector3(0.05, 0.05, 1));
+    const camera = new PerspectiveCamera(45, 1600 / 900, 0.1, 1000);
+    const target = new Vector3(1, 0, 0);
+    camera.position.set(1, 0, 5);
+    camera.lookAt(target);
+    updateClipping(camera, target, boundingSphere(bounds));
+    camera.updateMatrixWorld();
+    for (const z of [-1, 1]) {
+      expect(Math.abs(new Vector3(0, 0, z).project(camera).z)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('keeps valid clipping planes when the scene is behind the camera', () => {
+    const camera = new PerspectiveCamera();
+    camera.position.set(0, 0, 5);
+    updateClipping(camera, new Vector3(0, 0, 6), new Sphere(new Vector3(), 1));
+    expect(camera.near).toBeGreaterThan(0);
+    expect(camera.far).toBeGreaterThan(camera.near);
+  });
 });
