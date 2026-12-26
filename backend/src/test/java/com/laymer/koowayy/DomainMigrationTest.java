@@ -138,6 +138,7 @@ class DomainMigrationTest {
                       .query(Long.class)
                       .single())
               .isEqualTo(70);
+          jdbc.sql("SET LOCAL search_path = previous").update();
           assertThat(jdbc.sql(COUNT_ERRORS).query(Integer.class).single()).isZero();
           tx.setRollbackOnly();
         });

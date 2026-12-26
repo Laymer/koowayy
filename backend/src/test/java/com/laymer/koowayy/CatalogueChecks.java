@@ -49,9 +49,13 @@ record CatalogueChecks(URI api, ObjectMapper json, HttpClient browser) {
     assertThat(get(definitions + "?q=bolt&sort=code" + filters).get("totalElements").asInt())
         .isOne();
     assertThat(get(definitions + "?q=%25").get("totalElements").asInt()).isZero();
-    for (String invalid : new String[] {"?size=101", "?page=-1", "?sort=invalid"}) {
+    for (String invalid :
+        new String[] {
+          "?size=0", "?size=101", "?page=-1", "?sort=invalid", "?q=" + "a".repeat(201)
+        }) {
       response(definitions + invalid, 400);
     }
+    get(definitions + "?q=" + "a".repeat(200));
     response(definitions + "/" + UUID.randomUUID(), 404);
 
     String occurrences = definitions + "/" + id + "/instances";
