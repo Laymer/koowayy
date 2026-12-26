@@ -119,7 +119,120 @@ class DomainMigrationTest {
         .isEqualTo(35);
     assertThat(jdbc.sql("SELECT count(*) FROM model_content").query(Integer.class).single())
         .isZero();
+    assertThat(jdbc.sql(COUNT_ERRORS).query(Integer.class).single()).isZero();
+    new TransactionTemplate(new JdbcTransactionManager(source))
+        .executeWithoutResult(tx -> {
+          // A qualified write must maintain the installation's own counts even
+          // when the caller uses a different search path.
+          jdbc.sql("SET LOCAL search_path = public").update();
+          jdbc.sql(
+                  """
+                  INSERT INTO previous.part_instance
+                    (id, plant_id, parent_assembly_id, definition_id, instance_code)
+                  SELECT gen_random_uuid(), plant_id, parent_assembly_id, definition_id, 'COPY-' || instance_code
+                  FROM previous.part_instance
+                  """)
+              .update();
+          assertThat(
+                  jdbc.sql("SELECT sum(total) FROM previous.definition_occurrence_count")
+                      .query(Long.class)
+                      .single())
+              .isEqualTo(70);
+          assertThat(jdbc.sql(COUNT_ERRORS).query(Integer.class).single()).isZero();
+          tx.setRollbackOnly();
+        });
+    assertThat(jdbc.sql(COUNT_ERRORS).query(Integer.class).single()).isZero();
     assertThat(current.migrate().migrationsExecuted).isZero();
+  }
+
+  private static final String COUNT_ERRORS =
+      """
+      SELECT count(*) FROM part_definition d
+      LEFT JOIN definition_occurrence_count c ON c.definition_id = d.id
+      WHERE coalesce(c.total, 0) <> (SELECT count(*) FROM part_instance WHERE definition_id = d.id)
+      """;
+
+  private static void verifyCounts(Statement sql) throws SQLException {
+    try (var rows = sql.executeQuery(COUNT_ERRORS)) {
+      assertThat(rows.next()).isTrue();
+      assertThat(rows.getInt(1)).isZero();
+    }
+  }
+
+  @Test
+  void countsFollowReassignmentsMixedUpsertsDeletesTruncationAndRollback() throws SQLException {
+    try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), "migrator", secret);
+        var sql = connection.createStatement()) {
+      connection.setAutoCommit(false);
+      verifyCounts(sql);
+      sql.executeUpdate(
+          """
+          INSERT INTO part_definition
+          SELECT (jsonb_populate_record(d, jsonb_build_object('id', gen_random_uuid(), 'code', 'M16-B'))).*
+          FROM part_definition d
+          """);
+      verifyCounts(sql);
+      sql.executeUpdate(
+          """
+          UPDATE part_instance SET definition_id = (SELECT id FROM part_definition WHERE code = 'M16-B')
+          """);
+      verifyCounts(sql);
+      String upsert =
+          """
+          INSERT INTO part_instance(id, plant_id, parent_assembly_id, definition_id, instance_code)
+          SELECT gen_random_uuid(), a.plant_id, a.id, d.id, x.code
+          FROM assembly a CROSS JOIN part_definition d CROSS JOIN (VALUES ('BOLT-1'),('BOLT-2')) x(code)
+          WHERE a.code IN ('J', 'B') AND d.code = 'M16'
+          ON CONFLICT (plant_id, instance_code) DO UPDATE SET definition_id = EXCLUDED.definition_id
+          """;
+      assertThat(sql.executeUpdate(upsert)).isEqualTo(4);
+      verifyCounts(sql);
+      sql.executeUpdate(upsert);
+      sql.executeUpdate("UPDATE part_instance SET position_x = 1");
+      verifyCounts(sql);
+      assertThat(sql.executeUpdate("DELETE FROM part_instance WHERE instance_code = 'BOLT-1'"))
+          .isEqualTo(2);
+      verifyCounts(sql);
+      assertThat(sql.executeUpdate("DELETE FROM part_definition WHERE code = 'M16-B'")).isOne();
+      sql.execute("TRUNCATE part_instance CASCADE");
+      verifyCounts(sql);
+      sql.executeUpdate(upsert);
+      verifyCounts(sql);
+      connection.rollback();
+      verifyCounts(sql);
+    }
+  }
+
+  @Test
+  void staleWriterCannotOverwriteAnotherPublishersCount() throws SQLException {
+    String insert =
+        """
+        INSERT INTO part_instance(id, plant_id, parent_assembly_id, definition_id, instance_code)
+        SELECT gen_random_uuid(), plant_id, parent_assembly_id, definition_id, gen_random_uuid()::text
+        FROM part_instance WHERE instance_code = 'BOLT-1'
+        """;
+    try (var writer = DriverManager.getConnection(postgres.getJdbcUrl(), "migrator", secret);
+        var reader = DriverManager.getConnection(postgres.getJdbcUrl(), "migrator", secret);
+        var first = writer.createStatement();
+        var stale = reader.createStatement()) {
+      reader.setTransactionIsolation(java.sql.Connection.TRANSACTION_REPEATABLE_READ);
+      reader.setAutoCommit(false);
+      verifyCounts(stale);
+      try {
+        assertThat(first.executeUpdate(insert)).isEqualTo(2);
+        verifyCounts(first);
+        verifyCounts(stale);
+        rejected(stale, "40001", insert);
+        reader.rollback();
+        assertThat(stale.executeUpdate(insert)).isEqualTo(2);
+        verifyCounts(stale);
+        verifyCounts(first);
+      } finally {
+        reader.rollback();
+        first.executeUpdate("DELETE FROM part_instance WHERE instance_code <> 'BOLT-1'");
+      }
+      verifyCounts(first);
+    }
   }
 
   @Test
@@ -307,6 +420,7 @@ class DomainMigrationTest {
             "geometry_generator",
             "part_definition",
             "part_instance",
+            "definition_occurrence_count",
             "app_user",
             "user_role",
             "assembly_summary",
