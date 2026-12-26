@@ -1,0 +1,75 @@
+# User guide
+
+The [walkthrough](guide/walkthrough.webm) shows all steps in about half a minute, without sound. Your
+browser can play the file. All facilities, sizes and failure probabilities in koowayy are invented.
+
+## Sign in
+
+Enter your username and password. The administrator of the installation creates the accounts.
+
+![Sign-in page](guide/login.png)
+
+## Choose a facility
+
+Each card shows how many assemblies and parts a facility has. **Open facility** shows it in 3D.
+
+![List of facilities](guide/facilities.png)
+
+## Look around
+
+![Overview of the station](guide/overview.png)
+
+| Input                      | Effect                                     |
+| -------------------------- | ------------------------------------------ |
+| Drag with the left button  | Turn the view                              |
+| Drag with the right button | Move the view                              |
+| Mouse wheel                | Zoom towards the pointer                   |
+| Click, double click        | Select a part, or select it and move there |
+| F, Home, Escape            | Go to the selection, overview, clear it    |
+
+Assemblies that are far away are drawn as boxes. Their parts appear when you come closer. The number
+at the bottom left tells how many parts are drawn.
+
+## Find an assembly
+
+The list on the left contains the systems and their assemblies. The arrow opens a level, a click on
+the name selects the assembly and moves the camera there. Assemblies with the same name also show
+their code. In the list, the arrow keys move and open levels, and Enter selects.
+
+## Identify a part
+
+Point at a part to see its code, name and failure probability.
+
+![A pump casing under the pointer](guide/hover.png)
+
+Click it to keep it selected. The panel on the right shows its material, size, weight and assembly.
+"Catalogue default" means that the probability comes from the catalogue. "Part override" marks
+a value of its own. The address of the page contains the selection, so you can share it as a link.
+
+![The selected pump casing](guide/part.png)
+
+## Use the catalogue
+
+The catalogue lists each component once, however often it is installed. Search by name or code, or
+filter by category and material. Drag the preview to turn the component.
+
+![The impeller in the catalogue](guide/catalogue.png)
+
+**Occurrences** lists every place where the component is installed. Each one opens in 3D:
+
+![The spare impeller on the maintenance bench](guide/occurrence.png)
+
+## On a phone
+
+Drag with one finger to turn the view, and use two fingers to move and zoom. Panels appear above or
+below the view.
+
+![Component details on a phone](guide/phone.png)
+
+## If something does not work
+
+- **"The 3D view is not available":** the browser has no WebGL 2 or it is switched off. The assembly
+  list and the catalogue still work.
+- **The picture becomes less sharp while it moves:** the graphics card is slow. It becomes sharp again
+  when the movement ends.
+- **You are asked to sign in again:** the session ended after a while without use.

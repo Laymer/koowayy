@@ -8,28 +8,49 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial,
 } from 'three';
 
-/** Tints one object by drawing it again on top, so the original is never changed. */
+const COAT_BRIGHTNESS = 0.5;
+
+/** Marks one object by drawing it again on top, so the original is never changed. */
 export class Highlight {
   readonly object = new Group();
-  private readonly material: MeshBasicMaterial;
+  private readonly material: MeshBasicMaterial | MeshStandardMaterial;
   private readonly color: Color;
   private outline: Box3Helper | null = null;
 
-  constructor(color: string, opacity: number) {
+  /**
+   * A `tint` lets the original colour through. A `coat` replaces it with a lit surface: the colour is
+   * the same on every part, and the shape stays visible.
+   */
+  constructor(color: string, style: 'tint' | 'coat') {
     this.color = new Color(color);
-    this.material = new MeshBasicMaterial({
-      color,
-      opacity,
-      transparent: true,
-      depthWrite: false,
-      toneMapped: false,
-      // Pull the overlay slightly towards the camera to avoid flickering with the original.
+    // Pull the overlay slightly towards the camera to avoid flickering with the original. The coat
+    // comes further, so that it covers the tint. An offset that depends on the slope (the factor)
+    // would pull steep inner faces through the surface in front of them.
+    const offset = style === 'tint' ? -32 : -64;
+    const overlay = {
       polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    });
+      polygonOffsetFactor: 0,
+      polygonOffsetUnits: offset,
+    };
+    this.material =
+      style === 'tint'
+        ? new MeshBasicMaterial({
+            ...overlay,
+            color,
+            opacity: 0.45,
+            transparent: true,
+            depthWrite: false,
+            toneMapped: false,
+          })
+        : new MeshStandardMaterial({
+            ...overlay,
+            // The lights of the scene would turn the full colour into a pale yellow.
+            color: this.color.clone().multiplyScalar(COAT_BRIGHTNESS),
+            roughness: 0.7,
+          });
   }
 
   show(geometries: readonly BufferGeometry[], matrix: Matrix4): void {

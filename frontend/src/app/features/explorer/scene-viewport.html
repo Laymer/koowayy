@@ -1,5 +1,9 @@
 <div #container class="canvas" role="img" aria-label="3D view of the facility"></div>
 
+@if (status().phase === 'loading') {
+  <div class="progress" aria-hidden="true"></div>
+}
+
 @if (hovered(); as hit) {
   @let position = pointer();
   <div

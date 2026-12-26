@@ -19,6 +19,8 @@ interface Row {
   readonly assembly: Assembly;
   readonly level: number;
   readonly expanded: boolean;
+  /** Set only if the name does not tell the assembly apart from its siblings. */
+  readonly code: string | null;
 }
 
 /** Systems and assemblies of a facility. Follows the ARIA tree pattern, with lazy children. */
@@ -139,10 +141,14 @@ export class AssemblyTree {
   }
 
   private visibleRows(parentId: string, level: number): Row[] {
-    return (this.children().get(parentId) ?? []).flatMap((assembly) => {
+    const siblings = this.children().get(parentId) ?? [];
+    return siblings.flatMap((assembly) => {
       const expanded = this.expanded().has(assembly.id) && assembly.directChildCount > 0;
+      const ambiguous = siblings.some(
+        (other) => other !== assembly && other.name === assembly.name,
+      );
       return [
-        { assembly, level, expanded },
+        { assembly, level, expanded, code: ambiguous ? assembly.code : null },
         ...(expanded ? this.visibleRows(assembly.id, level + 1) : []),
       ];
     });

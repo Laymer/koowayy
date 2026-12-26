@@ -53,6 +53,24 @@ describe('CameraRig', () => {
     rig.dispose();
   });
 
+  it('draws a movement close to a small part to its end', () => {
+    const { rig, onChange } = setup();
+    rig.frame(box(new Vector3(3, 1, -2), 0.05), { animate: false });
+    rig.update();
+    const start = rig.controls.getAzimuthalAngle();
+    // The same as dragging the pointer a little.
+    (rig.controls as unknown as { _rotateLeft(angle: number): void })._rotateLeft(0.05);
+    let frames = 0;
+    do {
+      onChange.mockClear();
+      rig.update();
+      frames++;
+    } while (onChange.mock.calls.length > 0 && frames < 500);
+    expect(frames).toBeLessThan(120);
+    expect(start - rig.controls.getAzimuthalAngle()).toBeCloseTo(0.05, 3);
+    rig.dispose();
+  });
+
   it('lets user input interrupt a transition', () => {
     const { rig, advance } = setup();
     rig.showOverview(false);

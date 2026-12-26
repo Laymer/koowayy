@@ -70,6 +70,13 @@ td {
   white-space: nowrap;
 }
 
+/* The details need the space, and show the category themselves. */
+@media (width < 100rem) {
+  .covered .category {
+    display: none;
+  }
+}
+
 thead th {
   color: var(--kw-color-text-muted);
   font-size: var(--kw-text-sm);

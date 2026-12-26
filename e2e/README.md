@@ -19,6 +19,7 @@ Set `E2E_BASE_URL` and `E2E_PASSWORD`. `E2E_USERNAME` is `viewer` by default. Th
 E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD=… npm test
 ```
 
+- Add `--workers=1` for the station. Several browsers that draw it in software at once are too slow.
 - The tests find out which fixture is installed. Those for the joint or the station skip themselves on
   the other one, so a complete run needs both.
 - All integrated tests share one session, because the server limits sign-ins. It is stored in `.auth`,
@@ -91,6 +92,18 @@ the budgets in section 14.1. Counting adds a little work to each frame.
 The password is not passed to the browser process, and the session is kept only in memory. Addresses
 other than this computer need HTTPS. Do not set Playwright's `DEBUG` variable, because its log can
 contain the password.
+
+## Pictures of the user guide
+
+`capture-guide.mjs` replays the steps of the [user guide](../frontend/docs/user-guide.md) on the
+standard station and replaces its pictures and video. It needs a graphics card and the same variables
+as the benchmark:
+
+```bash
+node capture-guide.mjs
+```
+
+Look at every picture before committing it. The video shows the username, and the password as dots.
 
 ## Conventions
 

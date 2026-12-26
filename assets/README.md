@@ -18,6 +18,14 @@ npm test        # checks every approved model against its record
 
 The pump housing is generated geometry (`pump-casing`), so no housing model is needed.
 
+## Other graphics
+
+- **All other parts** are generated from catalogue parameters by this project's own
+  [33 generators](../frontend/docs/geometry-generators.md).
+- **Reflections** are calculated in the browser from the `RoomEnvironment` of Three.js (MIT licence).
+- **Fonts** are those of the user's system. There are no textures or images from other sources.
+- **The pictures and the video** of the user guide show this application.
+
 ## Reviewed candidates
 
 The [closed impeller](https://www.innerscene.com/tools/library/3d-parts/closed-pump-impeller-200-mm-6-backward-curved-vanes-23be0149)

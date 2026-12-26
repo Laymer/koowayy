@@ -15,8 +15,13 @@ main {
 }
 
 h1 {
-  margin-bottom: var(--kw-space-4);
+  margin-bottom: var(--kw-space-1);
   letter-spacing: 0.04em;
+}
+
+.purpose {
+  margin-bottom: var(--kw-space-6);
+  color: var(--kw-color-text-muted);
 }
 
 .notice {

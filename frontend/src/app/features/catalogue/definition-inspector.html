@@ -1,3 +1,10 @@
+@if (webgl.supported && !definition.error()) {
+  <div class="preview">
+    @defer (on immediate) {
+      <kw-geometry-preview [definition]="loaded()" [material]="material()" />
+    }
+  </div>
+}
 @if (definition.error(); as error) {
   <kw-request-error [error]="error" (retry)="definition.reload()" />
 } @else if (definition.hasValue()) {

@@ -27,8 +27,8 @@ export class SceneView {
 
   constructor(parent: Object3D, colors: HighlightColors) {
     this.highlights = {
-      hover: new Highlight(colors.hover, 0.45),
-      selection: new Highlight(colors.selection, 0.6),
+      hover: new Highlight(colors.hover, 'tint'),
+      selection: new Highlight(colors.selection, 'coat'),
     };
     parent.add(this.objects, this.highlights.selection.object, this.highlights.hover.object);
   }

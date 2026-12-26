@@ -12,6 +12,9 @@ describe('formatting', () => {
     expect(formatDimensions({ length: 1230.5, width: 165, height: 310 })).toBe(
       '1,230.5 × 165 × 310 mm',
     );
+    expect(formatDimensions({ length: 27.712812921, width: 24, height: 80 })).toBe(
+      '27.71 × 24 × 80 mm',
+    );
   });
 
   it.each([

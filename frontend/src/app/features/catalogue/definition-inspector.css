@@ -20,6 +20,14 @@ h3 {
   font-family: var(--kw-font-mono);
 }
 
+.preview {
+  height: 13rem;
+  border: 1px solid var(--kw-color-border);
+  border-radius: var(--kw-radius);
+  background: var(--kw-color-canvas);
+  overflow: hidden;
+}
+
 .swatch {
   display: inline-block;
   width: 0.75em;
