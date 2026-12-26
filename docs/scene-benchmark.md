@@ -53,6 +53,10 @@ against a stable revision.
 - `ms` runs from request issuance through receipt of the final byte, including
   server work and transport. Authentication, plant discovery, local decompression,
   JSON parsing and integrity checks are outside the timed interval.
+- `wallMs` covers the whole traversal, including validation. `decodeMs` measures
+  synchronous gzip decompression when needed, conversion to text and JSON
+  parsing. `firstWarmup` separates the first traversal when warmup is enabled.
+  Restart the application to measure the first traversal of a fresh process.
 - `wireBytes` counts actual response body bytes excluding headers and framing.
   The client requests gzip. Small bodies may arrive uncompressed, so compare
   `gzipResponses` with `requests`. `decodedBytes` counts uncompressed JSON bytes.
@@ -60,6 +64,36 @@ against a stable revision.
 - `withinBudget` applies §14's 500 KiB limit to both the largest manifest and the combined manifest and root transfers,
   250 KiB typical detail limit to median detail bytes, and 200 ms limit to
   detail p95. Budget misses are reported as false and leave the report available.
+
+## Measure authenticated navigation
+
+Use the same exported password and a stable station or stress installation.
+Run these commands once per candidate and repeat in reverse candidate order.
+Use the same client version for every build. The following example uses
+the stress deployment above.
+
+```bash
+BENCH_FIXTURE=stress BENCH_VIEWERS=1 BENCH_WARMUP=12 BENCH_RUNS=40 \
+  node scripts/navigation-benchmark.mjs http://127.0.0.1:8081 > single.json
+BENCH_FIXTURE=stress BENCH_VIEWERS=20 BENCH_WARMUP=2 BENCH_RUNS=10 \
+  node scripts/navigation-benchmark.mjs http://127.0.0.1:8081 > concurrent.json
+```
+
+Each session uses its own cookies and makes 11 sequential reads per cycle.
+It opens the plant list, root assemblies, manifest, first root and first child,
+searches for `PW-W-17`, reads the first, middle and last occurrence pages,
+then checks the last part and its location. Authentication and logout are
+outside the timer. Sessions advance independently after the warmup phase.
+Cycle `wallMs` includes local decoding and assertions. Endpoint `ms` ends at
+the last byte. Throughput divides all measured reads by elapsed wall time.
+One Node process shares synchronous decoding across all viewers.
+
+Compare `firstCycleSha256` for the same fixture and revision. It covers the
+parsed responses of the first measured cycle for the first viewer, with
+sorted object keys and original array order. The script computes the hash
+outside the timer. Use this workload to investigate server costs and the
+[example results](evidence/p11-catalogue/README.md). Browser interactivity
+and sustained capacity require separate tests.
 
 ## Inspect database execution
 
@@ -145,7 +179,8 @@ stress fixture it used the unique index on plant, revision and chunk ID.
 The **Stress fixture** workflow runs weekly or from Actions on demand.
 It initializes a new database twice, expects revision 1 after the second
 initialization, and checks all 100,000 parts and the three HTTP budgets.
-Download the `stress-traversal` artifact within 30 days for the measured report.
+It also compares the first navigation cycle across one and twenty sessions.
+Download the `stress-traversal` artifact within 30 days for all three reports.
 A failed run may have only a partial report. Runner timings show server
 regressions. Use a hardware-enabled browser for rendering measurements.
 

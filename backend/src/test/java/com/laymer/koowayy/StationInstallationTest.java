@@ -127,7 +127,6 @@ class StationInstallationTest {
       assertThat(api.menu("materials")).isEqualTo(ids(jdbc, "SELECT code, id FROM material"));
       assertThat(api.menu("categories")).isEqualTo(ids(jdbc, "SELECT code, id FROM part_category"));
       String plant = "plants/" + inventory.plant();
-      assertThat(api.get(plant).get("partCount").asInt()).isEqualTo(inventory.parts().size());
       var manifest = api.get(plant + "/scene");
       assertThat(manifest.get("sceneRevision").asLong()).isEqualTo(inventory.revision());
       var systems = new ArrayList<String>();
@@ -163,6 +162,64 @@ class StationInstallationTest {
       assertThat(response.statusCode()).isEqualTo(200);
       assertThat(response.body())
           .isEqualTo(Files.readAllBytes(MODELS.resolve("closed-impeller-200.glb")));
+      verifyInventory(api, jdbc, inventory);
+    }
+  }
+
+  private static void verifyInventory(Viewer api, JdbcClient jdbc, Inventory inventory)
+      throws Exception {
+    // A prior revision with different totals must neither inflate counts nor repeat rows.
+    assertThat(
+            jdbc.sql(
+                    """
+                    INSERT INTO assembly_summary(assembly_id, scene_revision, direct_child_count,
+                      descendant_assembly_count, descendant_part_count, world_matrix, bounds)
+                    SELECT assembly_id, scene_revision - 1, 0, 0, 1, world_matrix, bounds
+                    FROM assembly_summary WHERE scene_revision = ?
+                    """)
+                .param(inventory.revision())
+                .update())
+        .isEqualTo(inventory.assemblies().size());
+    String plant = "plants/" + inventory.plant();
+    var details = api.get(plant);
+    assertThat(api.get("plants").get(0)).isEqualTo(details);
+    assertThat(details.get("sceneRevision").asLong()).isEqualTo(inventory.revision());
+    assertThat(details.get("partCount").asInt()).isEqualTo(inventory.parts().size());
+    assertThat(details.get("assemblyCount").asInt()).isEqualTo(inventory.assemblies().size());
+
+    String assemblies = plant + "/assemblies";
+    var roots = api.get(assemblies);
+    assertThat(roots.size()).isEqualTo(7);
+    int parts = 0;
+    for (var root : roots) {
+      parts += root.get("descendantPartCount").asInt();
+      var children = api.get(assemblies + "?parentId=" + root.get("id").asString());
+      assertThat(children.size()).isEqualTo(root.get("directChildCount").asInt());
+      for (var child : children)
+        assertThat(child.get("parentAssemblyId")).isEqualTo(root.get("id"));
+    }
+    assertThat(parts).isEqualTo(inventory.parts().size());
+
+    UUID joint = inventory.assemblies().get("J-101");
+    var leaf = api.get(assemblies + "/" + joint);
+    assertThat(leaf.get("directChildCount").asInt()).isZero();
+    assertThat(leaf.get("descendantPartCount").asInt()).isEqualTo(35);
+    assertThat(api.get(assemblies + "?parentId=" + joint).isEmpty()).isTrue();
+
+    UUID other = UUID.randomUUID();
+    jdbc.sql("INSERT INTO plant(id, code, name) VALUES (?, 'OTHER', 'Other')")
+        .param(other)
+        .update();
+    for (String path :
+        new String[] {
+          assemblies + "?parentId=" + UUID.randomUUID(),
+          "plants/" + UUID.randomUUID() + "/assemblies",
+          "plants/" + other + "/assemblies?parentId=" + joint,
+          "plants/" + other + "/assemblies/" + joint
+        }) {
+      var response =
+          api.browser().send(api.request(path).build(), HttpResponse.BodyHandlers.discarding());
+      assertThat(response.statusCode()).as(path).isEqualTo(404);
     }
   }
 

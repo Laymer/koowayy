@@ -51,6 +51,26 @@ An instance overrides both percentage and period together. Zero is a valid
 override. Otherwise the server returns the definition default. The API
 identifies the source as `INSTANCE_OVERRIDE` or `DEFINITION_DEFAULT`.
 
+## Catalogue pagination
+
+A search or occurrence page and its exact total come from one PostgreSQL
+statement. Even an empty page sees the same inventory as its total. A missing
+definition still returns 404. Separate HTTP requests can see different commits.
+
+[Migration V7](../backend/src/main/resources/db/migration/V7__definition_occurrence_counts.sql)
+blocks inventory writes during backfill and installs statement triggers in
+the same transaction. Each statement groups changed instances by definition.
+Reassignment adjusts both counts, rollback undoes both changes, and truncation
+clears the summary. A missing count means zero. The runtime can only read it.
+This adds work during publication and can serialize concurrent changes to a
+popular definition. Keep the triggers enabled during imports.
+
+Occurrence queries walk the existing index from the nearer end. The unique
+plant and instance code pair determines the order. The query joins plant and
+assembly metadata after paging and restores ascending order. Middle pages
+still require walking up to half the matching entries. See the
+[measured costs](evidence/p11-catalogue/README.md).
+
 ## Coordinates and geometry
 
 Use right-handed coordinates with +Y up. The station origin lies on the
