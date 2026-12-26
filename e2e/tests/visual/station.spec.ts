@@ -49,7 +49,10 @@ const views: Record<string, (deployment: Deployment) => Promise<string>> = {
 async function openView(page: Page, path: string): Promise<void> {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(path);
-  await expect(page.getByText(/^[\d,]+( of [\d,]+)? parts shown$/)).toBeVisible();
+  // Software rendering on CI can need far longer than the usual limit to load the station.
+  await expect(page.getByText(/^[\d,]+( of [\d,]+)? parts shown$/)).toBeVisible({
+    timeout: 60_000,
+  });
   await page.waitForLoadState('networkidle');
 }
 

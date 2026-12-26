@@ -17,6 +17,15 @@ describe('formatting', () => {
     );
   });
 
+  it('never shows a small positive size as zero', () => {
+    expect(formatDimensions({ length: 0.004, width: 0.00123456, height: 0.000001 })).toBe(
+      '0.004 × 0.001235 × 0.000001 mm',
+    );
+    expect(formatDimensions({ length: 0.01, width: 0.0099999, height: 0 })).toBe(
+      '0.01 × 0.01 × 0 mm',
+    );
+  });
+
   it.each([
     [0.0113, '11.3 g'],
     [0.9999, '999.9 g'],

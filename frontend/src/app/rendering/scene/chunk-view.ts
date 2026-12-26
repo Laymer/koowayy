@@ -71,8 +71,9 @@ export class ChunkView {
             level < FASTENER_LEVEL,
             simpler,
           );
-        } catch (error) {
-          console.error(`Cannot draw ${definition?.code ?? definitionId}`, error);
+        } catch {
+          // Engineering codes and error details must not appear in logs.
+          console.error('Some parts cannot be drawn because their geometry failed to load.');
           failedParts += instances.length;
           return null;
         }

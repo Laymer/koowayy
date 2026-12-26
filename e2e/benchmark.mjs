@@ -4,6 +4,7 @@
 import { writeFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { launchHardwareBrowser } from './support/hardware-browser.mjs';
+import { readOrigin } from './support/origin.mjs';
 
 const VIEWPORT = { width: 1920, height: 1080 };
 const BOLT_DEFINITION = 'PW-HB-M16';
@@ -18,25 +19,12 @@ const AWAY = [10, 10];
 const { E2E_PASSWORD: password, ...environment } = process.env;
 const username = environment.E2E_USERNAME ?? 'viewer';
 if (!password) throw new Error('Set E2E_PASSWORD');
-const baseURL = readOrigin();
+const baseURL = readOrigin(environment);
 const settings = {
   runs: readInteger('BENCH_RUNS', 5, 20),
   orbitSeconds: readInteger('BENCH_ORBIT_SECONDS', 15, 60),
   repeats: readInteger('BENCH_REPEATS', 10, 50),
 };
-
-/** Errors do not repeat the address, because it could contain a password. */
-function readOrigin() {
-  const value = environment.E2E_BASE_URL ?? 'http://127.0.0.1:8080';
-  if (!URL.canParse(value)) throw new Error('E2E_BASE_URL is not a valid address');
-  const url = new URL(value);
-  if (url.username || url.password || url.pathname !== '/' || url.search || url.hash)
-    throw new Error('E2E_BASE_URL must not contain credentials or a path');
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local))
-    throw new Error('E2E_BASE_URL must use HTTPS outside this computer');
-  return url.origin;
-}
 
 function readInteger(name, standard, maximum) {
   const value = Number(environment[name] ?? standard);
@@ -380,16 +368,32 @@ async function showOverview(page) {
 async function readMemory(page, cdp) {
   const diagnostics = page.getByRole('button', { name: 'Diagnostics' });
   await diagnostics.click();
-  const estimate = await page
-    .locator('kw-render-diagnostics dl > div', { hasText: 'Graphics memory' })
-    .locator('dd')
-    .textContent();
+  const rows = page.locator('kw-render-diagnostics dl > div');
+  await rows.filter({ hasText: 'Graphics memory' }).waitFor();
+  // All rows at once, because the panel refreshes twice per second.
+  const texts = Object.fromEntries(
+    await rows.evaluateAll((elements) =>
+      elements.map((row) => [
+        row.querySelector('dt')?.textContent.trim(),
+        row.querySelector('dd')?.textContent,
+      ]),
+    ),
+  );
   await diagnostics.click();
+  const read = (label) => {
+    const value = Number(texts[label]?.match(/\d[\d,]*/)?.[0].replaceAll(',', ''));
+    if (!Number.isFinite(value)) throw new Error(`Missing samples: ${label}`);
+    return value;
+  };
   await cdp.send('HeapProfiler.collectGarbage');
-  const { usedSize } = await cdp.send('Runtime.getHeapUsage');
+  const { usedSize, backingStorageSize } = await cdp.send('Runtime.getHeapUsage');
   return {
+    parts: read('Parts in memory'),
+    chunks: read('Chunks in memory'),
     heapMiB: usedSize / 2 ** 20,
-    gpuMiB: Number(estimate.match(/[\d,]+/)?.[0].replaceAll(',', '')),
+    // Array buffers and external strings, which the heap size excludes. Null in older browsers.
+    backingStorageMiB: Number.isFinite(backingStorageSize) ? backingStorageSize / 2 ** 20 : null,
+    gpuMiB: read('Graphics memory'),
     alive: await page.evaluate(() => window.__benchmark.alive),
   };
 }
@@ -485,10 +489,11 @@ function print({ facility, renderer, browser, summary, results }) {
   );
   console.log('Samples and memory of each cycle, first run:');
   console.table(
-    results[0].cycles.map(({ alive, wheelsPerSecond, heapMiB, ...cycle }) => ({
+    results[0].cycles.map(({ alive, wheelsPerSecond, heapMiB, backingStorageMiB, ...cycle }) => ({
       ...cycle,
       wheelsPerSecond: round(wheelsPerSecond),
       heapMiB: round(heapMiB),
+      backingStorageMiB: backingStorageMiB === null ? null : round(backingStorageMiB),
       ...alive,
     })),
   );

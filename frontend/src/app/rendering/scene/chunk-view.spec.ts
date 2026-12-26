@@ -25,6 +25,26 @@ describe('ChunkView', () => {
     view.dispose();
   });
 
+  it('reports failed parts without engineering codes or error details', async () => {
+    const report = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const chunk = structuredClone(jointChunk('3f2b8c1e-5d4a-4f6b-9a7c-1e2d3c4b5a69'));
+    for (const definition of Object.values(chunk.definitions)) {
+      if (definition.code === 'WA-M16') {
+        definition.geometry = { type: 'GENERATED', generator: 'none', version: 1, parameters: {} };
+      }
+    }
+    const view = await ChunkView.create(chunk, {
+      geometries: new GeometryCache([new ProceduralGeometryProvider()]),
+      materials: new MaterialRegistry(),
+    });
+    expect(view.failedParts).toBe(16);
+    expect(report.mock.calls).toEqual([
+      ['Some parts cannot be drawn because their geometry failed to load.'],
+    ]);
+    report.mockRestore();
+    view.dispose();
+  });
+
   it('draws the threads of bolts only while one of them is large enough to show them', async () => {
     const chunk = jointChunk('3f2b8c1e-5d4a-4f6b-9a7c-1e2d3c4b5a69');
     const geometries = new GeometryCache([new ProceduralGeometryProvider()]);

@@ -2,19 +2,17 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { MockApi } from '../support/mock-api';
 import { BOLT_M16 } from '../support/mock-catalogue';
+import { settledPicture } from './settled-picture';
 
 const glb = readFileSync(new URL('../../assets/approved/closed-impeller-200.glb', import.meta.url));
 const preview = (page: Page) => page.getByRole('img', { name: 'Preview of Hex bolt M16' });
-const picture = async (page: Page) => (await preview(page).screenshot()).toString('base64');
 
-/** Rows and columns that the component covers, whatever its colour. */
-async function silhouette(page: Page): Promise<number[]> {
-  // Wait until the movement has ended.
-  await expect(async () => {
-    const before = await picture(page);
-    await page.waitForTimeout(150);
-    expect(await picture(page)).toBe(before);
-  }).toPass();
+/** Largest distance in pixels between the same edges of two silhouettes. */
+const edgeShift = (a: readonly number[], b: readonly number[]) =>
+  Math.max(...a.map((edge, i) => Math.abs(edge - (b[i] ?? 0))));
+
+/** First and last column and row that the component covers, whatever its colour. */
+function silhouette(page: Page, picture: Buffer): Promise<number[]> {
   return page.evaluate(
     async (data) => {
       const image = new Image();
@@ -43,7 +41,7 @@ async function silhouette(page: Page): Promise<number[]> {
       }
       return covered;
     },
-    await picture(page),
+    picture.toString('base64'),
   );
 }
 
@@ -51,21 +49,24 @@ test('the details show the component, which turns with the pointer', async ({ pa
   await MockApi.install(page, { signedIn: true });
   await page.goto('/catalogue');
   await page.getByRole('link', { name: 'Hex bolt M16' }).first().click();
-  await expect(preview(page).locator('canvas')).toBeVisible();
+  // Wait for the component and its material, so that only the drag can change the picture.
+  await expect(
+    page.getByRole('complementary', { name: 'Component details' }).locator('.swatch'),
+  ).toBeVisible();
+  await expect
+    .poll(async () => (await preview(page).screenshot()).length)
+    .toBeGreaterThan(3000);
+  const before = await settledPicture(preview(page));
   const box = await preview(page).boundingBox();
   if (!box) throw new Error('The preview is not visible');
 
-  const empty = await picture(page);
-  await expect(async () => {
-    const before = await picture(page);
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 4, box.y + box.height / 2, { steps: 5 });
-    await page.mouse.up();
-    // An empty view would look the same from every side.
-    expect(await picture(page)).not.toBe(before);
-  }).toPass();
-  expect(await picture(page)).not.toBe(empty);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 4, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  const after = await settledPicture(preview(page));
+  expect(after.equals(before)).toBe(false);
+  expect(after.length).toBeGreaterThan(3000); // The component is still in the view.
 });
 
 test('a component that fails does not leave the previous one in the preview', async ({ page }) => {
@@ -83,7 +84,10 @@ test('a component that fails does not leave the previous one in the preview', as
   const details = page.getByRole('complementary', { name: 'Component details' });
   const canvas = details.locator('canvas');
   /** An empty view has a single colour, so its picture is much smaller. */
-  const size = async () => (await canvas.screenshot()).length;
+  const size = async () =>
+    // The message about a failure lies over the canvas and is not part of its picture.
+    (await canvas.screenshot({ style: 'kw-geometry-preview p { visibility: hidden !important; }' }))
+      .length;
 
   await page.goto('/catalogue?q=m1');
   await page.getByRole('link', { name: 'Hex bolt M14' }).click();
@@ -94,6 +98,7 @@ test('a component that fails does not leave the previous one in the preview', as
   await expect.poll(size).toBeLessThan(2000);
   answer();
   await expect(details.getByText('The preview cannot be shown.')).toBeVisible();
+  expect(await size()).toBeLessThan(2000);
   await expect(details.getByRole('listitem')).toHaveCount(8);
 
   await page.getByRole('link', { name: 'Hex bolt M14' }).click();
@@ -124,21 +129,30 @@ test('a material that arrives late does not load or move the component again', a
   });
   await page.goto(`/catalogue?definition=${BOLT_M16}`);
   const details = page.getByRole('complementary', { name: 'Component details' });
-  await expect.poll(async () => (await picture(page)).length).toBeGreaterThan(5000);
+  await expect
+    .poll(async () => (await preview(page).screenshot()).length)
+    .toBeGreaterThan(5000);
+  const front = await silhouette(page, await settledPicture(preview(page)));
   const box = await preview(page).boundingBox();
   if (!box) throw new Error('The preview is not visible');
-  const front = await silhouette(page);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height, { steps: 5 });
   await page.mouse.up();
-  const turned = await silhouette(page);
-  expect(turned).not.toEqual(front);
+  const grey = await settledPicture(preview(page));
+  const turned = await silhouette(page, grey);
+  // Far more than the tolerance below, so going back to the first position would be noticed.
+  expect(edgeShift(turned, front)).toBeGreaterThan(10);
+  await expect(details.locator('.swatch')).toBeHidden();
+  expect(downloads).toBe(1);
 
-  const grey = await picture(page);
   answer();
   await expect(details.locator('.swatch')).toBeVisible();
-  await expect.poll(() => picture(page)).not.toBe(grey);
-  expect(await silhouette(page)).toEqual(turned);
+  await expect
+    .poll(async () => (await preview(page).screenshot()).equals(grey))
+    .toBe(false);
+  const coloured = await silhouette(page, await settledPicture(preview(page)));
+  // The new colour changes the smoothed pixels at the edges, but not the position.
+  expect(edgeShift(coloured, turned)).toBeLessThanOrEqual(2);
   expect(downloads).toBe(1);
 });

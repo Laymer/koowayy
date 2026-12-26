@@ -12,7 +12,12 @@ export function formatNumber(value: number): string {
 }
 
 export function formatDimensions({ length, width, height }: Definition['dimensionsMm']): string {
-  return `${[length, width, height].map((size) => millimetres.format(size)).join(' × ')} mm`;
+  return `${[length, width, height].map(formatMillimetres).join(' × ')} mm`;
+}
+
+/** Two decimals would show a very small size as zero. */
+function formatMillimetres(size: number): string {
+  return (size > 0 && size < 0.01 ? compact : millimetres).format(size);
 }
 
 export function formatWeight(kilograms: number): string {
