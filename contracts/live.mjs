@@ -135,13 +135,25 @@ async function station() {
 
 await call('csrf');
 await call('login', { form: { username: process.env.E2E_USERNAME ?? 'viewer', password } });
+const session = cookies.get('JSESSIONID');
+assert(session, 'Login must issue a session cookie');
 let chunks;
+let failure;
 try {
   await call('csrf');
   chunks = await station();
-} finally {
-  await call('logout', { status: 204 });
+} catch (error) {
+  failure = error;
 }
+try {
+  await call('logout', { status: 204 });
+} catch (error) {
+  if (failure) throw new AggregateError([failure, error], 'Station checks and logout failed');
+  throw error;
+}
+if (failure) throw failure;
+// Replay the authenticated cookie to verify server-side invalidation.
+cookies.set('JSESSIONID', session);
 await call('currentUser', { status: 401 });
 assert.deepEqual(covered, new Set(operations.keys()), 'Unexercised OpenAPI operations');
 console.log(`Validated ${covered.size} live operations, ${chunks} chunks, GLB delivery and 401/409 errors.`);

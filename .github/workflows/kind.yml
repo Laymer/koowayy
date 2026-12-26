@@ -9,13 +9,12 @@ on:
       - infrastructure/kubernetes/**
       - scripts/kind*.sh
       - scripts/scene-benchmark.mjs
-      - contracts/live.mjs
-      - contracts/openapi/**
-      - backend/src/main/java/**/catalogue/**
-      - backend/src/main/java/**/scene/**
-      - backend/src/main/java/**/authorization/**
-      - backend/src/main/resources/application*.properties
-      - backend/src/main/resources/db/migration/**
+      - contracts/**
+      - assets/approved/**
+      - backend/src/main/**
+      - backend/pom.xml
+      - backend/.mvn/**
+      - backend/mvnw
   push:
     tags: ['v*-rc*']
   release:
