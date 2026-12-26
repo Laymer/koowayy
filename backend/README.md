@@ -136,3 +136,18 @@ Pump casing and drive share the same shaft elevation.
 Ratings are illustrative annual percentages. A deterministic subset of
 occurrences receives overrides, including explicit zeroes. The template tests
 assemble a sample in memory. The default installation still shows the joint.
+
+### Circuit inventory
+
+The circuit generator assembles 8,169 components from 136 stock items across
+461 assemblies, including the seven system roots. The upper and lower headers
+run at 2,000 mm and 440 mm. Three exchangers connect the circuits through 150
+plates each. Each of four pump trains uses a separately addressable impeller
+inside its casing. Pressure management connects to the secondary return at
+X = 14 m. A floor inlet and open relief drains mark the make-up water and
+discharge boundaries. Check valves show the external shell and hardware.
+Strainer baskets omit perforations. The geometry is illustrative.
+
+Run `./mvnw -Dtest=CircuitStationTest,HeatTransferTest,PumpCircuitTest,PressureManagementTest test`
+for the circuit layout checks. The structural and maintenance systems are
+populated separately before database publication.
