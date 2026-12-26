@@ -142,7 +142,7 @@ final class Equipment {
         s.part(code, "FOOT-" + (++number), footScrew, at(x, 9, z));
       }
     }
-    s.part(code, "SHAFT", tube("SHAFT", "Pump shaft", "SS316L", 38, 6, 95), alongDrive(75));
+    s.part(code, "SHAFT", tube("SHAFT", "Pump shaft", "SS316L", 38, 6, 158), alongDrive(12));
     s.part(code, "BEARING", tube("BEARING", "Bearing housing", "IRON", 84, 38, 40), alongDrive(75));
     s.part(
         code,

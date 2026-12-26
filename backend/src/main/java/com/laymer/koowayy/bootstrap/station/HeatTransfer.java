@@ -146,6 +146,16 @@ final class HeatTransfer {
         at(0, 0, valveEnd),
         material,
         Math.abs(valveEnd) > 3000 ? 2 : 1);
+    // Place floor saddles on either side of the valve, away from the interspool joints.
+    if (Math.abs(valveEnd) > 2500) {
+      for (int fraction : new int[] {15, 35, 65, 85}) {
+        s.part(
+            code,
+            "SUP-" + fraction,
+            Pipework.saddle(y),
+            new Pose(0, -y, valveEnd * fraction / 100.0, 0, 90, 0));
+      }
+    }
     int tail = valveEnd;
     if (filter) {
       strainer(s, code, code + "-STR", valveEnd + TEE);

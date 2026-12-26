@@ -235,7 +235,10 @@ public final class SceneBuilder {
   private static Camera frame(Bounds bounds) {
     Point a = bounds.min(), b = bounds.max();
     double x = (a.x() + b.x()) / 2, y = (a.y() + b.y()) / 2, z = (a.z() + b.z()) / 2;
-    double span = Math.max(Math.max(b.x() - a.x(), b.y() - a.y()), b.z() - a.z());
+    // Fit the enclosing sphere to a square viewport with a 6% margin. The viewer
+    // moves further back for portrait layouts.
+    double radius = Math.hypot(Math.hypot(b.x() - a.x(), b.y() - a.y()), b.z() - a.z()) / 2;
+    double span = radius * 1.06 / (Math.sqrt(3) * Math.sin(Math.toRadians(55.0 / 2)));
     return new Camera(new Point(x + span, y + span, z + span), new Point(x, y, z), 55);
   }
 }

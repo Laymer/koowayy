@@ -6,35 +6,17 @@ import com.laymer.koowayy.bootstrap.MaterialCatalogue;
 import com.laymer.koowayy.geometry.DefinitionValidator;
 import java.util.Locale;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
-import org.springframework.boot.ApplicationRunner;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.jdbc.support.JdbcTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
-/** Installs the DN100 joint in a dedicated preparation transaction. */
-@Configuration(proxyBeanMethods = false)
-@Profile("migrate")
-@ConditionalOnProperty(name = "koowayy.seed.enabled", havingValue = "true")
-public class JointSeed {
+/** The small rendering fixture. */
+public final class JointSeed {
   private static final int TOP = JointCatalogue.GASKET_THICKNESS + JointCatalogue.FLANGE_THICKNESS;
   private static final int BOLT_FACE = TOP + JointCatalogue.WASHER_THICKNESS;
   private static final UUID PLANT = id("plant", "KDH-001");
   private static final UUID ROOT = id("assembly", "KDH-001/SYS-100");
   private static final UUID JOINT = id("assembly", "KDH-001/J-101");
 
-  @Bean
-  ApplicationRunner installJoint(Flyway flyway) {
-    return args -> {
-      var source = flyway.getConfiguration().getDataSource();
-      new TransactionTemplate(new JdbcTransactionManager(source))
-          .executeWithoutResult(status -> seed(JdbcClient.create(source)));
-    };
-  }
+  private JointSeed() {}
 
   public static void seed(JdbcClient jdbc) {
     MaterialCatalogue.install(jdbc);

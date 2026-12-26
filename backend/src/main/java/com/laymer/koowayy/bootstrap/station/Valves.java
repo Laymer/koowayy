@@ -8,7 +8,7 @@ final class Valves {
 
   private static final int LENGTH = 230;
   private static final int SEAL = 2;
-  private static final Stock BODY =
+  static final Stock BODY =
       Stock.generated(
           "V-DN100",
           "DN100 isolation valve",
@@ -39,7 +39,7 @@ final class Valves {
               24,
               "stemHeightMm",
               160));
-  private static final Stock WHEEL =
+  static final Stock WHEEL =
       Stock.generated(
           "V-WHEEL-250",
           "Valve handwheel",

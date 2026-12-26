@@ -22,7 +22,7 @@ final class Pipework {
   private static final int SADDLE_PLATE = 8;
   private static final int MAX_SPAN = 2500;
 
-  private static final Stock FLANGE =
+  static final Stock FLANGE =
       Stock.generated(
           "PW-FL-DN100",
           "Flange DN100",
@@ -45,7 +45,7 @@ final class Pipework {
               HOLES,
               "boltHoleDiameterMm",
               18));
-  private static final Stock GASKET =
+  static final Stock GASKET =
       Stock.generated(
           "PW-G-DN100",
           "Ring gasket DN100",
@@ -56,7 +56,7 @@ final class Pipework {
           0.024,
           "gasket",
           Map.of("innerDiameterMm", 115, "outerDiameterMm", 162, "thicknessMm", SEAL));
-  private static final Stock BOLT =
+  static final Stock BOLT =
       Stock.generated(
           "PW-HB-M16",
           "Hex bolt M16 × 70",
@@ -79,7 +79,7 @@ final class Pipework {
               24,
               "headHeightMm",
               10));
-  private static final Stock NUT =
+  static final Stock NUT =
       Stock.generated(
           "PW-HN-M16",
           "Hex nut M16",
@@ -98,7 +98,7 @@ final class Pipework {
               24,
               "pitchMm",
               PITCH));
-  private static final Stock WASHER =
+  static final Stock WASHER =
       Stock.generated(
           "PW-W-17",
           "Plain washer 17 mm",

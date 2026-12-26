@@ -4,7 +4,7 @@ import com.laymer.koowayy.catalogue.Definition;
 import tools.jackson.databind.JsonNode;
 
 /** World coordinates are metres. Matrix arrays store four columns, as in the scene contract. */
-final class SceneMath {
+public final class SceneMath {
   private SceneMath() {}
 
   record Point(double x, double y, double z) {}
@@ -24,7 +24,7 @@ final class SceneMath {
   }
 
   /** XYZ Euler angles in degrees. For column vectors the local matrix is T · Rx · Ry · Rz. */
-  static double[] local(double x, double y, double z, double rx, double ry, double rz) {
+  public static double[] local(double x, double y, double z, double rx, double ry, double rz) {
     double ax = Math.toRadians(rx);
     double ay = Math.toRadians(ry);
     double az = Math.toRadians(rz);
@@ -56,7 +56,7 @@ final class SceneMath {
     };
   }
 
-  static double[] compose(double[] parent, double[] local) {
+  public static double[] compose(double[] parent, double[] local) {
     double[] world = new double[16];
     for (int col = 0; col < 16; col += 4) {
       for (int row = 0; row < 4; row++) {

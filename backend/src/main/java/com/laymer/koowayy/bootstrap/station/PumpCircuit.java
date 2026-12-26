@@ -76,6 +76,11 @@ final class PumpCircuit {
         false,
         0);
     checkValve(s, leg);
+    // Keep feet clear of the return header, the elbow and the central valve group.
+    for (int distance : new int[] {700, 1550, 3250, 3800}) {
+      s.part(
+          leg, "SUP-" + distance, Pipework.saddle(SUPPLY_Y), new Pose(0, 0, -distance, 0, 90, 0));
+    }
     Pipework.run(
         s,
         leg,

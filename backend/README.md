@@ -135,11 +135,11 @@ Pump casing and drive share the same shaft elevation.
 
 Ratings are illustrative annual percentages. A deterministic subset of
 occurrences receives overrides, including explicit zeroes. The template tests
-assemble a sample in memory. The default installation still shows the joint.
+assemble a sample in memory. Compose selects the complete station.
 
 ### Circuit inventory
 
-The circuit generator assembles 8,169 components from 136 stock items across
+The circuit generator assembles 8,221 components from 136 stock items across
 461 assemblies, including the seven system roots. The upper and lower headers
 run at 2,000 mm and 440 mm. Three exchangers connect the circuits through 150
 plates each. Each of four pump trains uses a separately addressable impeller
@@ -151,3 +151,22 @@ Strainer baskets omit perforations. The geometry is illustrative.
 Run `./mvnw -Dtest=CircuitStationTest,HeatTransferTest,PumpCircuitTest,PressureManagementTest test`
 for the circuit layout checks. The structural and maintenance systems are
 populated separately before database publication.
+
+### Full installation
+
+With the migrate profile and seeding enabled, select `KOOWAYY_FIXTURE=station`
+and point `KOOWAYY_MODELS_DIRECTORY` at the repository’s `assets/approved`.
+Compose supplies these settings. The standalone initializer defaults to
+`joint` when no fixture is specified. To switch from a station to a joint use a
+separate database. A station upgrade retains the original joint identifiers.
+
+The initializer logs the inventory, counts by system and a SHA-256 digest
+over sorted engineering records. The station has 10,937 occurrences, 183
+referenced definitions and 563 assemblies. Rerunning the initializer with
+unchanged inputs preserves the scene revision. Installation validates the
+hierarchy, pipe endpoints, flange and bolt alignment, probability limits
+and fastener clearance along straight DN100 runs. Other mesh intersections
+still require a visual check. The joint browser journeys in CI run with
+`KOOWAYY_FIXTURE=joint`. The backend suite also upgrades a disposable joint
+database, installs the station twice and verifies scene membership, HTTP
+navigation, catalogue occurrences and model delivery.
