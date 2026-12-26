@@ -38,25 +38,32 @@ class KoowayyApplicationTest {
   }
 
   private void verifyStartup(String url, String user, String password) throws Exception {
+    try (var initialization =
+        SpringApplication.run(
+            KoowayyApplication.class,
+            "--spring.profiles.active=migrate",
+            "--spring.main.web-application-type=none",
+            "--spring.datasource.url=" + url,
+            "--KOOWAYY_MIGRATION_USER=" + user,
+            "--KOOWAYY_MIGRATION_PASSWORD=" + password)) {
+      var flyway = initialization.getBean(Flyway.class);
+      flyway.validate();
+      assertThat(flyway.migrate().migrationsExecuted).isZero();
+    }
+
     try (var context =
             SpringApplication.run(
                 KoowayyApplication.class,
-                "--spring.profiles.active=migrate",
                 "--server.address=127.0.0.1",
                 "--server.port=0",
                 "--spring.datasource.url=" + url,
                 "--spring.datasource.username=" + user,
-                "--spring.datasource.password=" + password,
-                "--spring.flyway.url=" + url,
-                "--spring.flyway.user=" + user,
-                "--spring.flyway.password=" + password);
+                "--spring.datasource.password=" + password);
         var http = HttpClient.newHttpClient()) {
+      assertThat(context.getBeansOfType(Flyway.class)).isEmpty();
       var jdbc = context.getBean(JdbcClient.class);
       assertThat(jdbc.sql("SELECT server_major FROM bootstrap_probe").query(Integer.class).single())
           .isEqualTo(19);
-      var flyway = context.getBean(Flyway.class);
-      flyway.validate();
-      assertThat(flyway.migrate().migrationsExecuted).isZero();
 
       String port = context.getEnvironment().getRequiredProperty("local.server.port");
       URI root = URI.create("http://127.0.0.1:" + port);
@@ -67,7 +74,26 @@ class KoowayyApplicationTest {
         assertThat(health.path("status").asString()).isEqualTo("UP");
         assertThat(health.propertyNames()).isSubsetOf("status", "groups");
       }
-      assertThat(get(http, root.resolve("/api/v1/plants")).statusCode()).isIn(401, 403);
+      for (String path : new String[] {"/", "/plants", "/catalogue", "/no-such-page"}) {
+        var response = get(http, root.resolve(path));
+        assertThat(response.statusCode()).as(path).isEqualTo(200);
+        assertThat(response.body()).contains("<kw-root>");
+      }
+      assertThat(get(http, root.resolve("/main-test.js")).body()).contains("// frontend bundle");
+      for (String path :
+          new String[] {
+            "/api",
+            "/api/v1/plants",
+            "/api/v1/models/test",
+            "/models/part.glb",
+            "/actuator",
+            "/actuator/env",
+            "/part.glb"
+          }) {
+        var response = get(http, root.resolve(path));
+        assertThat(response.statusCode()).as(path).isIn(401, 403);
+        assertThat(response.body()).doesNotContain("<kw-root>");
+      }
     }
   }
 

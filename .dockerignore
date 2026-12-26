@@ -1,0 +1,10 @@
+**
+!frontend/src/**
+!frontend/public/**
+!frontend/angular.json
+!frontend/tsconfig*.json
+!frontend/package*.json
+!backend/src/main/**
+!backend/.mvn/**
+!backend/mvnw
+!backend/pom.xml

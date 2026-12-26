@@ -1,0 +1,74 @@
+x-application: &application
+  image: ${COMPOSE_PROJECT_NAME}-app:local
+  build:
+    context: .
+    dockerfile: infrastructure/docker/Dockerfile
+
+x-database: &database
+  SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/koowayy
+  SPRING_CONFIG_IMPORT: configtree:/credentials/
+
+services:
+  postgres:
+    image: postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
+    entrypoint: ["/bin/sh", "/bootstrap.sh"]
+    environment:
+      POSTGRES_DB: koowayy
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - runtime:/credentials/runtime
+      - migrator:/credentials/migrator
+      - ./infrastructure/docker/postgres.sh:/bootstrap.sh:ro
+      - ./infrastructure/docker/roles.sql:/docker-entrypoint-initdb.d/roles.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "koowayy"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  initialize:
+    <<: *application
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *database
+      SPRING_DATASOURCE_USERNAME: migrator
+      SPRING_PROFILES_ACTIVE: migrate
+      SPRING_MAIN_WEB_APPLICATION_TYPE: none
+      KOOWAYY_MIGRATION_USER: migrator
+      KOOWAYY_MIGRATION_PASSWORD: '$${spring.datasource.password}'
+    volumes:
+      - migrator:/credentials:ro
+
+  app:
+    <<: *application
+    depends_on:
+      initialize:
+        condition: service_completed_successfully
+    environment:
+      <<: *database
+      SPRING_DATASOURCE_USERNAME: runtime
+      SERVER_ADDRESS: 0.0.0.0
+    volumes:
+      - runtime:/credentials:ro
+    ports:
+      - "127.0.0.1:${KOOWAYY_PORT:-8080}:8080"
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/8080
+          printf 'GET /actuator/health/readiness HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+          read -r proto code rest <&3
+          test "$$code" = 200
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  pgdata:
+  migrator:
+  runtime:
