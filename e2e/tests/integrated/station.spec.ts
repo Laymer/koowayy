@@ -13,23 +13,54 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
 });
 
-/** Moves the pointer around the centre of the view until it finds the part. */
-async function hoverNearCentre(page: Page, code: string): Promise<{ x: number; y: number }> {
-  await expect(settled(page)).toBeVisible();
+// Points around the centre of the view, in view heights and with the nearest first. The centre of a
+// bolt is inside its flange, and its visible head can be on any side.
+const offsets = [0, -0.12, 0.12, -0.24, 0.24, -0.36, 0.36];
+const probes = offsets
+  .flatMap((dx) => offsets.map((dy) => ({ dx, dy })))
+  .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
+
+interface Offset {
+  readonly dx: number;
+  readonly dy: number;
+}
+
+/** Page position of a point that is given relative to the centre of the view. */
+async function fromCentre(page: Page, { dx, dy }: Offset): Promise<{ x: number; y: number }> {
   const box = await canvas(page).boundingBox();
   if (!box) throw new Error('The canvas is not visible');
-  const offsets = [0, -0.05, 0.05, -0.1, 0.1, -0.16, 0.16, -0.22, 0.22, -0.3, 0.3];
-  for (const dy of offsets) {
-    for (const dx of offsets) {
-      const x = box.x + box.width / 2 + dx * box.height;
-      const y = box.y + box.height / 2 + dy * box.height;
+  return {
+    x: box.x + box.width / 2 + dx * box.height,
+    y: box.y + box.height / 2 + dy * box.height,
+  };
+}
+
+/**
+ * Moves the pointer around the centre of the view until it finds the part. This also waits for the
+ * camera, which moves to a linked part when its chunk has arrived.
+ */
+async function hoverNearCentre(page: Page, code: string): Promise<Offset> {
+  await expect(settled(page)).toBeVisible();
+  let found: Offset | undefined;
+  await expect(async () => {
+    for (const probe of probes) {
+      const { x, y } = await fromCentre(page, probe);
       await page.mouse.move(x, y);
-      await page.evaluate(() => new Promise(requestAnimationFrame));
-      const shown = tooltip(page).locator('strong');
-      if ((await shown.count()) > 0 && (await shown.textContent()) === code) return { x, y };
+      // The first frame finds the part, and the tooltip follows before the second.
+      await page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+      );
+      // Reads without waiting, because the tooltip can disappear at any time.
+      const shown = await tooltip(page).locator('strong').allTextContents();
+      if (shown.includes(code)) {
+        found = probe;
+        return;
+      }
     }
-  }
-  throw new Error(`${code} is not visible near the centre`);
+    throw new Error(`${code} is not visible near the centre`);
+  }).toPass({ timeout: 20_000 });
+  if (!found) throw new Error('Unreachable');
+  return found;
 }
 
 test('the overview loads only a part of the station and identifies equipment', async ({ page }) => {
@@ -61,7 +92,7 @@ test('the overview loads only a part of the station and identifies equipment', a
   await expect(tooltip(page)).toContainText(`${train.descendantPartCount} parts`);
 });
 
-test('a valve and two neighbouring bolts are different parts', async ({ page }) => {
+test('a valve is identified', async ({ page }) => {
   const { path, allParts } = await openDeployment(page, 'station');
   const all = await allParts();
   const valve = all.find(({ definition }) => definition.code === 'V-DN100');
@@ -70,7 +101,11 @@ test('a valve and two neighbouring bolts are different parts', async ({ page }) 
   await expect(inspector(page)).toContainText(valve.definition.name);
   await hoverNearCentre(page, valve.instanceCode);
   await expect(tooltip(page)).toContainText(`${valve.failureProbability.percent}% / year`);
+});
 
+test('two neighbouring identical bolts are different parts', async ({ page }) => {
+  const { path, allParts } = await openDeployment(page, 'station');
+  const all = await allParts();
   // A bolt with its own probability, next to an identical one with a different value.
   const pair = all.flatMap((bolt) => {
     if (bolt.definition.code !== 'PW-HB-M16') return [];
@@ -88,8 +123,12 @@ test('a valve and two neighbouring bolts are different parts', async ({ page }) 
   for (const bolt of pair) {
     await page.goto(`${path}?part=${bolt.id}`);
     await expect(inspector(page)).toContainText(bolt.instanceCode);
+    const offset = await hoverNearCentre(page, bolt.instanceCode);
     await page.keyboard.press('Escape');
-    const { x, y } = await hoverNearCentre(page, bolt.instanceCode);
+    // The view becomes wider without the inspector, but the distance to its centre stays.
+    await expect(inspector(page)).toBeHidden();
+    const { x, y } = await fromCentre(page, offset);
+    await page.mouse.move(x, y);
     await expect(tooltip(page)).toContainText(`${bolt.failureProbability.percent}% / year`);
     await page.mouse.click(x, y);
     await expect(page).toHaveURL(new RegExp(`part=${bolt.id}`));
