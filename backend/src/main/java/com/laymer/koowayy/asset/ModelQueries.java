@@ -1,5 +1,6 @@
 package com.laymer.koowayy.asset;
 
+import com.laymer.koowayy.delivery.CompressedAnswers;
 import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
@@ -8,6 +9,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class ModelQueries {
+  private final CompressedAnswers answers = new CompressedAnswers(16L << 20);
   private final JdbcClient jdbc;
 
   public ModelQueries(JdbcClient jdbc) {
@@ -44,17 +46,21 @@ public class ModelQueries {
         .optional();
   }
 
+  /** The compressed model file. */
   Optional<byte[]> approvedContent(UUID id) {
     // V6 verifies length and digest before storing immutable bytes.
     // Recheck approval on every request. Textures have no approved_model_id.
-    return jdbc.sql(
-            """
-            SELECT c.content
-            FROM model_asset a JOIN model_content c ON c.asset_id = a.id
-            WHERE a.approved_model_id = ?
-            """)
+    return jdbc.sql("SELECT processed_sha256 FROM model_asset WHERE approved_model_id = ?")
+        .param(id)
+        .query(String.class)
+        .optional()
+        .map(digest -> answers.get(digest, () -> readContent(id)));
+  }
+
+  private byte[] readContent(UUID id) {
+    return jdbc.sql("SELECT content FROM model_content WHERE asset_id = ?")
         .param(id)
         .query((row, index) -> row.getBytes("content"))
-        .optional();
+        .single();
   }
 }

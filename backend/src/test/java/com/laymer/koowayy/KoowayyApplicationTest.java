@@ -12,6 +12,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -151,9 +152,10 @@ class KoowayyApplicationTest {
         assertThat(response.statusCode()).as(path).isEqualTo(200);
         assertThat(response.body()).contains("<kw-root>");
       }
-      assertThat(get(http, root.resolve("/main-test.js")).body()).contains("// frontend bundle");
+      verifyProgramFiles(http, root);
       for (String path :
           new String[] {
+            "/main-test.js.br",
             "/plants/part.glb",
             "/catalogue/part.js",
             "/api",
@@ -174,7 +176,31 @@ class KoowayyApplicationTest {
       sessions.verify(
           http,
           viewerPassword,
-          new ModelChecks(jdbc, context.getBean(ModelQueries.class), modelContent));
+          new ModelChecks(jdbc, context.getBean(ModelQueries.class), modelContent),
+          new PublicationChecks(context.getBean(DataSource.class)));
+    }
+  }
+
+  private void verifyProgramFiles(HttpClient http, URI root) throws Exception {
+    // The page names the current files and is never stored. Each file can be kept for good.
+    var page = get(http, root.resolve("/plants"));
+    assertThat(page.headers().firstValue("Cache-Control").orElseThrow()).contains("no-store");
+    var copies =
+        Map.of("gzip, deflate, br, zstd", "br", "gzip, deflate", "gzip", "identity", "none");
+    for (var copy : copies.entrySet()) {
+      var request =
+          HttpRequest.newBuilder(root.resolve("/main-test.js"))
+              .timeout(Duration.ofSeconds(10))
+              .header("Accept-Encoding", copy.getKey())
+              .build();
+      var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+      assertThat(response.statusCode()).isEqualTo(200);
+      assertThat(response.headers().firstValue("Cache-Control"))
+          .hasValue("max-age=31536000, public, immutable");
+      assertThat(response.headers().firstValue("Content-Encoding").orElse("none"))
+          .isEqualTo(copy.getValue());
+      assertThat(response.body())
+          .contains(copy.getValue().equals("none") ? "// frontend bundle" : copy.getValue());
     }
   }
 

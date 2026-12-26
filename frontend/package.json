@@ -4,7 +4,7 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
-    "build": "ng build --stats-json && node announce-explorer.mjs",
+    "build": "ng build --stats-json && node finish-build.mjs",
     "test": "ng test",
     "test:ci": "ng test --no-watch",
     "lint": "eslint . && prettier --check . && npm run contracts:check",

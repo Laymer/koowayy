@@ -13,6 +13,7 @@ import java.security.MessageDigest;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.zip.GZIPInputStream;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
@@ -37,6 +38,15 @@ record ModelChecks(JdbcClient jdbc, ModelQueries models, byte[] expected) {
         .contains("no-store", "private");
     assertThat(response.headers().firstValueAsLong("Content-Length")).hasValue(expected.length);
     assertThat(response.body()).isEqualTo(expected);
+    var smaller = HttpRequest.newBuilder(request, (name, value) -> true);
+    var compressed =
+        browser.send(
+            smaller.header("Accept-Encoding", "gzip").build(),
+            HttpResponse.BodyHandlers.ofInputStream());
+    assertThat(compressed.headers().firstValue("Content-Encoding")).hasValue("gzip");
+    try (var body = new GZIPInputStream(compressed.body())) {
+      assertThat(body.readAllBytes()).isEqualTo(expected);
+    }
 
     for (String command :
         new String[] {

@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.UUID;
+import java.util.zip.GZIPInputStream;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -81,6 +82,20 @@ record SceneChecks(URI api, ObjectMapper json, HttpClient browser) {
       assertThat(stale.path("code").asString()).isEqualTo("SCENE_REVISION_CHANGED");
     }
     assertThat(get(chunkPath + query, 200)).isEqualTo(chunk);
+    assertThat(compressed(path + "/scene")).isEqualTo(scene);
+    assertThat(compressed(chunkPath + query)).isEqualTo(chunk);
+  }
+
+  private JsonNode compressed(String path) throws Exception {
+    var request = HttpRequest.newBuilder(api.resolve(path)).header("Accept-Encoding", "gzip, br");
+    var response = browser.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(response.headers().firstValue("Content-Type")).hasValue("application/json");
+    assertThat(response.headers().firstValue("Content-Encoding")).hasValue("gzip");
+    assertThat(response.headers().firstValue("Cache-Control").orElseThrow()).contains("no-store");
+    try (var body = new GZIPInputStream(response.body())) {
+      return json.readTree(body);
+    }
   }
 
   private static void checkJointBounds(JsonNode bounds) {
@@ -151,7 +166,7 @@ record SceneChecks(URI api, ObjectMapper json, HttpClient browser) {
     assertThat(bounds.at("/max/x").asDouble()).isStrictlyBetween(0.09, 0.11);
   }
 
-  private JsonNode get(String path, int status) throws Exception {
+  JsonNode get(String path, int status) throws Exception {
     var request = HttpRequest.newBuilder(api.resolve(path)).timeout(Duration.ofSeconds(10)).build();
     var response = browser.send(request, HttpResponse.BodyHandlers.ofString());
     assertThat(response.statusCode())

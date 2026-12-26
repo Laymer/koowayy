@@ -48,17 +48,25 @@ public class CatalogueQueries {
       String parentAssemblyName,
       EffectiveProbability failureProbability) {}
 
-  private static final String DEFINITION_SELECT =
+  /** For a query of {@link #DEFINITION_TABLES}. {@link #mapDefinition} reads the result. */
+  public static final String DEFINITION_COLUMNS =
       """
-      SELECT d.id, d.code, d.name, d.description, c.code AS category, d.category_id,
-             m.name AS material, d.material_id, d.length_mm, d.width_mm, d.height_mm, d.weight_kg,
-             d.geometry_type, d.geometry_generator, d.geometry_version, d.geometry_parameters,
-             d.model_asset_id, d.specific_properties, d.default_failure_percent,
-             d.default_failure_period, d.revision
-      FROM part_definition d
+      d.id, d.code, d.name, d.description, c.code AS category, d.category_id,
+      m.name AS material, d.material_id, d.length_mm, d.width_mm, d.height_mm, d.weight_kg,
+      d.geometry_type, d.geometry_generator, d.geometry_version, d.geometry_parameters,
+      d.model_asset_id, d.specific_properties, d.default_failure_percent,
+      d.default_failure_period, d.revision
+      """;
+
+  public static final String DEFINITION_TABLES =
+      """
+      part_definition d
       JOIN part_category c ON c.id = d.category_id
       JOIN material m ON m.id = d.material_id
       """;
+
+  private static final String DEFINITION_SELECT =
+      "SELECT " + DEFINITION_COLUMNS + "FROM " + DEFINITION_TABLES;
 
   // strpos treats percent signs, underscores and backslashes as literal search text.
   private static final String FILTERS =
@@ -112,7 +120,7 @@ public class CatalogueQueries {
         .list();
   }
 
-  public Definition definition(UUID id) {
+  Definition definition(UUID id) {
     return jdbc.sql(DEFINITION_SELECT + "WHERE d.id = ?")
         .param(id)
         .query(this::mapDefinition)
@@ -192,7 +200,7 @@ public class CatalogueQueries {
     return new Page<>(page, size, total, items);
   }
 
-  private Definition mapDefinition(ResultSet rs, int row) throws SQLException {
+  public Definition mapDefinition(ResultSet rs, int row) throws SQLException {
     String type = rs.getString("geometry_type");
     Definition.Geometry geometry =
         switch (type) {
