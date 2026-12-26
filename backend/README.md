@@ -71,3 +71,16 @@ Use feature packages under `com.laymer.koowayy` as listed in section 6.3
 of the [implementation plan](../FULL_IMPLEMENTATION_PLAN.md). Keep each
 feature's queries, services and HTTP mapping together. Return explicit
 response DTOs from controllers.
+
+## Domain migrations
+
+V2–V4 introduce plants, assemblies, catalogue definitions and occurrences.
+The migrator owns the schema. Compose creates a separate runtime login before
+Flyway runs and the migrations grant it SELECT on application tables.
+An instance inherits the definition probability unless both override fields
+are present. A zero percent override remains meaningful.
+
+The domain tests require their own PostgreSQL container to create roles.
+Setting `KOOWAYY_TEST_URL` skips those role and fixture tests. Unset it for
+the full verification suite. Populating the generator registry and checking
+generator-specific parameters belong to the preparation step.
