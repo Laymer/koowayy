@@ -43,7 +43,13 @@ Check `http://127.0.0.1:8080/actuator/health/readiness` for database and
 application readiness. Liveness at `/actuator/health/liveness` is independent
 of database availability. When packaged with Angular, the runtime also
 serves the shell, its top-level routes and its JS, CSS and favicon.
-Engineering requests require a viewer session. Five failed logins in a rolling minute throttle further attempts from that client address on this application instance.
+Engineering requests require a viewer session. The default idle timeout is
+30 minutes. Use `KOOWAYY_SESSION_TIMEOUT` on the runtime to change it
+(for example, `15m`). An active request refreshes the session. After expiry,
+the same cookie no longer grants access to the account, plants or models.
+The HTTP test advances the session's idle age inside embedded Tomcat.
+Five failed logins in a rolling minute throttle further attempts from that
+client address on this application instance.
 
 The default runtime has Flyway disabled. For migration testing, activate
 `SPRING_PROFILES_ACTIVE=migrate` and supply separate

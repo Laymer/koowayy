@@ -1,6 +1,7 @@
 package com.laymer.koowayy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import com.laymer.koowayy.asset.TestModel;
 import java.net.CookieManager;
@@ -13,6 +14,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.UUID;
+import org.apache.catalina.Manager;
 import tools.jackson.databind.ObjectMapper;
 
 /** Exercises the deployed security filters over HTTP, including real servlet session cookies. */
@@ -137,6 +139,35 @@ record SessionChecks(URI api, ObjectMapper json) {
       }
       problem(
           send(browser, login(password).header("X-XSRF-TOKEN", newToken)), 429, "LOGIN_THROTTLED");
+    }
+  }
+
+  void verifyIdleExpiry(HttpClient anonymous, String password, Manager manager) throws Exception {
+    var cookies = new CookieManager();
+    try (var browser = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+      var csrf = bootstrap(browser, cookies);
+      assertThat(send(browser, login(password).header("X-XSRF-TOKEN", csrf)).statusCode())
+          .isEqualTo(200);
+      String id = cookie(cookies, "JSESSIONID").getValue();
+      var session = manager.findSession(id);
+      assertThat(session).isNotNull();
+      assertThat(session.getMaxInactiveInterval()).isEqualTo(120);
+
+      // Tomcat initializes both access timestamps from creation time. Age this session only.
+      // An authenticated request inside the timeout must refresh the idle clock.
+      long beforeRequest = System.currentTimeMillis();
+      session.setCreationTime(beforeRequest - Duration.ofSeconds(90).toMillis());
+      assertThat(send(browser, request("auth/me")).statusCode()).isEqualTo(200);
+      // The response can arrive just before Tomcat records the completed request.
+      await()
+          .pollDelay(Duration.ZERO)
+          .atMost(Duration.ofSeconds(2))
+          .until(() -> session.getLastAccessedTimeInternal() >= beforeRequest);
+
+      // No logout, invalidation or cookie removal. Tomcat must detect the inactivity on access.
+      session.setCreationTime(System.currentTimeMillis() - Duration.ofSeconds(121).toMillis());
+      assertSessionInvalid(anonymous, id);
+      assertThat(manager.findSession(id)).isNull();
     }
   }
 
