@@ -35,13 +35,13 @@ Run the checks for the affected areas from the repository root. See the
 ```sh
 (cd backend && ./mvnw --batch-mode verify)
 (cd frontend && npm ci && npm run lint && npm run test:ci && npm run build)
-docker compose config --quiet
-docker compose up --build --wait
-(cd e2e && npm ci && npx playwright install chromium && E2E_BASE_URL=http://127.0.0.1:8080 npx playwright test)
-docker compose down
+(cd contracts && npm ci && npm test)
+(cd e2e && npm ci && npm run typecheck && npx playwright install chromium)
 ```
 
-Adjust the browser URL if you changed the published port. Run the phase
+Follow the [credentialed browser checks](docs/operations.md#develop-on-the-host)
+on a disposable Compose installation. They cover both the joint and station.
+Without `E2E_PASSWORD`, the deployed journeys skip. Run the phase
 demonstration and check previous demonstrations for regressions.
 
 Submit one bundle per PR. Include dependencies, completed IDs, tests, updated

@@ -122,6 +122,23 @@ jobs:
         env:
           E2E_BASE_URL: http://127.0.0.1:8080
         run: npx playwright test --project=chromium --trace=off --reporter=github --output="$RUNNER_TEMP/joint" tests/integrated
+      - name: Verify authentication and catalogue in Firefox and WebKit
+        if: github.event_name == 'push'
+        working-directory: e2e
+        env:
+          E2E_BASE_URL: http://127.0.0.1:8080
+        run: |
+          npx playwright install --with-deps firefox webkit
+          npm run test:browsers -- --trace=off --reporter=github --output="$RUNNER_TEMP/browsers" --workers=1
+      - name: Upgrade the joint and verify the full installation in Chromium
+        env:
+          KOOWAYY_FIXTURE: station
+          E2E_BASE_URL: http://127.0.0.1:8080
+        run: |
+          docker compose stop app
+          docker compose up --wait --wait-timeout 240
+          npm ci --prefix contracts
+          scripts/check-station.sh
       - if: failure()
         run: docker compose ps --all
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
