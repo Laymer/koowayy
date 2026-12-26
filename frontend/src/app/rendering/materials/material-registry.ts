@@ -1,0 +1,28 @@
+import { MeshStandardMaterial } from 'three';
+import { Lease, LeaseCache } from '../lease-cache';
+
+export interface MaterialDescriptor {
+  /** CSS hexadecimal colour, such as #8a9299. */
+  readonly baseColor: string;
+  readonly metalness: number;
+  readonly roughness: number;
+}
+
+/** Shares physically based materials between definitions with the same appearance. */
+export class MaterialRegistry {
+  private readonly cache = new LeaseCache<MeshStandardMaterial>((material) => {
+    material.dispose();
+  });
+
+  get size(): number {
+    return this.cache.size;
+  }
+
+  acquire({ baseColor, metalness, roughness }: MaterialDescriptor): Lease<MeshStandardMaterial> {
+    const key = `${baseColor.toLowerCase()}|${String(metalness)}|${String(roughness)}`;
+    return this.cache.acquire(
+      key,
+      () => new MeshStandardMaterial({ color: baseColor, metalness, roughness }),
+    );
+  }
+}

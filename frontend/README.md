@@ -62,6 +62,23 @@ Folders from plan section 6.4 are added with the first file that needs them.
 Design tokens are in `src/styles/tokens.css`. Components use the tokens instead of raw colours.
 Fonts and other assets must be served by the application, never by an external host.
 
+## 3D engine
+
+`src/app/rendering` has no dependency on Angular:
+
+| Part                                                           | Responsibility                                                                              |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `engine/viewer-engine.ts`                                      | Canvas, renderer, frame scheduling, resizing, loss of the graphics context, destruction     |
+| `engine/lighting.ts`                                           | Lights, shadows and locally generated reflections                                           |
+| `camera/camera-rig.ts`                                         | Orbit controls, framing, focus transitions and clipping planes                              |
+| `geometry/geometry-provider.ts`                                | Common interface for generated and imported geometry                                        |
+| `geometry/geometry-cache.ts`, `materials/material-registry.ts` | Resources shared by reference count                                                         |
+| `geometry/transforms.ts`                                       | Local and nested world matrices, checked against `contracts/examples/TransformFixture.json` |
+
+Frames are drawn only when something changes. Code that changes the scene calls
+`contentChanged()` or `requestRender()`. A cached resource is released through its lease and disposed
+with the last one.
+
 ## Resolved versions
 
 | Package                     | Version                                |

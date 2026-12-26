@@ -1,0 +1,76 @@
+import { Box3, Vector3 } from 'three';
+import { CameraRig } from './camera-rig';
+
+const box = (center: Vector3, size: number) =>
+  new Box3().setFromCenterAndSize(center, new Vector3(size, size, size));
+
+function setup() {
+  let time = 0;
+  const onChange = vi.fn();
+  const rig = new CameraRig(document.createElement('div'), onChange, () => time);
+  rig.resize(1600, 900);
+  rig.setSceneBounds(box(new Vector3(), 40));
+  return {
+    rig,
+    onChange,
+    advance: (ms: number) => {
+      time += ms;
+      rig.update();
+    },
+  };
+}
+
+describe('CameraRig', () => {
+  it('jumps to the overview without animation', () => {
+    const { rig } = setup();
+    rig.showOverview(false);
+    rig.update();
+    expect(rig.controls.target.length()).toBeCloseTo(0);
+    expect(rig.camera.position.length()).toBeGreaterThan(40);
+    rig.dispose();
+  });
+
+  it('moves smoothly to a focused part and stops there', () => {
+    const { rig, onChange, advance } = setup();
+    rig.showOverview(false);
+    rig.update();
+    const part = new Vector3(3, 1, -2);
+    rig.frame(box(part, 0.05));
+
+    advance(200);
+    const halfway = rig.controls.target.distanceTo(part);
+    expect(halfway).toBeGreaterThan(0.1);
+    expect(halfway).toBeLessThan(part.length());
+
+    advance(1000);
+    expect(rig.controls.target.distanceTo(part)).toBeCloseTo(0);
+    expect(rig.camera.position.distanceTo(part)).toBeLessThan(0.3);
+
+    advance(16);
+    onChange.mockClear();
+    advance(16);
+    expect(onChange).not.toHaveBeenCalled();
+    rig.dispose();
+  });
+
+  it('lets user input interrupt a transition', () => {
+    const { rig, advance } = setup();
+    rig.showOverview(false);
+    rig.update();
+    rig.frame(box(new Vector3(10, 0, 0), 1));
+    advance(100);
+    rig.controls.dispatchEvent({ type: 'start' });
+    const stopped = rig.controls.target.clone();
+    advance(1000);
+    expect(rig.controls.target.distanceTo(stopped)).toBeCloseTo(0);
+    rig.dispose();
+  });
+
+  it('ignores empty bounds', () => {
+    const { rig } = setup();
+    const before = rig.camera.position.clone();
+    rig.frame(new Box3(), { animate: false });
+    expect(rig.camera.position).toEqual(before);
+    rig.dispose();
+  });
+});
