@@ -105,6 +105,19 @@ test('Home returns to the overview after focusing a part', async ({ page }) => {
   await expect(tooltip(page)).toContainText('J-101-B03');
 });
 
+test('diagnostics show how the view performs and can be closed', async ({ page }) => {
+  await openJoint(page);
+  const toggle = page.getByRole('button', { name: 'Diagnostics' });
+  const row = (label: string) => page.locator('dl > div').filter({ hasText: label });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(row('Parts in memory')).toContainText('35');
+  await expect(row('Graphics memory')).toContainText(/≈ [1-9]\d* MiB/);
+  await expect(row('Draw calls')).toContainText(/[1-9]/);
+  await toggle.click();
+  await expect(row('Draw calls')).toBeHidden();
+});
+
 test('explains a link to a part that does not exist', async ({ page }) => {
   await openJoint(page, '?part=00000000-0000-4000-8000-000000000000');
   await expect(page.getByText('This part is not in the facility.')).toBeVisible();

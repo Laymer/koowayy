@@ -10,6 +10,8 @@ export interface PointerPosition {
   readonly ndc: Vector2;
 }
 
+type ClientPosition = Pick<MouseEvent, 'clientX' | 'clientY'>;
+
 export interface PointerListener {
   /** The hovering position changed, or hovering ended. */
   onHoverMove(): void;
@@ -21,8 +23,9 @@ export interface PointerListener {
 /** Tells hovering and clicking apart from dragging the camera. */
 export class PointerInput {
   private readonly listeners = new AbortController();
-  private position: PointerPosition | null = null;
-  private pressed: { readonly x: number; readonly y: number } | null = null;
+  /** Position in the window, because the canvas can change its size under a still pointer. */
+  private client: ClientPosition | null = null;
+  private pressed: ClientPosition | null = null;
   /** The button was released close to where it was pressed. */
   private still = false;
 
@@ -35,7 +38,7 @@ export class PointerInput {
       'pointermove',
       (event) => {
         if (event.pointerType === 'touch') return; // Touch has no hover.
-        this.position = this.locate(event);
+        this.client = { clientX: event.clientX, clientY: event.clientY };
         listener.onHoverMove();
       },
       { signal },
@@ -43,7 +46,7 @@ export class PointerInput {
     canvas.addEventListener(
       'pointerdown',
       (event) => {
-        this.pressed = { x: event.clientX, y: event.clientY };
+        this.pressed = { clientX: event.clientX, clientY: event.clientY };
         listener.onHoverMove();
       },
       { signal },
@@ -55,7 +58,8 @@ export class PointerInput {
         this.pressed = null;
         this.still =
           pressed !== null &&
-          Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) <= CLICK_TOLERANCE_PX;
+          Math.hypot(event.clientX - pressed.clientX, event.clientY - pressed.clientY) <=
+            CLICK_TOLERANCE_PX;
         listener.onHoverMove();
       },
       { signal },
@@ -64,7 +68,7 @@ export class PointerInput {
       canvas.addEventListener(
         type,
         () => {
-          this.position = null;
+          this.client = null;
           this.pressed = null;
           listener.onHoverMove();
         },
@@ -91,17 +95,20 @@ export class PointerInput {
 
   /** Where the pointer hovers. Null outside the canvas and while a button is pressed. */
   get hovering(): PointerPosition | null {
-    return this.pressed ? null : this.position;
+    if (this.pressed || !this.client) return null;
+    const position = this.locate(this.client);
+    const { x, y } = position.ndc;
+    return Math.abs(x) <= 1 && Math.abs(y) <= 1 ? position : null;
   }
 
   dispose(): void {
     this.listeners.abort();
   }
 
-  private locate(event: MouseEvent): PointerPosition {
+  private locate({ clientX, clientY }: ClientPosition): PointerPosition {
     const { left, top, width, height } = this.canvas.getBoundingClientRect();
-    const x = event.clientX - left;
-    const y = event.clientY - top;
+    const x = clientX - left;
+    const y = clientY - top;
     return { x, y, ndc: new Vector2((x / width) * 2 - 1, 1 - (y / height) * 2) };
   }
 }

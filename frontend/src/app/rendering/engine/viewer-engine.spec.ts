@@ -21,6 +21,7 @@ function setup() {
 
   const renderer = {
     shadowMap: {},
+    info: { reset: vi.fn(), render: { calls: 0, triangles: 0 } },
     render: vi.fn(),
     setSize: vi.fn(),
     setPixelRatio: vi.fn(),
@@ -30,6 +31,7 @@ function setup() {
   const environmentDispose = vi.fn();
   const createEnvironment = vi.fn(() => ({
     texture: new Texture(),
+    bytes: 0,
     dispose: environmentDispose,
   }));
   const backend: GraphicsBackend = {
@@ -60,13 +62,13 @@ function setup() {
     createEnvironment,
     environmentDispose,
     pendingFrames: () => frames.length,
-    runFrames: (limit = 500) => {
+    runFrames: (limit = 500, intervalMs = 0) => {
       let count = 0;
       while (frames.length > 0 && count < limit) {
         const batch = frames;
         frames = [];
         batch.forEach((frame) => {
-          frame(0);
+          frame(count * intervalMs);
         });
         count++;
       }
@@ -95,6 +97,24 @@ describe('ViewerEngine', () => {
     expect(runFrames()).toBeLessThan(500);
     expect(renderer.render).toHaveBeenCalled();
     expect(pendingFrames()).toBe(0);
+    engine.destroy();
+  });
+
+  it.each([
+    { intervalMs: 16, expected: [] },
+    { intervalMs: 50, expected: [0.8, 0.65, 0.5, 1] },
+  ])('adapts the resolution of a moving picture to $intervalMs ms per frame', (example) => {
+    const { engine, renderer, runFrames } = setup();
+    runFrames();
+    renderer.setPixelRatio.mockClear();
+    let frames = 60;
+    vi.spyOn(engine.rig, 'update').mockImplementation(() => {
+      if (frames-- > 0) engine.requestRender();
+    });
+    engine.requestRender();
+    runFrames(500, example.intervalMs);
+    // The last frame, when the picture stands still, has the full resolution again.
+    expect(renderer.setPixelRatio.mock.calls.flat()).toEqual(example.expected);
     engine.destroy();
   });
 

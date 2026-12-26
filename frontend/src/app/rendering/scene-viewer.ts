@@ -2,7 +2,9 @@ import { Box3, Raycaster } from 'three';
 import { toError } from '../shared/to-error';
 import { Bounds } from '../core/contracts/api';
 import { PointerInput, PointerPosition } from './engine/pointer-input';
-import { GraphicsBackend, ViewerEngine } from './engine/viewer-engine';
+import { bufferBytes } from './diagnostics/gpu-memory';
+import { RecentValues } from './diagnostics/recent-values';
+import { EngineDiagnostics, GraphicsBackend, ViewerEngine } from './engine/viewer-engine';
 import { GeometryCache } from './geometry/geometry-cache';
 import { ProceduralGeometryProvider } from './geometry/generators';
 import { ModelGeometryProvider } from './geometry/model-geometry-provider';
@@ -27,6 +29,16 @@ export interface SceneStatus {
   /** Loaded parts whose geometry cannot be drawn. */
   readonly failedParts: number;
   readonly error?: Error;
+}
+
+export interface ViewerDiagnostics extends EngineDiagnostics {
+  /** Time to find the object under the pointer. */
+  readonly pickP95Ms: number | null;
+  /** In memory, including those outside the view. */
+  readonly chunks: number;
+  readonly parts: number;
+  /** Estimated graphics memory in use. */
+  readonly gpuBytes: number;
 }
 
 /** Object that the application wants to be marked, whether or not it is loaded. */
@@ -76,6 +88,7 @@ export class SceneViewer {
   /** The scene kept changing while it was loaded. Only the user starts again. */
   private gaveUp = false;
   private status: SceneStatus | null = null;
+  private readonly pickTimes = new RecentValues(120);
   private readonly settled: (() => void)[] = [];
   /** The engine draws its first frame during construction, before anything can be picked. */
   private canPick = false;
@@ -127,6 +140,22 @@ export class SceneViewer {
   /** Resources in use, for leak checks. */
   get resourceCounts(): { readonly geometries: number; readonly materials: number } {
     return { geometries: this.geometries.size, materials: this.materials.size };
+  }
+
+  get diagnostics(): ViewerDiagnostics {
+    const engine = this.engine.diagnostics;
+    const chunks = this.streamer.loadedChunks;
+    const meshes = chunks.flatMap(({ batches, proxies }) => [
+      ...batches.flatMap((batch) => batch.meshes),
+      ...proxies.meshes,
+    ]);
+    return {
+      ...engine,
+      pickP95Ms: this.pickTimes.p95,
+      chunks: chunks.length,
+      parts: this.streamer.loadedParts,
+      gpuBytes: engine.targetBytes + bufferBytes(meshes),
+    };
   }
 
   /** Loads the facility from the beginning. Resolves when the first view is complete. */
@@ -323,10 +352,13 @@ export class SceneViewer {
   }
 
   private pick(ndc: PointerPosition['ndc']): SceneHit | null {
+    const started = performance.now();
     const { camera } = this.engine.rig;
     camera.updateMatrixWorld();
     this.raycaster.setFromCamera(ndc, camera);
-    return this.view.pick(this.raycaster);
+    const hit = this.view.pick(this.raycaster);
+    this.pickTimes.add(performance.now() - started);
+    return hit;
   }
 }
 

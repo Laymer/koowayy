@@ -82,6 +82,11 @@ export class SceneStreamer {
       .reduce((sum, { parts }) => sum + parts, 0);
   }
 
+  /** Everything in memory, whether or not it is shown. */
+  get loadedChunks(): readonly ChunkView[] {
+    return this.groups().flatMap(({ views }) => views);
+  }
+
   open(manifest: SceneManifest): void {
     this.close();
     this.revision = manifest.sceneRevision;

@@ -39,13 +39,15 @@ const backend: GraphicsBackend = {
   createRenderer: () =>
     ({
       shadowMap: {},
+      info: { reset: () => undefined, render: { calls: 7, triangles: 900 } },
+      getContext: () => ({ SAMPLES: 1, getParameter: () => 4 }),
       render: () => undefined,
       setSize: () => undefined,
       setPixelRatio: () => undefined,
       dispose: () => undefined,
       forceContextLoss: () => undefined,
     }) as unknown as WebGLRenderer,
-  createEnvironment: () => ({ texture: new Texture(), dispose: () => undefined }),
+  createEnvironment: () => ({ texture: new Texture(), bytes: 1000, dispose: () => undefined }),
 };
 
 /** Private parts that these tests look at directly. */
@@ -110,9 +112,11 @@ function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => Sce
     const { x, y } = world.clone().project(camera);
     return { clientX: ((x + 1) / 2) * WIDTH, clientY: ((1 - y) / 2) * HEIGHT };
   };
+  let lastClient = { clientX: 0, clientY: 0 };
   const send = (type: string, world: Vector3, offset = 0, detail = 0) => {
     draw(); // The camera turns to its target when a frame is drawn.
     const { clientX, clientY } = toScreen(world);
+    lastClient = { clientX, clientY };
     canvas.dispatchEvent(
       new PointerEvent(type, { clientX: clientX + offset, clientY, pointerType: 'mouse', detail }),
     );
@@ -136,6 +140,8 @@ function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => Sce
     click,
     camera,
     hovered: () => hovered,
+    /** Where the last event of `send` was. */
+    lastPointer: () => lastClient,
   };
 }
 
@@ -220,6 +226,35 @@ describe('SceneViewer', () => {
     viewer.destroy();
   });
 
+  it('looks for a still pointer in the right place after the canvas was resized', async () => {
+    const { viewer, send, hovered, draw, lastPointer } = setup();
+    await viewer.load();
+    const { engine } = internals(viewer);
+    send('pointermove', boltHead(0));
+    expect(hitId(hovered())).toBe(BOLT_IDS[0]);
+    const { clientX, clientY } = lastPointer();
+    const resize = (left: number, width: number) => {
+      engine.canvas.getBoundingClientRect = () => new DOMRect(left, 0, width, HEIGHT);
+      engine.rig.resize(width, HEIGHT);
+      engine.requestRender();
+      draw();
+      return hitId(hovered());
+    };
+    // Compare with a pointer that really moves to the same place.
+    const still = resize(0, 780);
+    engine.canvas.dispatchEvent(
+      new PointerEvent('pointermove', { clientX, clientY, pointerType: 'mouse' }),
+    );
+    draw();
+    expect(still).toBe(hitId(hovered()));
+    expect(still).not.toBe(BOLT_IDS[0]);
+
+    // A panel now covers the place of the pointer.
+    expect(resize(clientX + 10, 700)).toBeUndefined();
+    expect(resize(0, WIDTH)).toBe(BOLT_IDS[0]);
+    viewer.destroy();
+  });
+
   it('focuses what the first click of a double click hit, even if the canvas moved since', async () => {
     const { viewer, click, pins, draw, camera } = setup();
     await viewer.load();
@@ -245,6 +280,18 @@ describe('SceneViewer', () => {
     expect(pins).toHaveLength(0);
     click(boltHead(1), { offset: 1 });
     expect(pins.map(hitId)).toEqual([BOLT_IDS[1]]);
+    viewer.destroy();
+  });
+
+  it('reports what is loaded and how long finding objects takes', async () => {
+    const { viewer, send } = setup();
+    await viewer.load();
+    const empty = viewer.diagnostics;
+    expect(empty).toMatchObject({ drawCalls: 7, triangles: 900, chunks: 1, parts: 35 });
+    expect(empty.pickP95Ms).toBeNull();
+    expect(empty.gpuBytes).toBeGreaterThan(empty.targetBytes);
+    send('pointermove', boltHead(0));
+    expect(viewer.diagnostics.pickP95Ms).toBeGreaterThanOrEqual(0);
     viewer.destroy();
   });
 
