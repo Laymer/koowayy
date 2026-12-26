@@ -100,6 +100,8 @@ export class SceneViewer {
   private readonly pickTimes = new RecentValues(120);
   private readonly settled: (() => void)[] = [];
   private revision = 0;
+  /** Ends with destroy(). */
+  private readonly lifetime = new AbortController();
   /** Keeps the shaders of parts, which are needed again whenever a scene is loaded. */
   private readonly partSample = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial(), 1);
 
@@ -233,9 +235,10 @@ export class SceneViewer {
 
   /** Loads the scene again if it has changed since. */
   async refresh(): Promise<void> {
-    const { signal } = new AbortController();
+    const { signal } = this.lifetime;
     try {
       const { sceneRevision } = await this.options.source.manifest(signal);
+      signal.throwIfAborted();
       if (sceneRevision !== this.revision && !this.loading) await this.load();
     } catch {
       // The scene that is already here stays usable. Anything missing reports its own failure.
@@ -288,6 +291,7 @@ export class SceneViewer {
   }
 
   destroy(): void {
+    this.lifetime.abort();
     this.loading?.abort();
     this.sceneBounds = null;
     this.pointer.dispose();

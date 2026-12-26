@@ -566,6 +566,18 @@ describe('SceneViewer', () => {
     viewer.destroy();
   });
 
+  it('loads nothing any more when it is destroyed while it looks for changes', async () => {
+    let revision = 1;
+    const { viewer, chunk } = setup({ manifest: () => jointManifest(PLANT, revision) });
+    await viewer.load();
+    revision = 2;
+    const refreshed = viewer.refresh();
+    viewer.destroy(); // The answer has not arrived yet.
+    await refreshed;
+    expect(chunk).toHaveBeenCalledTimes(1);
+    expect(viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
+  });
+
   it('focuses an assembly by its bounds and lists its loaded parts', async () => {
     const { viewer } = setup();
     await viewer.load();
