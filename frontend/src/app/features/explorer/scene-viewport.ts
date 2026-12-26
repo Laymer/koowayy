@@ -19,6 +19,7 @@ import { formatNumber } from '../../shared/format/format';
 import { FailureProbability } from '../../shared/failure-probability/failure-probability';
 import { toError } from '../../shared/to-error';
 import { RequestError } from '../../shared/request-error/request-error';
+import { RenderDiagnostics } from './render-diagnostics';
 import { apiSceneSource } from './api-scene-source';
 
 const LOADING: SceneStatus = { phase: 'loading', loadedParts: 0, totalParts: 0, failedParts: 0 };
@@ -26,7 +27,7 @@ const LOADING: SceneStatus = { phase: 'loading', loadedParts: 0, totalParts: 0, 
 /** 3D view of a facility with its tooltip, camera buttons and loading state. */
 @Component({
   selector: 'kw-scene-viewport',
-  imports: [FailureProbability, RequestError],
+  imports: [FailureProbability, RenderDiagnostics, RequestError],
   templateUrl: './scene-viewport.html',
   styleUrl: './scene-viewport.css',
   host: { '(document:keydown)': 'onKeydown($event)' },
@@ -44,11 +45,12 @@ export class SceneViewport {
 
   private readonly api = inject(ApiClient);
   private readonly container = viewChild.required<ElementRef<HTMLElement>>('container');
-  private readonly viewer = signal<SceneViewer | null>(null);
+  protected readonly viewer = signal<SceneViewer | null>(null);
 
   private pinnedHere: string | null = null;
 
   protected readonly status = signal<SceneStatus>(LOADING);
+  protected readonly diagnosticsShown = signal(false);
   protected readonly contextLost = signal(false);
   protected readonly hovered = signal<SceneHit | null>(null);
   protected readonly pointer = signal({ x: 0, y: 0, left: false, above: false });
@@ -125,6 +127,10 @@ export class SceneViewport {
 
   protected focusSelection(): void {
     this.viewer()?.focusSelection();
+  }
+
+  protected toggleDiagnostics(): void {
+    this.diagnosticsShown.update((shown) => !shown);
   }
 
   protected onKeydown(event: KeyboardEvent): void {

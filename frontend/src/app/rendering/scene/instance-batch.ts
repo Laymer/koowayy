@@ -20,6 +20,7 @@ export class InstanceBatch {
     worldMatrices: readonly (readonly number[])[],
     private readonly geometry: Lease<ResolvedGeometry>,
     private readonly material: Lease<ThreeMaterial>,
+    castShadow: boolean,
   ) {
     const matrices = worldMatrices.map((elements) => new Matrix4().fromArray(elements));
     this.meshes = geometry.value.primitives.map((primitive) => {
@@ -29,7 +30,7 @@ export class InstanceBatch {
       });
       mesh.computeBoundingBox();
       mesh.computeBoundingSphere();
-      mesh.castShadow = true;
+      mesh.castShadow = castShadow;
       mesh.receiveShadow = true;
       return mesh;
     });

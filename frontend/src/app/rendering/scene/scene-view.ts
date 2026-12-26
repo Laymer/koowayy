@@ -1,8 +1,9 @@
-import { Box3, Group, Object3D, Raycaster } from 'three';
+import { Box3, Group, InstancedMesh, Object3D, Raycaster } from 'three';
 import { SceneAssembly } from '../../core/contracts/api';
 import { ChunkView } from './chunk-view';
 import { Highlight } from './highlight';
 import { InstanceBatch, ScenePart } from './instance-batch';
+import { pickClosest } from './picking';
 import { ProxyLayer } from './proxy-layer';
 
 export type SceneHit =
@@ -19,8 +20,8 @@ export class SceneView {
   private readonly objects = new Group();
   private readonly proxies = new Set<ProxyLayer>();
   private readonly chunks = new Set<ChunkView>();
-  private readonly batchByMesh = new Map<Object3D, InstanceBatch>();
-  private readonly proxiesByMesh = new Map<Object3D, ProxyLayer>();
+  private readonly batchByMesh = new Map<InstancedMesh, InstanceBatch>();
+  private readonly proxiesByMesh = new Map<InstancedMesh, ProxyLayer>();
   private readonly positions = new Map<string, { batch: InstanceBatch; index: number }>();
   private readonly highlights: Readonly<Record<'hover' | 'selection', Highlight>>;
 
@@ -92,14 +93,13 @@ export class SceneView {
 
   /** Closest visible object on the ray. */
   pick(raycaster: Raycaster): SceneHit | null {
-    for (const { object, instanceId } of raycaster.intersectObjects(this.objects.children, false)) {
-      if (instanceId === undefined) continue;
-      const assembly = this.proxiesByMesh.get(object)?.assemblyAt(object, instanceId);
-      if (assembly) return { kind: 'assembly', id: assembly.id, assembly };
-      const part = this.batchByMesh.get(object)?.parts[instanceId];
-      if (part) return partHit(part);
-    }
-    return null;
+    const hit = pickClosest(raycaster, [...this.batchByMesh.keys(), ...this.proxiesByMesh.keys()]);
+    if (!hit) return null;
+    const { mesh, instanceId } = hit;
+    const assembly = this.proxiesByMesh.get(mesh)?.assemblyAt(mesh, instanceId);
+    if (assembly) return { kind: 'assembly', id: assembly.id, assembly };
+    const part = this.batchByMesh.get(mesh)?.parts[instanceId];
+    return part ? partHit(part) : null;
   }
 
   findPart(id: string): SceneHit | null {

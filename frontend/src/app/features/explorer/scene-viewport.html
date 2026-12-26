@@ -22,7 +22,7 @@
   </div>
 }
 
-<div class="toolbar" role="toolbar" aria-label="Camera">
+<div class="toolbar" role="toolbar" aria-label="3D view">
   <button type="button" class="kw-button" title="Home key" (click)="showOverview()">
     Overview
   </button>
@@ -35,6 +35,14 @@
   >
     Focus
   </button>
+  <button
+    type="button"
+    class="kw-button"
+    [attr.aria-pressed]="diagnosticsShown()"
+    (click)="toggleDiagnostics()"
+  >
+    Diagnostics
+  </button>
 </div>
 
 @if (contextLost()) {
@@ -45,6 +53,10 @@
   <div class="message">
     <kw-request-error [error]="error" (retry)="retry()" />
   </div>
+}
+
+@if (diagnosticsShown() && viewer(); as viewer) {
+  <kw-render-diagnostics [viewer]="viewer" />
 }
 
 <p class="status" role="status">{{ statusText() }}</p>

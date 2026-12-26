@@ -39,13 +39,15 @@ const backend: GraphicsBackend = {
   createRenderer: () =>
     ({
       shadowMap: {},
+      info: { reset: () => undefined, render: { calls: 7, triangles: 900 } },
+      getContext: () => ({ SAMPLES: 1, getParameter: () => 4 }),
       render: () => undefined,
       setSize: () => undefined,
       setPixelRatio: () => undefined,
       dispose: () => undefined,
       forceContextLoss: () => undefined,
     }) as unknown as WebGLRenderer,
-  createEnvironment: () => ({ texture: new Texture(), dispose: () => undefined }),
+  createEnvironment: () => ({ texture: new Texture(), bytes: 1000, dispose: () => undefined }),
 };
 
 /** Private parts that these tests look at directly. */
@@ -245,6 +247,18 @@ describe('SceneViewer', () => {
     expect(pins).toHaveLength(0);
     click(boltHead(1), { offset: 1 });
     expect(pins.map(hitId)).toEqual([BOLT_IDS[1]]);
+    viewer.destroy();
+  });
+
+  it('reports what is loaded and how long finding objects takes', async () => {
+    const { viewer, send } = setup();
+    await viewer.load();
+    const empty = viewer.diagnostics;
+    expect(empty).toMatchObject({ drawCalls: 7, triangles: 900, chunks: 1, parts: 35 });
+    expect(empty.pickP95Ms).toBeNull();
+    expect(empty.gpuBytes).toBeGreaterThan(empty.targetBytes);
+    send('pointermove', boltHead(0));
+    expect(viewer.diagnostics.pickP95Ms).toBeGreaterThanOrEqual(0);
     viewer.destroy();
   });
 

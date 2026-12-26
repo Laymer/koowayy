@@ -54,6 +54,8 @@ export class ChunkView {
             instances.map(({ worldMatrix }) => worldMatrix),
             geometry,
             materials.acquire(materialDescriptor(material)),
+            // Shadows of fasteners are too small to see, but would double the triangles to draw.
+            level < 4,
           );
         } catch (error) {
           console.error(`Cannot draw ${definition?.code ?? definitionId}`, error);

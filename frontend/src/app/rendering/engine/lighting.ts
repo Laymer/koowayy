@@ -15,6 +15,8 @@ const KEY_DIRECTION = new Vector3(0.6, 1, 0.35).normalize();
 
 export interface EnvironmentMap {
   readonly texture: Texture;
+  /** Estimated GPU memory. */
+  readonly bytes: number;
   dispose(): void;
 }
 
@@ -27,6 +29,7 @@ export function createEnvironment(renderer: WebGLRenderer): EnvironmentMap {
   generator.dispose();
   return {
     texture: target.texture,
+    bytes: target.width * target.height * 8, // Four half precision numbers per pixel.
     dispose: () => {
       target.dispose();
     },
@@ -56,6 +59,12 @@ export class Lighting {
     camera.far = radius * 3.5;
     camera.updateProjectionMatrix();
     this.key.shadow.normalBias = (radius * 2) / this.key.shadow.mapSize.x;
+  }
+
+  /** Estimated GPU memory. */
+  get shadowBytes(): number {
+    const { x, y } = this.key.shadow.mapSize;
+    return x * y * 4;
   }
 
   dispose(): void {

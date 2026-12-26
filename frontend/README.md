@@ -99,6 +99,19 @@ At most four requests run at the same time, the largest and most central assembl
 stop when the camera turns away. Parts that are not needed stay in memory up to 25,000 parts. Above
 that, those that were unused for the longest time are removed.
 
+### Performance
+
+- **Finding objects:** the pointer's ray is first compared with the bounds of each batch. Triangles are
+  examined only in batches that can contain the closest hit.
+- **Resolution:** if frames take longer than 25 ms, the picture has fewer pixels while the camera moves.
+  It is always sharp when the camera stops.
+- **Shadows:** parts of level L4 cast none, because they would double the triangles of every shadow
+  update without a visible difference.
+- **No workers:** the 182 generated shapes of the station take 61 ms together and at most 8 ms each, so
+  creating them does not interrupt the camera.
+
+"Diagnostics" above the 3D view shows frame times, draw calls and the estimated graphics memory.
+
 ### Navigation
 
 | Input                        | Effect                                                       |

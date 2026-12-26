@@ -1,0 +1,30 @@
+:host {
+  position: absolute;
+  right: var(--kw-space-3);
+  bottom: var(--kw-space-3);
+  padding: var(--kw-space-2) var(--kw-space-3);
+  border: 1px solid var(--kw-color-border);
+  border-radius: var(--kw-radius);
+  background: var(--kw-color-surface);
+  font-size: var(--kw-text-sm);
+  pointer-events: none;
+}
+
+dl {
+  margin: 0;
+}
+
+div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--kw-space-4);
+}
+
+dt {
+  color: var(--kw-color-text-muted);
+}
+
+dd {
+  margin: 0;
+  font-family: var(--kw-font-mono);
+}
