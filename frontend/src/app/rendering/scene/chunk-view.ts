@@ -5,6 +5,10 @@ import { MaterialRegistry, materialDescriptor } from '../materials/material-regi
 import { InstanceBatch, ScenePart } from './instance-batch';
 import { ProxyLayer } from './proxy-layer';
 
+/** Level of fasteners, which have details that can only be seen from nearby. */
+const FASTENER_LEVEL = 4;
+const SIMPLER_LEVEL = 2;
+
 export interface SceneResources {
   readonly geometries: GeometryCache;
   readonly materials: MaterialRegistry;
@@ -43,6 +47,15 @@ export class ChunkView {
         try {
           if (!definition) throw new Error(`Missing definition ${definitionId}`);
           const geometry = await geometries.acquire(definition.geometry, level);
+          const simpler =
+            level === FASTENER_LEVEL && definition.geometry.type === 'GENERATED'
+              ? await geometries
+                  .acquire(definition.geometry, SIMPLER_LEVEL)
+                  .catch((error: unknown) => {
+                    geometry.release();
+                    throw error;
+                  })
+              : null;
           const material = materialsById.get(definition.materialId) ?? null;
           const parts = instances.map((instance): ScenePart => ({
             instance,
@@ -55,7 +68,8 @@ export class ChunkView {
             geometry,
             materials.acquire(materialDescriptor(material)),
             // Shadows of fasteners are too small to see, but would double the triangles to draw.
-            level < 4,
+            level < FASTENER_LEVEL,
+            simpler,
           );
         } catch (error) {
           console.error(`Cannot draw ${definition?.code ?? definitionId}`, error);

@@ -24,4 +24,40 @@ describe('ChunkView', () => {
     );
     view.dispose();
   });
+
+  it('draws the threads of bolts only while one of them is large enough to show them', async () => {
+    const chunk = jointChunk('3f2b8c1e-5d4a-4f6b-9a7c-1e2d3c4b5a69');
+    const geometries = new GeometryCache([new ProceduralGeometryProvider()]);
+    const view = await ChunkView.create(
+      { ...chunk, chunk: { ...chunk.chunk, level: 'L4' } },
+      { geometries, materials: new MaterialRegistry() },
+    );
+    const bolts = view.batches.find(({ parts }) => {
+      const geometry = parts[0]?.definition.geometry;
+      return geometry?.type === 'GENERATED' && geometry.generator === 'hex-bolt';
+    });
+    const mesh = bolts?.meshes[0];
+    if (!bolts || !mesh) throw new Error('The joint has no bolts');
+    const triangles = () => (mesh.geometry.index?.count ?? 0) / 3;
+    const [detailed] = bolts.detailedGeometries;
+    const all = (detailed?.index?.count ?? 0) / 3;
+    const nearest = mesh.boundingBox;
+
+    expect(triangles()).toBeLessThan(all / 10);
+    bolts.updateDetail(() => 59);
+    expect(triangles()).toBeLessThan(all / 10);
+    // The bounds of all bolts are near, but no bolt is.
+    bolts.updateDetail((_, bounds) => (bounds === nearest ? 100 : 10));
+    expect(triangles()).toBeLessThan(all / 10);
+    bolts.updateDetail(() => 60);
+    expect(mesh.geometry).toBe(detailed);
+    bolts.updateDetail(() => 49);
+    expect(mesh.geometry).toBe(detailed);
+    bolts.updateDetail(() => 47);
+    expect(triangles()).toBeLessThan(all / 10);
+
+    view.dispose();
+    await Promise.resolve();
+    expect(geometries.size).toBe(0);
+  });
 });

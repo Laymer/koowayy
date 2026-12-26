@@ -405,7 +405,8 @@ describe('SceneViewer', () => {
   it('releases every resource when destroyed, also while loading', async () => {
     const complete = setup();
     await complete.viewer.load();
-    expect(complete.viewer.resourceCounts).toEqual({ geometries: 5, materials: 3 });
+    // Two geometries for each of the five definitions, with and without small details.
+    expect(complete.viewer.resourceCounts).toEqual({ geometries: 10, materials: 3 });
     complete.viewer.destroy();
     expect(complete.viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
 

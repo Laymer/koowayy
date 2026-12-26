@@ -174,7 +174,9 @@ export class SceneStreamer {
     this.waiting =
       missing.length > 0 ||
       this.groups().some(({ state, active }) => state === 'loading' && !active);
-    return this.evict() || changed;
+    const evicted = this.evict();
+    this.options.view.updateDetail((sizeM, bounds) => visibility.projectedDetail(sizeM, bounds));
+    return evicted || changed;
   }
 
   private async load(group: ChunkGroup): Promise<void> {

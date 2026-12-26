@@ -227,7 +227,8 @@ describe('SceneStreamer', () => {
     expect(streamer.loadedParts).toBe(3 * JOINT_PARTS + 2 * FASTENERS);
     // The other joints are far away, so only their systems are shown as boxes.
     expect(view.partCount).toBe(JOINT_PARTS + FASTENERS);
-    expect(geometries.size).toBe(5);
+    // The three kinds of fasteners have a second geometry without small details.
+    expect(geometries.size).toBe(5 + 3);
 
     await look(joint(1, 0), 0.6);
     expect(requested.filter((id) => id === fastenerChunkId(1, 0))).toHaveLength(1);
