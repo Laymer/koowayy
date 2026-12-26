@@ -14,7 +14,8 @@ export interface PointerListener {
   /** The hovering position changed, or hovering ended. */
   onHoverMove(): void;
   onClick(position: PointerPosition): void;
-  onDoubleClick(position: PointerPosition): void;
+  /** Follows a single onClick(). The canvas may have moved since then. */
+  onDoubleClick(): void;
 }
 
 /** Tells hovering and clicking apart from dragging the camera. */
@@ -22,6 +23,8 @@ export class PointerInput {
   private readonly listeners = new AbortController();
   private position: PointerPosition | null = null;
   private pressed: { readonly x: number; readonly y: number } | null = null;
+  /** The button was released close to where it was pressed. */
+  private still = false;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -50,11 +53,9 @@ export class PointerInput {
       (event) => {
         const { pressed } = this;
         this.pressed = null;
-        const isClick =
+        this.still =
           pressed !== null &&
-          event.button === 0 &&
           Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) <= CLICK_TOLERANCE_PX;
-        if (isClick) listener.onClick(this.locate(event));
         listener.onHoverMove();
       },
       { signal },
@@ -71,9 +72,18 @@ export class PointerInput {
       );
     }
     canvas.addEventListener(
-      'dblclick',
+      'click',
       (event) => {
-        listener.onDoubleClick(this.locate(event));
+        // The browser counts the clicks, because the time allowed between them is a system setting.
+        if (this.still && event.detail < 2) listener.onClick(this.locate(event));
+        listener.onHoverMove();
+      },
+      { signal },
+    );
+    canvas.addEventListener(
+      'dblclick',
+      () => {
+        listener.onDoubleClick();
       },
       { signal },
     );

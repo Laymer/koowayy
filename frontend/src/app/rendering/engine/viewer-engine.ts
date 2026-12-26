@@ -35,6 +35,8 @@ export class ViewerEngine {
   readonly rig: CameraRig;
 
   readonly canvas = document.createElement('canvas');
+  /** Height of the canvas in CSS pixels. */
+  viewportHeight = 0;
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
   private readonly lighting: Lighting;
@@ -115,6 +117,7 @@ export class ViewerEngine {
     if (width === 0 || height === 0) return;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
     this.renderer.setSize(width, height);
+    this.viewportHeight = height;
     this.rig.resize(width, height);
     // Resizing clears the canvas. Drawing now rather than in the next frame avoids a flash.
     if (this.contextAvailable) {

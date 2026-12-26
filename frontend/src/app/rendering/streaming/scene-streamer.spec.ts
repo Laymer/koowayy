@@ -1,0 +1,252 @@
+import { Group, InstancedMesh, PerspectiveCamera, Vector3 } from 'three';
+import { SceneChunk } from '../../core/contracts/api';
+import { GeometryCache } from '../geometry/geometry-cache';
+import { ProceduralGeometryProvider } from '../geometry/generators';
+import { MaterialRegistry } from '../materials/material-registry';
+import { SceneView } from '../scene/scene-view';
+import {
+  fastenerChunkId,
+  jointChunkId,
+  stationJointPosition,
+  StationScene,
+  systemChunkId,
+} from '../testing/station-scene';
+import { SceneStreamer } from './scene-streamer';
+
+const HEIGHT = 800;
+const SIZE = { systems: 3, jointsPerSystem: 4 };
+const JOINT_PARTS = 3;
+const FASTENERS = 32;
+
+interface Request {
+  readonly id: string;
+  readonly signal: AbortSignal;
+  readonly answer: () => Promise<void>;
+  readonly fail: () => Promise<void>;
+}
+
+function setup({ size = SIZE, maxLoadedParts = 100_000 } = {}) {
+  const station = new StationScene('plant', size);
+  const geometries = new GeometryCache([new ProceduralGeometryProvider()]);
+  const materials = new MaterialRegistry();
+  const parent = new Group();
+  const view = new SceneView(parent, { hover: '#fff', selection: '#fff' });
+  const camera = new PerspectiveCamera(45, 1, 0.1, 1000);
+  const open: Request[] = [];
+  const requested: string[] = [];
+  let mostOpen = 0;
+
+  const streamer = new SceneStreamer({
+    source: {
+      manifest: () => Promise.reject(new Error('unused')),
+      model: () => Promise.reject(new Error('unused')),
+      chunk: (id, _revision, signal) =>
+        new Promise<SceneChunk>((resolve, reject) => {
+          const finish = async (action: () => void) => {
+            open.splice(open.indexOf(request), 1);
+            action();
+            await flush();
+          };
+          const request: Request = {
+            id,
+            signal,
+            answer: () =>
+              finish(() => {
+                const chunk = station.chunk(id);
+                if (chunk) resolve(chunk);
+                else reject(new Error(`Unknown chunk ${id}`));
+              }),
+            fail: () =>
+              finish(() => {
+                reject(new Error('offline'));
+              }),
+          };
+          signal.addEventListener('abort', () => {
+            open.splice(open.indexOf(request), 1);
+            reject(new Error('aborted'));
+          });
+          open.push(request);
+          requested.push(id);
+          mostOpen = Math.max(mostOpen, open.length);
+        }),
+    },
+    view,
+    resources: { geometries, materials },
+    maxLoadedParts,
+    onProgress: () => {
+      update();
+    },
+  });
+  const update = () => streamer.update(camera, HEIGHT);
+  const look = async (target: Vector3, distance: number) => {
+    camera.position.copy(target).add(new Vector3(0, distance, 0.001));
+    camera.lookAt(target);
+    update();
+    await flush();
+  };
+  /** Answers all requests, including the ones that follow from the answers. */
+  const settle = async () => {
+    for (let next = open[0]; next; next = open[0]) await next.answer();
+  };
+  /** Visible boxes and part batches. */
+  const visible = () => {
+    let boxes = 0;
+    let parts = 0;
+    parent.traverse((object) => {
+      if (!(object instanceof InstancedMesh) || !object.visible) return;
+      if ((object as InstancedMesh).geometry.type === 'BoxGeometry') boxes += object.count;
+      else parts += object.count;
+    });
+    return { boxes, parts };
+  };
+  streamer.open(station.manifest());
+  return {
+    ...{ streamer, station, view, open, requested, update, look, settle, visible },
+    ...{ geometries, materials, mostOpen: () => mostOpen },
+  };
+}
+
+/** Lets promises continue, including those of geometry generation. */
+const flush = () => new Promise((resolve) => setTimeout(resolve));
+const joint = (system: number, index: number, size = SIZE) => {
+  const { x, y, z } = stationJointPosition(size, system, index);
+  return new Vector3(x, y, z);
+};
+
+describe('SceneStreamer', () => {
+  it('requests nothing while every system looks small', async () => {
+    const { look, open, visible, streamer } = setup();
+    await look(joint(1, 0), 400);
+    expect(open).toHaveLength(0);
+    expect(streamer.busy).toBe(false);
+    expect(visible()).toEqual({ boxes: 3, parts: 0 });
+  });
+
+  it('refines step by step from a system to its fasteners', async () => {
+    const { look, settle, requested, visible, view } = setup();
+    await look(joint(1, 0), 6);
+    await settle();
+    expect(requested).toEqual([systemChunkId(1)]);
+    expect(visible()).toEqual({ boxes: 2 + 4, parts: 0 });
+
+    await look(joint(1, 0), 0.6);
+    await settle();
+    expect(requested).toEqual([systemChunkId(1), jointChunkId(1, 0), fastenerChunkId(1, 0)]);
+    expect(visible()).toEqual({ boxes: 2 + 3, parts: JOINT_PARTS + FASTENERS });
+    expect(view.partCount).toBe(JOINT_PARTS + FASTENERS);
+  });
+
+  it('shows the box until everything that replaces it is ready', async () => {
+    const { look, open, visible } = setup();
+    await look(joint(0, 0), 6);
+    expect(visible().boxes).toBe(3);
+    await open[0]?.answer();
+    expect(visible().boxes).toBe(2 + 4);
+  });
+
+  it('never has more than four open requests and starts with the centre', async () => {
+    const size = { systems: 1, jointsPerSystem: 25 };
+    const { look, open, requested, settle, mostOpen } = setup({ size });
+    const center = joint(0, 12, size);
+    await look(center, 1.3);
+    await settle();
+    expect(requested[1]).toBe(jointChunkId(0, 12));
+    expect(mostOpen()).toBe(4);
+    expect(open).toHaveLength(0);
+    expect(new Set(requested).size).toBe(requested.length);
+  });
+
+  it('cancels requests that the camera no longer needs', async () => {
+    const { look, open, requested, settle, view } = setup();
+    await look(joint(0, 0), 6);
+    const [request] = open;
+    await look(joint(2, 0), 6);
+    expect(request?.signal.aborted).toBe(true);
+    expect(open.map(({ id }) => id)).toEqual([systemChunkId(2)]);
+    await settle();
+
+    // The cancelled chunk can be requested again.
+    await look(joint(0, 0), 6);
+    await settle();
+    expect(requested.filter((id) => id === systemChunkId(0))).toHaveLength(2);
+    expect(view.partCount).toBe(0);
+  });
+
+  it('ignores the answer to a cancelled request', async () => {
+    const { look, open, streamer, visible, station } = setup();
+    await look(joint(0, 0), 6);
+    const [request] = open;
+    streamer.close();
+    await request?.answer();
+    streamer.open(station.manifest());
+    expect(visible()).toEqual({ boxes: 3, parts: 0 });
+    expect(streamer.error).toBeNull();
+  });
+
+  it('switches back at a smaller size than it switched at', async () => {
+    const { look, settle, visible, requested } = setup();
+    // A system is about 1 m wide, so it reaches 120 pixels at about 8 m.
+    let refineAt = 15;
+    while (requested.length === 0) await look(joint(1, 0), (refineAt -= 0.1));
+    await settle();
+    expect(visible().boxes).toBe(6);
+    await look(joint(1, 0), refineAt * 1.15);
+    expect(visible().boxes).toBe(6);
+    await look(joint(1, 0), refineAt * 1.35);
+    expect(visible().boxes).toBe(3);
+
+    // The chunk is still in memory, so coming back needs no request.
+    await look(joint(1, 0), 6);
+    expect(visible().boxes).toBe(6);
+    expect(requested).toHaveLength(1);
+  });
+
+  it('removes what was out of view for the longest time, details first', async () => {
+    const { look, settle, streamer, geometries, view, requested } = setup({ maxLoadedParts: 80 });
+    for (const system of [0, 1, 2]) {
+      await look(joint(system, 0), 0.6);
+      await settle();
+    }
+    // Without the fasteners of the first joint, the rest is within the limit.
+    expect(streamer.loadedParts).toBe(3 * JOINT_PARTS + 2 * FASTENERS);
+    // The other joints are far away, so only their systems are shown as boxes.
+    expect(view.partCount).toBe(JOINT_PARTS + FASTENERS);
+    expect(geometries.size).toBe(5);
+
+    await look(joint(1, 0), 0.6);
+    expect(requested.filter((id) => id === fastenerChunkId(1, 0))).toHaveLength(1);
+    await look(joint(0, 0), 0.6);
+    await settle();
+    expect(requested.filter((id) => id === fastenerChunkId(0, 0))).toHaveLength(2);
+    expect(streamer.loadedParts).toBeLessThanOrEqual(80);
+  });
+
+  it('keeps the other parts after a failure and can try again', async () => {
+    const { look, open, settle, streamer, visible, requested } = setup();
+    await look(joint(1, 0), 0.6);
+    await open[0]?.answer();
+    await open[0]?.fail();
+    expect(streamer.error?.message).toBe('offline');
+    expect(streamer.busy).toBe(false);
+    expect(visible()).toEqual({ boxes: 6, parts: 0 });
+
+    streamer.retry();
+    await look(joint(1, 0), 0.6);
+    await settle();
+    expect(streamer.error).toBeNull();
+    expect(visible().parts).toBe(JOINT_PARTS + FASTENERS);
+    expect(requested.filter((id) => id === jointChunkId(1, 0))).toHaveLength(2);
+  });
+
+  it('releases everything when it is closed', async () => {
+    const { look, settle, streamer, geometries, materials, visible } = setup();
+    await look(joint(1, 0), 0.6);
+    await settle();
+    await look(joint(0, 0), 0.6);
+    streamer.close();
+    await flush();
+    expect(visible()).toEqual({ boxes: 0, parts: 0 });
+    expect(geometries.size).toBe(0);
+    expect(materials.size).toBe(0);
+  });
+});

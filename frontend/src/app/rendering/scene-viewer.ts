@@ -1,23 +1,26 @@
 import { Box3, Raycaster } from 'three';
 import { toError } from '../shared/to-error';
-import { Bounds, ChunkDescriptor, SceneManifest } from '../core/contracts/api';
+import { Bounds } from '../core/contracts/api';
 import { PointerInput, PointerPosition } from './engine/pointer-input';
 import { GraphicsBackend, ViewerEngine } from './engine/viewer-engine';
 import { GeometryCache } from './geometry/geometry-cache';
 import { ProceduralGeometryProvider } from './geometry/generators';
 import { ModelGeometryProvider } from './geometry/model-geometry-provider';
 import { MaterialRegistry } from './materials/material-registry';
-import { ChunkView } from './scene/chunk-view';
+import { toBox } from './scene/bounds';
 import { ScenePart } from './scene/instance-batch';
-import { HighlightColors, SceneHit, SceneView, toBox } from './scene/scene-view';
-import { limitConcurrency } from './streaming/concurrency';
+import { HighlightColors, SceneHit, SceneView } from './scene/scene-view';
 import { SceneSource, StaleSceneError } from './streaming/scene-source';
+import { SceneStreamer } from './streaming/scene-streamer';
 
-const MAX_CONCURRENT_REQUESTS = 4;
 const MAX_REVISION_RETRIES = 3;
+/** Enough for the complete sample station. Larger facilities are kept in memory in parts. */
+const MAX_LOADED_PARTS = 25_000;
 
 export interface SceneStatus {
+  /** `ready` means that everything the current view needs is shown. */
   readonly phase: 'loading' | 'ready' | 'failed';
+  /** Parts that are shown one by one. Assemblies that look small are shown as boxes. */
   readonly loadedParts: number;
   /** Zero until the overview is available. */
   readonly totalParts: number;
@@ -38,6 +41,8 @@ export interface SceneViewerOptions {
   readonly source: SceneSource;
   readonly backgroundColor: string;
   readonly highlightColors: HighlightColors;
+  /** Parts to keep in memory, including those outside the view. */
+  readonly maxLoadedParts?: number;
   /** False moves the camera without transitions. */
   readonly animate: boolean;
   readonly onStatus: (status: SceneStatus) => void;
@@ -58,12 +63,18 @@ export class SceneViewer {
   private readonly raycaster = new Raycaster();
   private readonly engine: ViewerEngine;
   private readonly view: SceneView;
+  private readonly streamer: SceneStreamer;
   private readonly pointer: PointerInput;
   private loading: AbortController | null = null;
   private hovered: SceneHit | null = null;
   private selected: Selection | null = null;
+  private clicked: Selection | null = null;
   private previewed = false;
-  private failedParts = 0;
+  private positioned = false;
+  private sceneBounds: Box3 | null = null;
+  private totalParts = 0;
+  private status: SceneStatus | null = null;
+  private readonly settled: (() => void)[] = [];
   /** The engine draws its first frame during construction, before anything can be picked. */
   private canPick = false;
 
@@ -78,26 +89,33 @@ export class SceneViewer {
         backgroundColor: options.backgroundColor,
         onContextChange: options.onContextChange,
         onFrame: () => {
-          if (this.canPick) this.updateHover();
+          if (!this.canPick) return;
+          this.stream();
+          this.updateHover();
         },
       },
       backend,
     );
-    this.view = new SceneView(
-      this.engine.content,
-      { geometries: this.geometries, materials: this.materials },
-      options.highlightColors,
-    );
+    this.view = new SceneView(this.engine.content, options.highlightColors);
+    this.streamer = new SceneStreamer({
+      source: options.source,
+      view: this.view,
+      resources: { geometries: this.geometries, materials: this.materials },
+      maxLoadedParts: options.maxLoadedParts ?? MAX_LOADED_PARTS,
+      onProgress: () => {
+        this.stream();
+      },
+    });
     this.pointer = new PointerInput(this.engine.canvas, {
       onHoverMove: this.engine.requestRender,
       onClick: ({ ndc }) => {
         const hit = this.pick(ndc);
-        this.select(hit && toSelection(hit));
+        this.clicked = hit && toSelection(hit);
+        this.select(this.clicked);
         options.onPin(hit);
       },
-      onDoubleClick: ({ ndc }) => {
-        const hit = this.pick(ndc);
-        const bounds = hit && this.view.boundsOf(hit);
+      onDoubleClick: () => {
+        const bounds = this.clicked && this.boundsOf(this.clicked);
         if (bounds) this.engine.rig.frame(bounds, { animate: options.animate });
       },
     });
@@ -109,27 +127,22 @@ export class SceneViewer {
     return { geometries: this.geometries.size, materials: this.materials.size };
   }
 
-  /** Loads the facility, or loads it again after a failure. */
+  /** Loads the facility from the beginning. Resolves when the first view is complete. */
   async load(): Promise<void> {
     this.loading?.abort();
     const loading = new AbortController();
     this.loading = loading;
     const { signal } = loading;
-    let totalParts: number | undefined;
     try {
       for (let retries = 0; ; retries++) {
-        totalParts = undefined;
-        this.reset();
-        this.report('loading', 0);
+        this.close();
+        this.report('loading');
         try {
-          const manifest = await this.options.source.manifest(signal);
+          await this.open(signal);
           signal.throwIfAborted();
-          totalParts = manifest.rootAssemblies.reduce(
-            (sum, { descendantPartCount }) => sum + descendantPartCount,
-            0,
-          );
-          await this.loadScene(manifest, totalParts, signal);
-          this.report('ready', totalParts);
+          if (this.streamer.error) throw this.streamer.error;
+          this.loading = null;
+          this.stream();
           return;
         } catch (error) {
           if (!(error instanceof StaleSceneError) || retries >= MAX_REVISION_RETRIES) throw error;
@@ -137,8 +150,18 @@ export class SceneViewer {
       }
     } catch (error) {
       if (signal.aborted) return;
-      loading.abort(); // Stop the remaining requests of this attempt.
-      this.report('failed', totalParts ?? 0, toError(error));
+      this.loading = null;
+      this.report('failed', toError(error));
+    }
+  }
+
+  /** Repeats what failed. Parts that are already shown stay. */
+  retry(): void {
+    if (this.sceneBounds) {
+      this.streamer.retry();
+      this.stream();
+    } else {
+      void this.load();
     }
   }
 
@@ -180,87 +203,99 @@ export class SceneViewer {
   destroy(): void {
     this.loading?.abort();
     this.canPick = false;
+    this.sceneBounds = null;
     this.pointer.dispose();
+    this.streamer.close();
     this.view.dispose();
     this.engine.destroy();
   }
 
-  private async loadScene(
-    manifest: SceneManifest,
-    totalParts: number,
-    signal: AbortSignal,
-  ): Promise<void> {
-    const bounds = toBox(manifest.bounds);
-    this.view.showProxies(manifest);
-    this.engine.rig.setRecommendedView(manifest.camera);
-    this.engine.contentChanged(bounds);
-    this.engine.rig.showOverview(false);
-    this.markSelection();
-    this.report('loading', totalParts);
-
-    const request = limitConcurrency(MAX_CONCURRENT_REQUESTS);
-    const loadChunk = async ({ id }: ChunkDescriptor, views: ChunkView[]): Promise<void> => {
-      const chunk = await request(() => {
-        signal.throwIfAborted();
-        return this.options.source.chunk(id, manifest.sceneRevision, signal);
-      });
-      const view = await ChunkView.create(chunk, {
-        geometries: this.geometries,
-        materials: this.materials,
-      });
-      views.push(view);
-      await settleAll(chunk.children.map((child) => loadChunk(child, views)));
-    };
-
-    const byAssembly = new Map<string, ChunkDescriptor[]>();
-    for (const chunk of manifest.rootChunks) {
-      byAssembly.set(chunk.assemblyId, [...(byAssembly.get(chunk.assemblyId) ?? []), chunk]);
-    }
-    await settleAll(
-      Array.from(byAssembly, async ([assemblyId, chunks]) => {
-        const views: ChunkView[] = [];
-        try {
-          await settleAll(chunks.map((chunk) => loadChunk(chunk, views)));
-          signal.throwIfAborted();
-        } catch (error) {
-          views.forEach((view) => {
-            view.dispose();
-          });
-          throw error;
-        }
-        this.view.activate(views, assemblyId);
-        this.failedParts += views.reduce((sum, view) => sum + view.failedParts, 0);
-        this.engine.contentChanged(bounds);
-        this.markSelection();
-        this.report('loading', totalParts);
-      }),
-    );
+  private async open(signal: AbortSignal): Promise<void> {
+    const manifest = await this.options.source.manifest(signal);
     signal.throwIfAborted();
-    this.view.removeProxies();
-    this.engine.contentChanged(bounds);
-  }
-
-  private reset(): void {
-    this.view.clear();
-    this.hovered = null;
-    this.failedParts = 0;
-    this.options.onHover(null, null);
-  }
-
-  private report(phase: SceneStatus['phase'], totalParts: number, error?: Error): void {
-    this.options.onStatus({
-      phase,
-      loadedParts: this.view.partCount,
-      totalParts,
-      failedParts: this.failedParts,
-      ...(error && { error }),
+    const { rig } = this.engine;
+    this.sceneBounds = toBox(manifest.bounds);
+    this.totalParts = manifest.rootAssemblies.reduce(
+      (sum, { descendantPartCount }) => sum + descendantPartCount,
+      0,
+    );
+    this.streamer.open(manifest);
+    rig.setRecommendedView(manifest.camera);
+    this.engine.contentChanged(this.sceneBounds);
+    // Keep the camera when the scene is loaded again because it changed.
+    if (!this.positioned) rig.showOverview(false);
+    this.positioned = true;
+    this.markSelection();
+    await new Promise<void>((resolve) => {
+      this.settled.push(resolve);
+      signal.addEventListener('abort', () => {
+        resolve();
+      });
+      this.stream();
     });
   }
 
+  /** Shows and requests what the camera needs now. */
+  private stream(): void {
+    if (!this.sceneBounds) return;
+    const { streamer } = this;
+    if (streamer.update(this.engine.rig.camera, this.engine.viewportHeight)) {
+      this.engine.contentChanged(this.sceneBounds);
+      this.markSelection();
+      // The highlighted object may have been replaced.
+      this.hovered = null;
+      if (!this.previewed) this.view.highlight('hover', null);
+    }
+    if (streamer.error instanceof StaleSceneError && !this.loading) {
+      void this.load();
+      return;
+    }
+    if (!streamer.busy)
+      this.settled.splice(0).forEach((resolve) => {
+        resolve();
+      });
+    if (streamer.error && !this.loading) this.report('failed', streamer.error);
+    else this.report(streamer.busy || this.loading ? 'loading' : 'ready');
+  }
+
+  private close(): void {
+    this.sceneBounds = null;
+    this.totalParts = 0;
+    this.settled.length = 0;
+    this.view.highlight('hover', null);
+    this.view.highlight('selection', null);
+    this.streamer.close();
+    this.hovered = null;
+    this.options.onHover(null, null);
+  }
+
+  private report(phase: SceneStatus['phase'], error?: Error): void {
+    const status = {
+      phase,
+      loadedParts: this.view.partCount,
+      totalParts: this.totalParts,
+      failedParts: this.view.failedParts,
+      ...(error && { error }),
+    };
+    const { status: previous } = this;
+    if (
+      previous?.phase === phase &&
+      previous.error === error &&
+      previous.loadedParts === status.loadedParts &&
+      previous.totalParts === status.totalParts &&
+      previous.failedParts === status.failedParts
+    ) {
+      return;
+    }
+    this.status = status;
+    this.options.onStatus(status);
+  }
+
+  /** Tints a loaded part, and outlines anything else whose bounds are known. */
   private markSelection(): void {
     const { selected } = this;
     const hit = selected?.kind === 'part' ? this.view.findPart(selected.id) : null;
-    const bounds = selected?.kind === 'assembly' ? this.boundsOf(selected) : null;
+    const bounds = selected && !hit ? this.boundsOf(selected) : null;
     if (bounds) this.view.outline('selection', bounds);
     else this.view.highlight('selection', hit);
     this.engine.requestRender();
@@ -289,13 +324,6 @@ export class SceneViewer {
     this.raycaster.setFromCamera(ndc, camera);
     return this.view.pick(this.raycaster);
   }
-}
-
-/** Waits for all tasks to finish, then fails with the first error. */
-async function settleAll(tasks: readonly Promise<void>[]): Promise<void> {
-  const results = await Promise.allSettled(tasks);
-  const failed = results.find((result) => result.status === 'rejected');
-  if (failed) throw failed.reason;
 }
 
 function toSelection(hit: SceneHit): Selection {
