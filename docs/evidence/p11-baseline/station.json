@@ -1,0 +1,91 @@
+{
+  "node": "v24.19.0",
+  "runs": 5,
+  "warmup": 1,
+  "results": [
+    {
+      "code": "KDH-001",
+      "id": "ba0835b7-82f3-30cc-ad72-67cf2ae59f36",
+      "revision": 2,
+      "verifiedParts": 10937,
+      "roots": 8,
+      "chunksPerRun": 46,
+      "manifest": {
+        "requests": 5,
+        "gzipResponses": 5,
+        "ms": {
+          "median": 4.002,
+          "p95": 9.189,
+          "max": 9.189
+        },
+        "wireBytes": {
+          "median": 1757,
+          "p95": 1757,
+          "max": 1757
+        },
+        "decodedBytes": {
+          "median": 7736,
+          "p95": 7736,
+          "max": 7736
+        }
+      },
+      "manifestAndRoots": {
+        "wireBytes": {
+          "median": 93773,
+          "p95": 93773,
+          "max": 93773
+        },
+        "decodedBytes": {
+          "median": 735901,
+          "p95": 735901,
+          "max": 735901
+        }
+      },
+      "allChunks": {
+        "requests": 230,
+        "gzipResponses": 230,
+        "ms": {
+          "median": 4.997,
+          "p95": 8.268,
+          "max": 16.007
+        },
+        "wireBytes": {
+          "median": 14475,
+          "p95": 19968,
+          "max": 20032
+        },
+        "decodedBytes": {
+          "median": 146896.5,
+          "p95": 232899,
+          "max": 234547
+        }
+      },
+      "detail": {
+        "requests": 230,
+        "gzipResponses": 230,
+        "ms": {
+          "median": 4.997,
+          "p95": 8.268,
+          "max": 16.007
+        },
+        "wireBytes": {
+          "median": 14475,
+          "p95": 19968,
+          "max": 20032
+        },
+        "decodedBytes": {
+          "median": 146896.5,
+          "p95": 232899,
+          "max": 234547
+        }
+      },
+      "largestChunkId": "4bd3e0e0-d7e4-3deb-b0d1-535b47b95c83",
+      "withinBudget": {
+        "manifestMax500KiB": true,
+        "manifestAndRootsMax500KiB": true,
+        "detailMedian250KiB": true,
+        "detailP95Within200ms": true
+      }
+    }
+  ]
+}
