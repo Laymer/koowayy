@@ -8,3 +8,4 @@
 !backend/.mvn/**
 !backend/mvnw
 !backend/pom.xml
+!contracts/geometry/*.schema.json

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "hex-bolt v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "threadDiameterMm",
+    "lengthMm",
+    "threadLengthMm",
+    "pitchMm",
+    "headAcrossFlatsMm",
+    "headHeightMm"
+  ],
+  "properties": {
+    "threadDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "lengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "threadLengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "pitchMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "headAcrossFlatsMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "headHeightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  }
+}

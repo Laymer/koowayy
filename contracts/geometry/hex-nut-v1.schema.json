@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "hex-nut v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "threadDiameterMm",
+    "heightMm",
+    "acrossFlatsMm",
+    "pitchMm"
+  ],
+  "properties": {
+    "threadDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "heightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "acrossFlatsMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "pitchMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  }
+}
