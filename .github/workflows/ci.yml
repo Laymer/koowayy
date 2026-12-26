@@ -142,6 +142,26 @@ jobs:
           docker compose up --wait --wait-timeout 240
           npm ci --prefix contracts
           scripts/check-station.sh
+      - name: Compare the six station views in pinned Chromium
+        id: visual
+        env:
+          E2E_BASE_URL: http://127.0.0.1:8080
+        run: |
+          set -o pipefail
+          npm --prefix e2e run test:visual -- --workers=1 --timeout=120000 \
+            --trace=off --reporter=github --output=test-results/visual | tee "$RUNNER_TEMP/visual.log"
+          # The session setup and all six comparisons must run, even on a wrong fixture.
+          grep -Eq '^[[:space:]]*7 passed ' "$RUNNER_TEMP/visual.log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && steps.visual.outcome == 'failure'
+        with:
+          name: station-view-differences
+          path: |
+            e2e/test-results/visual/**/*-actual.png
+            e2e/test-results/visual/**/*-diff.png
+            e2e/test-results/visual/**/*-expected.png
+          retention-days: 7
+          if-no-files-found: ignore
       - if: failure()
         run: docker compose ps --all
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
