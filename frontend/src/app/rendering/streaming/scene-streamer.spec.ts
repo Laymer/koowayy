@@ -144,6 +144,21 @@ describe('SceneStreamer', () => {
     expect(visible().boxes).toBe(2 + 4);
   });
 
+  it('hides the boxes of systems whose parts come with another system', async () => {
+    // One root chunk has the parts of every system, but there is a box for each system.
+    const { look, settle, streamer, station, visible } = setup();
+    const manifest = station.manifest();
+    streamer.open({ ...manifest, rootChunks: manifest.rootChunks.slice(1, 2) });
+    await look(joint(1, 0), 400);
+    expect(visible().boxes).toBe(3);
+    await look(joint(1, 0), 6);
+    expect(visible().boxes).toBe(3);
+    await settle();
+    expect(visible().boxes).toBe(4);
+    await look(joint(1, 0), 400);
+    expect(visible().boxes).toBe(3);
+  });
+
   it('never has more than four open requests and starts with the centre', async () => {
     const size = { systems: 1, jointsPerSystem: 25 };
     const { look, open, requested, settle, mostOpen } = setup({ size });

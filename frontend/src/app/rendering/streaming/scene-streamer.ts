@@ -57,6 +57,8 @@ export class SceneStreamer {
   private revision = 0;
   private layer: ProxyLayer | null = null;
   private roots: readonly ChunkGroup[] = [];
+  /** Root assemblies without a chunk. Their parts are in the chunks of other root assemblies. */
+  private shared: readonly string[] = [];
   private updates = 0;
   private openRequests = 0;
   private waiting = false;
@@ -89,6 +91,10 @@ export class SceneStreamer {
     );
     this.options.view.addProxies(this.layer);
     this.roots = groupChunks(manifest.rootChunks, this.layer, 0, 0);
+    const withChunk = new Set(manifest.rootChunks.map(({ assemblyId }) => assemblyId));
+    this.shared = manifest.proxies
+      .map(({ assemblyId }) => assemblyId)
+      .filter((assemblyId) => !withChunk.has(assemblyId));
   }
 
   close(): void {
@@ -152,6 +158,8 @@ export class SceneStreamer {
       if (group.active) group.children.forEach(visit);
     };
     this.roots.forEach(visit);
+    const complete = this.roots.length > 0 && this.roots.every(({ active }) => active);
+    for (const assemblyId of this.shared) this.layer?.setVisible(assemblyId, !complete);
 
     missing.sort((a, b) => b.priority - a.priority);
     for (const { group } of missing) {
