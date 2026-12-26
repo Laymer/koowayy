@@ -482,7 +482,7 @@ components:
       type: object
       additionalProperties: false
       description: Local position in metres and XYZ rotation in degrees relative to the parent. Bounds are in world space.
-      required: [id, plantId, parentAssemblyId, code, name, description, assemblyType, position, rotation, bounds, properties, sortOrder]
+      required: [id, plantId, parentAssemblyId, code, name, description, assemblyType, position, rotation, bounds, properties, sortOrder, directChildCount, descendantPartCount]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         plantId: { $ref: '#/components/schemas/Id' }
@@ -500,6 +500,8 @@ components:
         bounds: { $ref: '#/components/schemas/Bounds' }
         properties: { type: object, additionalProperties: true }
         sortOrder: { type: integer }
+        directChildCount: { type: integer, minimum: 0 }
+        descendantPartCount: { type: integer, minimum: 0 }
     Category:
       type: object
       additionalProperties: false
@@ -632,13 +634,16 @@ components:
     Occurrence:
       type: object
       additionalProperties: false
-      required: [id, plantId, parentAssemblyId, definitionId, instanceCode, failureProbability]
+      required: [id, plantId, parentAssemblyId, definitionId, instanceCode, failureProbability, plantName, parentAssemblyCode, parentAssemblyName]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         plantId: { $ref: '#/components/schemas/Id' }
         parentAssemblyId: { $ref: '#/components/schemas/Id' }
         definitionId: { $ref: '#/components/schemas/Id' }
         instanceCode: { type: string, minLength: 1 }
+        plantName: { type: string, minLength: 1 }
+        parentAssemblyCode: { type: string, minLength: 1 }
+        parentAssemblyName: { type: string, minLength: 1 }
         failureProbability: { $ref: '#/components/schemas/EffectiveProbability' }
     DefinitionPage:
       type: object

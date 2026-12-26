@@ -372,6 +372,8 @@ export interface components {
                 [key: string]: unknown;
             };
             sortOrder: number;
+            directChildCount: number;
+            descendantPartCount: number;
         };
         Category: {
             id: components["schemas"]["Id"];
@@ -478,6 +480,9 @@ export interface components {
             parentAssemblyId: components["schemas"]["Id"];
             definitionId: components["schemas"]["Id"];
             instanceCode: string;
+            plantName: string;
+            parentAssemblyCode: string;
+            parentAssemblyName: string;
             failureProbability: components["schemas"]["EffectiveProbability"];
         };
         DefinitionPage: {

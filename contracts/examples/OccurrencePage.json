@@ -7,6 +7,9 @@
       "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
       "plantId": "3f2b8c1e-5d4a-4f6b-9a7c-1e2d3c4b5a69",
       "parentAssemblyId": "a1b2c3d4-1111-4222-8333-444455556666",
+      "plantName": "Kőris District Heating Station",
+      "parentAssemblyCode": "SA-201",
+      "parentAssemblyName": "Safety assembly",
       "instanceCode": "PRV-201",
       "failureProbability": {
         "percent": 0.35,
