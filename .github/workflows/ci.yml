@@ -88,6 +88,12 @@ jobs:
           node-version: '26.15.1'
           cache: npm
           cache-dependency-path: e2e/package-lock.json
+      - name: Generate a disposable viewer for the integration job
+        run: |
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "KOOWAYY_VIEWER_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "E2E_PASSWORD=$password" >> "$GITHUB_ENV"
       - run: docker compose config --quiet
       - run: docker compose up --build --wait --wait-timeout 180
       - name: Test the deployed Angular shell in Chromium

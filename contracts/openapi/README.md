@@ -18,3 +18,12 @@ recompute nested world matrices. CI runs these checks on every PR.
 Failures use `application/problem+json`. A 401 indicates missing or expired
 authentication, or invalid credentials on login. A 403 indicates forbidden
 access or an invalid CSRF token. A scene 409 requires a new manifest.
+
+| HTTP status | Stable code | Client action |
+| --- | --- | --- |
+| 401 | INVALID_CREDENTIALS | Display the generic login error. |
+| 401 | AUTHENTICATION_REQUIRED | Clear private data and request sign-in. |
+| 403 | INVALID_CSRF_TOKEN | Fetch a fresh token before the next submission. |
+| 403 | ACCESS_DENIED | Keep the session and report forbidden access. |
+| 429 | LOGIN_THROTTLED | Wait for the Retry-After interval. |
+| 503 | SERVICE_UNAVAILABLE | Retry sign-in later. This does not count as a failed password. |

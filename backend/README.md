@@ -43,13 +43,13 @@ Check `http://127.0.0.1:8080/actuator/health/readiness` for database and
 application readiness. Liveness at `/actuator/health/liveness` is independent
 of database availability. When packaged with Angular, the runtime also
 serves the shell, its top-level routes and its JS, CSS and favicon.
-All other requests are denied until the authentication bundle lands.
+Engineering requests require a viewer session. Five failed logins in a rolling minute throttle further attempts from that client address on this application instance.
 
 The default runtime has Flyway disabled. For migration testing, activate
 `SPRING_PROFILES_ACTIVE=migrate` and supply separate
 `KOOWAYY_MIGRATION_USER` and `KOOWAYY_MIGRATION_PASSWORD` values.
 Set `SPRING_MAIN_WEB_APPLICATION_TYPE=none` to run migrations without
-starting the HTTP server. The first production schema migration is future work.
+starting the HTTP server. Supply KOOWAYY_VIEWER_PASSWORD only to that migration process for account provisioning. See the [local startup guide](../README.md).
 
 ## Implementation baseline
 
