@@ -1,14 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { signIn } from '../../support/login';
+import { openDeployment, useDeployment } from '../../support/facility';
 
-const password = process.env['E2E_PASSWORD'];
-const username = process.env['E2E_USERNAME'] ?? 'viewer';
-
-test.skip(!password, 'E2E_PASSWORD is not set');
+useDeployment();
 
 test('finds the eight M16 bolts of the joint with their own probabilities', async ({ page }) => {
+  await openDeployment(page, 'joint');
   await page.goto('/catalogue?q=M16');
-  await signIn(page, username, password ?? '');
   await page.getByRole('link', { name: 'Hex bolt M16' }).click();
 
   const occurrences = page.locator('kw-occurrence-list li');
