@@ -18,4 +18,4 @@ BENCH_METRICS=1 BENCH_RUNS=1 BENCH_WARMUP=0 node scripts/scene-benchmark.mjs "$E
 cd e2e
 npx playwright test --project=chromium --trace=off --reporter=github \
   --output="${RUNNER_TEMP:-$PWD/test-results}/station" --workers=1 --timeout=180000 \
-  tests/integrated/station.spec.ts
+  tests/integrated/station.spec.ts tests/integrated/parity.spec.ts

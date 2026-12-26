@@ -87,9 +87,16 @@ The last command also works with a [kind port forward](kubernetes.md).
 Set `E2E_BASE_URL` to the forwarded origin and supply the viewer password
 as above. Install the contracts and browser dependencies first. The script
 checks the live API, station part count, metrics and deployed Chromium
-journeys. Keep `e2e/.auth` private and remove the saved session after use.
-CI retains traces and HTML reports only for simulated tests with empty
-credentials.
+journeys, including refreshed deep links and the protected model checksum.
+The [deployment comparison](../e2e/DEPLOYMENT.md) explains how to replay
+a saved visit after an application restart. Run those two optional stages
+on disposable deployments. Keep `e2e/.auth` private and remove the saved
+session after use.
+
+Compose CI also compares six station views in a pinned browser container.
+See the [browser guide](../e2e/README.md) for reproduction. When a comparison
+fails, CI keeps the expected, actual and difference images for seven days.
+Only simulated tests with empty credentials may upload traces or HTML reports.
 
 ## Manage Compose
 
