@@ -104,7 +104,7 @@ These questions have implementation defaults and do not block development.
 |---|---|---|
 | Which GPU establishes the performance baseline? | Record the development machine's browser, GPU, resolution and driver during benchmarking | Phase 8 |
 | Which downloaded models are suitable? | Use the candidates in Section 10 after binary inspection and licence verification | Phase 5 |
-| Which source-code licence should be adopted? | Leave the project without a source-code licence until Laymer explicitly chooses one | Before public release |
+| Which source-code licence should be adopted? | Decided by Laymer on 26 December 2026: the project stays without a public licence | Decided |
 | Will the application eventually require per-plant access control? | Keep authorization behind a dedicated service | Future release |
 | Will CAD/BIM imports be needed? | Preserve stable identifiers and extensible geometry descriptors | Future release |
 | Will failure simulation use independent or dependent probabilities? | Store probabilities and periods without implementing simulation semantics | Future release |
@@ -1310,7 +1310,7 @@ For every candidate:
 
 A downloaded complete pump skid must never enter the catalogue as one indivisible physical component.
 
-If suitable housing geometry cannot be isolated, produce an original parameterized housing or original offline GLB. Keep at least one approved free model-file component in the sample facility.
+If suitable housing geometry cannot be isolated, produce an original parameterized housing or original offline GLB. The sample facility keeps at least one approved model-file component. Laymer dropped the requirement that it be freely licensed on 26 December 2026, so the original impeller is sufficient.
 
 ---
 

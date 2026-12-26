@@ -35,8 +35,9 @@ or a [local kind cluster](kubernetes.md).
 - Flyway 12.11.0 warns that PostgreSQL 19 is beyond the major versions
   it has verified. PostgreSQL 19.0 passed the migration and recovery tests.
 - The project has no public source licence. The original impeller is
-  approved for this sample and has no separate public licence. The
-  freely licensed model requirement remains open.
+  approved for this sample and has no public licence either. Laymer
+  confirmed this on 26 December 2026 and dropped the requirement for a
+  freely licensed model.
 
 ## Verification record
 
@@ -170,6 +171,7 @@ of driver memory after a context is lost.
       [#48](https://github.com/Laymer/koowayy/pull/48),
       [#49](https://github.com/Laymer/koowayy/pull/49) and
       [#50](https://github.com/Laymer/koowayy/pull/50).
-- [ ] Before publication, review the performance exceptions and decide on licensing.
-      Laymer has requested that the original impeller remain unlicensed.
+- [x] Decide on licensing. The project and the original impeller stay unlicensed.
+- [ ] Before publication, review the performance exceptions.
 - [ ] Obtain explicit authorization from Laymer before tagging or publishing.
+      On 26 December 2026 Laymer decided not to publish a release yet.
