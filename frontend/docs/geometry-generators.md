@@ -90,6 +90,22 @@ Connecting flanges that are cast onto equipment are part of it. Their bolting is
 - `pipe-clamp`: ears are `thicknessMm` thick and `earLengthMm` is measured from the outside of the
   body, so X reaches ±(innerDiameter / 2 + thickness + earLength).
 
+**Equipment**
+
+- `exchanger-frame`: `rodHoleCount` applies to each vertical edge. Hole _i_ is one
+  `rodHoleDiameterMm` from the edge at Y = (_i_ + ½) · height / count.
+- `pump-casing`: has no feet, because they are separate parts. Its lowest point is
+  axisHeight − the larger of the casing and suction flange radii, not Y = 0. A smaller
+  `axisHeightMm` than that radius is an error.
+- `electric-motor`: `axisHeightMm` is at least half of `frameDiameterMm`.
+- `pressure-relief-valve`, `pump-casing`: flanges must not collide. The bores are open at the
+  flanges and end inside the body.
+- `pressure-gauge`: the stem is narrower than the case and than 40% of the dial.
+- `exchanger-plate`: the pressed ribs appear from level 3.
+- Attachments: valve `stem` at (stemHeight, length / 2, 0). Motor `shaft` at the shaft tip and `base`
+  at (length / 2, 0, 0). Pump `shaft` at (casingWidth / 2, axisHeight, 0). Exchanger `front` and
+  `back` at half the height.
+
 **Structure and fasteners**
 
 - `support-bracket`: holes must not touch the gusset or the shelf. The `wall` attachment is at the
