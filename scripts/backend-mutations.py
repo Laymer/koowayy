@@ -24,6 +24,7 @@ class Mutation:
     replacement: str
     test: str
     assertion: str
+    failure_message: str = ""
 
 
 STARTUP = "KoowayyApplicationTest#startsAndMigratesPostgres19"
@@ -55,6 +56,7 @@ MUTATIONS = (
         "fixation.none()",
         STARTUP,
         "SessionChecks.verify(",
+        "Login reused the anonymous session identifier",
     ),
     Mutation(
         "scene/SceneQueries.java",
@@ -62,6 +64,7 @@ MUTATIONS = (
         'row.getLong("scene_revision") > revision',
         STARTUP,
         "SceneChecks.get(",
+        "expected HTTP 409 but received HTTP 404",
     ),
 )
 
@@ -111,6 +114,7 @@ def run_tests(backend, tests, mutant=None):
             or results[0].get("type")
             not in ("java.lang.AssertionError", "org.opentest4j.AssertionFailedError")
             or f"{PACKAGE}.{mutant.assertion}" not in (results[0].text or "")
+            or mutant.failure_message not in results[0].get("message", "")
         ):
             raise SystemExit(f"Unexpected failure for {mutant.source} ({test})")
         print(f"Killed {mutant.source} with {test}", flush=True)

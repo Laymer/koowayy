@@ -65,11 +65,17 @@ for (const [path, item] of Object.entries(paths)) {
       if (index < 0) throw new Error('Changed parameter at ' + location);
       additions.splice(index, 1);
     }
+    const queryNames = new Set([...(item.parameters ?? []), ...parameters]
+      .map(queryParameter).filter(p => p.in === 'query').map(p => p.name));
     for (const entry of additions) {
       const parameter = queryParameter(entry);
       if (parameter?.in !== 'query' || parameter.required) {
         throw new Error('Only optional query parameters may be added to ' + location);
       }
+      if (!parameter.name || queryNames.has(parameter.name)) {
+        throw new Error('Missing or duplicate query name at ' + location);
+      }
+      queryNames.add(parameter.name);
     }
   }
 }

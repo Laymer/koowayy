@@ -19,6 +19,7 @@ const original = {
   },
   paths: {
     '/plants': {
+      parameters: [{ name: 'sort', in: 'query' }],
       get: {
         parameters: [{ $ref: '#/components/parameters/page' }],
         responses: { 200: { description: 'Plant list' } },
@@ -82,6 +83,15 @@ for (const [name, change, error] of [
   ['remove method', (_, api) => delete api.paths['/plants'].get, /Missing operation/],
   ['remove response', (_, api) => delete api.paths['/plants'].get.responses[200], /Incompatible change/],
   ['remove query', (_, api) => delete api.paths['/plants'].get.parameters, /Changed parameter/],
+  ['duplicate referenced query', (_, api) => {
+    api.paths['/plants'].get.parameters.push({ name: 'page', in: 'query', schema: { type: 'string' } });
+  }, /duplicate query/],
+  ['shadow inherited query', (_, api) => {
+    api.paths['/plants'].get.parameters.push({ name: 'sort', in: 'query' });
+  }, /duplicate query/],
+  ['duplicate new query', (_, api) => {
+    api.paths['/plants'].get.parameters.push({ name: 'q', in: 'query' }, { name: 'q', in: 'query' });
+  }, /duplicate query/],
   ['require query', (_, api) => {
     api.components.parameters.limit = { name: 'limit', in: 'query', required: true };
     api.paths['/plants'].get.parameters.push({ $ref: '#/components/parameters/limit' });
