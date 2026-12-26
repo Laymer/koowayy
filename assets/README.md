@@ -25,8 +25,8 @@ and [pump skid](https://www.innerscene.com/tools/library/3d-parts/centrifugal-pu
 from plan section 10.3 were reviewed on 26 December 2026. The part page and the
 [library terms](https://www.innerscene.com/tools/library/terms) state CC0 1.0. The server answered
 the scripted download with a placeholder that says "Bulk downloads are not allowed", so nothing from
-the library is used here. A person can still download a part in the browser and add it with its
-record.
+the library is used here. Plan section 10.4 still asks for a free model with a verified licence.
+To close this gap, a person can download a part in the browser and add it with its record.
 
 ## Licences
 
@@ -39,3 +39,6 @@ models. Records of such models use `LicenseRef-koowayy-original`: no public lice
 2. Use metres, Y up, triangles, one embedded buffer and no external files. Remove hardware that is a
    separate catalogue part.
 3. Put the GLB and its record in `approved/` and run `npm test`.
+
+The database keeps a registered model and its record unchanged. For any later change, including an
+edit of `build-impeller.mjs`, use a new name and a new ID and keep the old files.
