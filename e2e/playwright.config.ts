@@ -11,6 +11,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: isCi,
   retries: isCi ? 1 : 0,
+  // CI draws WebGL in software on few cores, where the first 3D frame can take over five seconds.
+  timeout: isCi ? 60_000 : 30_000,
+  expect: { timeout: isCi ? 15_000 : 5_000 },
   reporter: isCi ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL,
