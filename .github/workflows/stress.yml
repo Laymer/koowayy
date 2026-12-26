@@ -51,6 +51,7 @@ jobs:
           const concurrent = require('./concurrent.json');
           assert.equal(single.requests, 440);
           assert.equal(concurrent.requests, 2200);
+          assert.match(single.firstCycleSha256, /^[0-9a-f]{64}$/);
           assert.equal(single.firstCycleSha256, concurrent.firstCycleSha256);
           JS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
