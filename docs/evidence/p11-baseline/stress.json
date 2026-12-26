@@ -1,0 +1,91 @@
+{
+  "node": "v24.19.0",
+  "runs": 5,
+  "warmup": 1,
+  "results": [
+    {
+      "code": "KDH-001",
+      "id": "ba0835b7-82f3-30cc-ad72-67cf2ae59f36",
+      "revision": 1,
+      "verifiedParts": 100000,
+      "roots": 10,
+      "chunksPerRun": 510,
+      "manifest": {
+        "requests": 5,
+        "gzipResponses": 5,
+        "ms": {
+          "median": 1.688,
+          "p95": 2.904,
+          "max": 2.904
+        },
+        "wireBytes": {
+          "median": 1403,
+          "p95": 1403,
+          "max": 1403
+        },
+        "decodedBytes": {
+          "median": 9850,
+          "p95": 9850,
+          "max": 9850
+        }
+      },
+      "manifestAndRoots": {
+        "wireBytes": {
+          "median": 29248,
+          "p95": 29248,
+          "max": 29248
+        },
+        "decodedBytes": {
+          "median": 240747,
+          "p95": 240747,
+          "max": 240747
+        }
+      },
+      "allChunks": {
+        "requests": 2550,
+        "gzipResponses": 2550,
+        "ms": {
+          "median": 2.864,
+          "p95": 3.92,
+          "max": 9.025
+        },
+        "wireBytes": {
+          "median": 8405.5,
+          "p95": 15158,
+          "max": 15208
+        },
+        "decodedBytes": {
+          "median": 68541.5,
+          "p95": 184292,
+          "max": 185093
+        }
+      },
+      "detail": {
+        "requests": 2500,
+        "gzipResponses": 2500,
+        "ms": {
+          "median": 2.909,
+          "p95": 3.925,
+          "max": 9.025
+        },
+        "wireBytes": {
+          "median": 11710.5,
+          "p95": 15158,
+          "max": 15208
+        },
+        "decodedBytes": {
+          "median": 123828.5,
+          "p95": 184292,
+          "max": 185093
+        }
+      },
+      "largestChunkId": "dc5fe673-3480-3861-a35d-f6f611152f36",
+      "withinBudget": {
+        "manifestMax500KiB": true,
+        "manifestAndRootsMax500KiB": true,
+        "detailMedian250KiB": true,
+        "detailP95Within200ms": true
+      }
+    }
+  ]
+}

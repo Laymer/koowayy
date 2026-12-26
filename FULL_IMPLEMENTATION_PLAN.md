@@ -2611,7 +2611,7 @@ The commands become available as their respective implementation phases merge.
 
 - Run unit, contract and static checks on each PR.
 - Run integrated Chromium journeys on application changes.
-- Run Firefox and WebKit authentication and catalogue coverage on the main branch.
+- Run Firefox and WebKit authentication and catalogue coverage on PRs and main.
 - Run full visual regression checks against a pinned rendering environment.
 - Run the stress fixture on a scheduled or manually initiated benchmark workflow.
 - Run Kubernetes installation checks on deployment changes and release candidates.
@@ -2754,6 +2754,12 @@ Start each wave from the same verified commit on `main`. Work in the two columns
 | 13 | P08-C01 security and persistence | P08-F01 journeys, P08-F02 visual and hardware benchmarks | Integrated acceptance |
 | 14 | P09-C01 Kubernetes deployment | P09-F01 environment parity | Both deployments work |
 | 15 | P10-C01 documentation and recovery | P10-F01 visual polish and walkthrough | Release candidate |
+| 16 | P11-C01 regression checks | P11-F01 browser and coverage checks | Verified baselines and required PR checks |
+| 17 | P11-C02 bounded publication | P11-F02 architecture | Million-part inventory and atomic publication |
+| 18 | P11-C03 scene delivery | P11-F03 rendering and cache | Navigation, picking and resource budgets |
+| 19 | P11-C04 high availability | P11-F04 recovery | Repeated failover and session continuity |
+| 20 | P11-C05 operational security | P11-F05 browser security | Security evidence and runbooks |
+| 21 | P11-C06 qualification | P11-F06 qualification | Independent integrated acceptance |
 
 ### 19.3 Critical path
 

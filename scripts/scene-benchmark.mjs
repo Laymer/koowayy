@@ -1,4 +1,5 @@
 // Run with Node.js. See docs/scene-benchmark.md for setup and metric definitions.
+import { verifyFixture } from './fixture.mjs';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import https from 'node:https';
@@ -153,6 +154,7 @@ async function benchmark(plant) {
     largestChunkId: chunks.toSorted((a, b) => b.wireBytes - a.wireBytes)[0]?.id,
     withinBudget: {
       manifestMax500KiB: manifest.wireBytes.max <= 500 * 1024,
+      manifestAndRootsMax500KiB: measured.every(pass => pass.initial.wireBytes <= 500 * 1024),
       detailMedian250KiB: detail && detail.wireBytes.median <= 250 * 1024,
       detailP95Within200ms: detail && detail.ms.p95 <= 200,
     },
@@ -183,6 +185,7 @@ async function csrf() {
 await request('auth/login', await csrf(), new URLSearchParams({ username, password }).toString());
 try {
   const { data } = await request('plants');
+  if (process.env.BENCH_FIXTURE !== undefined) verifyFixture(data, process.env.BENCH_FIXTURE);
   const plants = data.filter(p => !selector || p.code === selector || p.id === selector);
   assert(plants.length, 'No matching plants');
   const results = [];

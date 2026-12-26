@@ -1,21 +1,10 @@
 name: Kubernetes installation
 
 on:
-  pull_request:
-    paths:
-      - .github/workflows/kind.yml
-      - .dockerignore
-      - infrastructure/docker/**
-      - infrastructure/kubernetes/**
-      - scripts/kind*.sh
-      - scripts/check-station.sh
-      - scripts/scene-benchmark.mjs
-      - contracts/**
-      - assets/approved/**
-      - backend/src/main/**
-      - backend/pom.xml
-      - backend/.mvn/**
-      - backend/mvnw
+  workflow_call:
+    outputs:
+      installation:
+        value: ${{ jobs.installation.outputs.verified }}
   push:
     tags: ['v*-rc*']
   release:
@@ -31,6 +20,8 @@ concurrency:
 
 jobs:
   installation:
+    outputs:
+      verified: ${{ steps.verified.outcome }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
@@ -96,3 +87,5 @@ jobs:
         run: |
           rm -f "$RUNNER_TEMP/koowayy.dump"
           kind delete cluster --name "$KOOWAYY_CLUSTER"
+      - id: verified
+        run: echo "Checks passed"
