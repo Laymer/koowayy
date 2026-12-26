@@ -4,6 +4,7 @@ import {
   expectSoundMesh,
   generate,
   geometryOf,
+  grooveVolumeMm3,
   rayHits,
   volumeMm3,
 } from './testing';
@@ -193,7 +194,8 @@ describe.each(Object.entries<Case>(CASES))('%s generator', (_, expected) => {
         ? Math.min(0.02, expected.coarse)
         : expected.coarse
       : exact;
-    expect(Math.abs(measured / expected.volume - 1)).toBeLessThan(tolerance);
+    const grooves = generator === 'socket-screw' && level === 4 ? grooveVolumeMm3(16, 2, 44) : 0;
+    expect(Math.abs(measured / (expected.volume - grooves) - 1)).toBeLessThan(tolerance);
   });
 
   it('has the specified attachments', async () => {

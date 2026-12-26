@@ -7,6 +7,7 @@ import {
   Generator,
   GeneratorGroup,
 } from './generator';
+import { threadedShank } from './hardware';
 import { readParameters, requireThat } from './parameters';
 import { circle, hexagon, Outline, prism } from './prism';
 import { box, combine, Y_TO_X, Y_TO_Z } from './solids';
@@ -335,7 +336,12 @@ const socketScrew: Generator = (parameters, level) => {
       combine([
         prism(head, [socket], socketFloor, p.headHeightMm),
         prism(head, [], 0, socketFloor),
-        prism(circle(p.threadDiameterMm / 2, circleSegments(level) / 2), [], -p.lengthMm, 0),
+        threadedShank(
+          { diameter: p.threadDiameterMm, pitch: p.pitchMm, threadLength: p.threadLengthMm },
+          -p.lengthMm,
+          0,
+          level,
+        ),
       ]),
     ),
     attachments: [axisAttachment('bearing', 0, false), axisAttachment('tip', -p.lengthMm, false)],
@@ -348,7 +354,12 @@ const threadedRod: Generator = (parameters, level) => {
   requireThat(p.pitchMm < p.threadDiameterMm, 'the pitch is larger than the thread');
   return {
     geometry: fromMillimetres(
-      prism(circle(p.threadDiameterMm / 2, circleSegments(level) / 2), [], 0, p.lengthMm),
+      threadedShank(
+        { diameter: p.threadDiameterMm, pitch: p.pitchMm, threadLength: p.lengthMm },
+        0,
+        p.lengthMm,
+        level,
+      ),
     ),
     attachments: [axisAttachment('start', 0, false), axisAttachment('end', p.lengthMm, true)],
   };

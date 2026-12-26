@@ -97,3 +97,6 @@ Connecting flanges that are cast onto equipment are part of it. Their bolting is
 - `stair-tread`: `barCount` is at least 2.
 - `socket-screw`: `socketDepthMm` is less than `headHeightMm`.
 - All threads: `pitchMm` is less than `threadDiameterMm`.
+- `hex-bolt`, `hex-nut`: level 4 cuts the corners of the head. Lower levels show a plain hexagon.
+- `hex-bolt`, `socket-screw`, `threaded-rod`: level 4 cuts grooves along `threadLengthMm`, drawn as
+  separate rings. Threads with more than 40 turns stay smooth.

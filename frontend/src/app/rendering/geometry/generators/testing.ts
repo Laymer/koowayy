@@ -100,3 +100,13 @@ export function rayHits(
   const ray = new Raycaster(origin, new Vector3(...direction).normalize());
   return ray.intersectObject(new Mesh(geometry, new MeshBasicMaterial())).length > 0;
 }
+
+/** Metal that the thread grooves remove from a shank, in cubic millimetres. */
+export function grooveVolumeMm3(
+  diameterMm: number,
+  pitchMm: number,
+  threadLengthMm: number,
+): number {
+  const depth = 0.54 * pitchMm;
+  return Math.PI * threadLengthMm * ((diameterMm / 2) * depth - depth ** 2 / 3);
+}
