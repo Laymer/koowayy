@@ -2,7 +2,8 @@
   "name": "koowayy-contracts",
   "private": true,
   "scripts": {
-    "test": "node validate.mjs && node transforms.mjs"
+    "test": "node validate.mjs && node transforms.mjs",
+    "test:live": "node live.mjs"
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "13.1.0",

@@ -9,6 +9,11 @@ on:
       - infrastructure/kubernetes/**
       - scripts/kind*.sh
       - scripts/scene-benchmark.mjs
+      - contracts/live.mjs
+      - contracts/openapi/**
+      - backend/src/main/java/**/catalogue/**
+      - backend/src/main/java/**/scene/**
+      - backend/src/main/java/**/authorization/**
       - backend/src/main/resources/application*.properties
       - backend/src/main/resources/db/migration/**
   push:
@@ -70,7 +75,9 @@ jobs:
           trap 'kill -- "-$forward" 2>/dev/null || true' EXIT
           curl -fsS --retry 15 --retry-delay 2 --retry-connrefused --max-time 5 \
             http://127.0.0.1:8080/actuator/health/readiness
-          BENCH_RUNS=1 BENCH_WARMUP=0 node scripts/scene-benchmark.mjs http://127.0.0.1:8080
+          npm ci --prefix contracts
+          E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD="$KOOWAYY_VIEWER_PASSWORD" npm --prefix contracts run test:live
+          BENCH_METRICS=1 BENCH_RUNS=1 BENCH_WARMUP=0 node scripts/scene-benchmark.mjs http://127.0.0.1:8080
       - name: Report workload status on failure
         if: failure() && steps.tools.outcome == 'success'
         run: |
