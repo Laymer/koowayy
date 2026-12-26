@@ -37,11 +37,30 @@ jobs:
             throw Error('Stress fixture failed coverage, revision or transfer budgets');
           }
           JS
+      - name: Compare catalogue and scene responses across authenticated sessions
+        env:
+          BENCH_FIXTURE: stress
+        run: |
+          BENCH_VIEWERS=1 BENCH_WARMUP=12 BENCH_RUNS=40 \
+            node scripts/navigation-benchmark.mjs http://127.0.0.1:8080 > single.json
+          BENCH_VIEWERS=20 BENCH_WARMUP=2 BENCH_RUNS=10 \
+            node scripts/navigation-benchmark.mjs http://127.0.0.1:8080 > concurrent.json
+          node - <<'JS'
+          const assert = require('node:assert/strict');
+          const single = require('./single.json');
+          const concurrent = require('./concurrent.json');
+          assert.equal(single.requests, 440);
+          assert.equal(concurrent.requests, 2200);
+          assert.equal(single.firstCycleSha256, concurrent.firstCycleSha256);
+          JS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: stress-traversal
-          path: stress.json
+          path: |
+            stress.json
+            single.json
+            concurrent.json
           retention-days: 30
       - if: always()
         run: docker compose down --volumes

@@ -1,0 +1,5 @@
+fixture,build,parts,chunks,first_ms,mean_ms,decode_mean_ms,detail_p95_ms,manifest_and_roots_max_bytes
+station,base,10937,46,502.289956,237.748,22.428,7.167,93768
+station,ours,10937,46,461.10436799999997,242.232,23.008,7.681,93768
+stress,base,100000,510,3105.537006,2269.978,286.326,5.922,29248
+stress,ours,100000,510,2838.076533,2031.105,248.196,5.914,29248
