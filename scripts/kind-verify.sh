@@ -11,9 +11,12 @@ image_name() {
 before=$(database_snapshot)
 test -n "$before"
 old_uid=$(k get pod postgres-0 -o jsonpath='{.metadata.uid}')
+test -n "$old_uid"
 k delete pod postgres-0 --wait --timeout=120s
 k rollout status statefulset/postgres --timeout=180s
-test "$old_uid" != "$(k get pod postgres-0 -o jsonpath='{.metadata.uid}')"
+new_uid=$(k get pod postgres-0 -o jsonpath='{.metadata.uid}')
+test -n "$new_uid"
+test "$old_uid" != "$new_uid"
 test "$before" = "$(database_snapshot)"
 echo 'PostgreSQL replacement preserved identity, inventory and revision.'
 # Only replace a single ready application pod. A selector with no matches
