@@ -7,6 +7,7 @@ import { SceneSource, StaleSceneError } from '../../rendering/streaming/scene-so
 export function apiSceneSource(api: ApiClient, plantId: string): SceneSource {
   return {
     manifest: (signal) => request(api.get('/plants/{id}/scene', { path: { id: plantId } }), signal),
+    model: (url) => firstValueFrom(api.download(url)),
     chunk: async (chunkId, revision, signal) => {
       try {
         return await request(

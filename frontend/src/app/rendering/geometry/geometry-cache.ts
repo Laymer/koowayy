@@ -48,7 +48,7 @@ export class GeometryCache {
       throw new Error(
         descriptor.type === 'GENERATED'
           ? `Unsupported geometry generator: ${descriptor.generator} v${String(descriptor.version)}`
-          : 'Model files are not supported',
+          : `Unsupported model file: ${descriptor.url}`,
       );
     }
     return provider.resolve(descriptor, level);

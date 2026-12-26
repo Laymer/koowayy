@@ -1,0 +1,17 @@
+{
+  "name": "koowayy-asset-tools",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node build-impeller.mjs",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "gltf-validator": "2.0.0-dev.3.10",
+    "three": "0.188.0"
+  }
+}
