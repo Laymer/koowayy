@@ -1,0 +1,33 @@
+@if (plant.error(); as error) {
+  <div class="kw-page">
+    <h1>Facility</h1>
+    <kw-request-error [error]="error" (retry)="plant.reload()" />
+  </div>
+} @else if (plant.hasValue()) {
+  <h1>{{ plant.value().name }}</h1>
+  @if (webgl.supported) {
+    <div class="workspace">
+      <kw-scene-viewport
+        [plantId]="plantId()"
+        [partId]="partId()"
+        (pinned)="pin($event)"
+        (selectionChange)="selection.set($event)"
+      />
+      @if (selection(); as hit) {
+        @if (hit.kind === 'part') {
+          <aside aria-label="Selected part">
+            <button type="button" class="kw-button" (click)="pin(null)">Close details</button>
+            <kw-part-inspector [part]="hit.part" [categories]="categories()" />
+          </aside>
+        }
+      }
+    </div>
+  } @else {
+    <p class="kw-page">
+      The 3D view is not available in this browser. The
+      <a routerLink="/catalogue">catalogue</a> shows all components.
+    </p>
+  }
+} @else {
+  <p class="kw-page kw-muted" role="status">Loading facility…</p>
+}

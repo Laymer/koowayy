@@ -28,3 +28,9 @@ nav {
   justify-content: space-between;
   margin-top: var(--kw-space-2);
 }
+
+.place {
+  display: block;
+  color: var(--kw-color-text-muted);
+  font-size: var(--kw-text-xs);
+}

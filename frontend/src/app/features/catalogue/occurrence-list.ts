@@ -1,5 +1,6 @@
 import { Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
 import { ApiClient } from '../../core/http/api-client';
 import { FailureProbability } from '../../shared/failure-probability/failure-probability';
 import { formatNumber } from '../../shared/format/format';
@@ -9,7 +10,7 @@ import { RequestError } from '../../shared/request-error/request-error';
 /** Physical parts that use one catalogue definition. */
 @Component({
   selector: 'kw-occurrence-list',
-  imports: [FailureProbability, RequestError],
+  imports: [FailureProbability, RequestError, RouterLink],
   templateUrl: './occurrence-list.html',
   styleUrl: './occurrence-list.css',
 })

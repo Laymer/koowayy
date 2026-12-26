@@ -33,7 +33,9 @@ type GetOptions<P extends GetPath> = ([PathParameters<P>] extends [never]
   : { readonly path: PathParameters<P> }) &
   ([QueryParameters<P>] extends [never]
     ? { readonly query?: never }
-    : { readonly query?: QueryParameters<P> });
+    : Partial<QueryParameters<P>> extends QueryParameters<P>
+      ? { readonly query?: QueryParameters<P> }
+      : { readonly query: QueryParameters<P> });
 
 type GetArguments<P extends GetPath> = [PathParameters<P>] extends [never]
   ? [options?: GetOptions<P>]

@@ -6,6 +6,8 @@ const MAX_PIXEL_RATIO = 2;
 
 export interface ViewerEngineOptions {
   readonly backgroundColor: string;
+  /** Runs once per frame, after the camera moved and before drawing. */
+  readonly onFrame?: () => void;
   /** Reports loss and recovery of the graphics context. */
   readonly onContextChange?: (available: boolean) => void;
 }
@@ -32,7 +34,7 @@ export class ViewerEngine {
   readonly content = new Group();
   readonly rig: CameraRig;
 
-  private readonly canvas = document.createElement('canvas');
+  readonly canvas = document.createElement('canvas');
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
   private readonly lighting: Lighting;
@@ -104,6 +106,7 @@ export class ViewerEngine {
     // Clear this first: a camera that is still moving requests the next frame during update().
     this.frameRequest = null;
     this.rig.update();
+    this.options.onFrame?.();
     this.renderer.render(this.scene, this.rig.camera);
   };
 
