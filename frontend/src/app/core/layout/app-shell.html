@@ -6,9 +6,15 @@
     <a routerLink="/plants" routerLinkActive="active" ariaCurrentWhenActive="page">Facilities</a>
     <a routerLink="/catalogue" routerLinkActive="active" ariaCurrentWhenActive="page">Catalogue</a>
   </nav>
+  @if (user(); as user) {
+    <div class="account">
+      <span class="username">{{ user.username }}</span>
+      <button type="button" [attr.aria-disabled]="signingOut()" (click)="signOut()">
+        Sign out
+      </button>
+    </div>
+  }
 </header>
-
-<kw-error-banner />
 
 @if (!webgl.supported) {
   <p class="notice" role="note">

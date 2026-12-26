@@ -1,61 +1,224 @@
-import { ErrorHandler, Provider } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ErrorHandler } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router, Routes } from '@angular/router';
 import { App } from './app';
 import { appConfig } from './app.config';
+import { routes } from './app.routes';
+import { WebglCapability } from './rendering/diagnostics/webgl-capability';
 import { WEBGL_CAPABILITY } from './core/configuration/webgl-capability.token';
+import { User } from './core/contracts/api';
 import { UNEXPECTED_ERROR_MESSAGE } from './core/errors/global-error-handler';
+import { ApiClient } from './core/http/api-client';
 
-const webgl = (supported: boolean): Provider => ({
-  provide: WEBGL_CAPABILITY,
-  useValue: supported ? { supported, maxTextureSize: 16384, maxSamples: 8 } : { supported },
-});
-
-async function render(url: string, supported = true) {
-  TestBed.configureTestingModule({ providers: [...appConfig.providers, webgl(supported)] });
-  const fixture = TestBed.createComponent(App);
-  await TestBed.inject(Router).navigateByUrl(url);
-  await fixture.whenStable();
-  return { fixture, element: fixture.nativeElement as HTMLElement };
-}
+const viewer: User = {
+  id: '9287cf4d-40fd-4a56-9fb0-bee18f8423cd',
+  username: 'viewer',
+  roles: ['VIEWER'],
+};
+const unauthorized = { status: 401, statusText: 'Unauthorized' };
 
 describe('App', () => {
+  let fixture: ComponentFixture<App>;
+  let http: HttpTestingController;
+  let router: Router;
+
+  const element = () => fixture.nativeElement as HTMLElement;
+  const text = (selector: string) => element().querySelector(selector)?.textContent.trim();
+
+  /** Lets promises, navigation and rendering finish. whenStable() would wait for open requests. */
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) {
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    }
+  };
+
+  const answer = async (url: string, body: object | null, failure?: typeof unauthorized) => {
+    http.expectOne(`/api/v1${url}`).flush(body, failure);
+    await settle();
+  };
+
+  const open = async (url: string, webgl: WebglCapability = { supported: false }) => {
+    TestBed.configureTestingModule({
+      providers: [
+        ...appConfig.providers,
+        provideHttpClientTesting(),
+        { provide: WEBGL_CAPABILITY, useValue: webgl },
+      ],
+    });
+    fixture = TestBed.createComponent(App);
+    http = TestBed.inject(HttpTestingController);
+    router = TestBed.inject(Router);
+    void router.navigateByUrl(url);
+    await settle();
+  };
+
+  const submit = async (username: string, password: string) => {
+    for (const [id, value] of Object.entries({ username, password })) {
+      const input = element().querySelector<HTMLInputElement>(`#${id}`);
+      if (!input) throw new Error(`missing ${id}`);
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    }
+    element().querySelector<HTMLButtonElement>('button[type=submit]')?.click();
+    await settle();
+  };
+
+  // Load every page up front, so that no test depends on how long the first import takes.
+  beforeAll(async () => {
+    const load = async (list: Routes): Promise<void> => {
+      for (const route of list) {
+        await route.loadComponent?.();
+        await load(route.children ?? []);
+      }
+    };
+    await load(routes);
+  });
+
+  afterEach(() => {
+    http.verify();
+  });
+
   it.each([
     ['/', 'Facilities'],
     ['/plants', 'Facilities'],
     ['/catalogue', 'Catalogue'],
-    ['/unknown', 'Page not found'],
-  ])('routes %s to the %s page', async (url, heading) => {
-    const { element } = await render(url);
-    expect(element.querySelector('h1')?.textContent).toBe(heading);
+  ])('restores the session and opens %s', async (url, heading) => {
+    await open(url);
+    expect(text('h1')).toBeUndefined();
+    await answer('/auth/me', viewer);
+    expect(text('h1')).toBe(heading);
+    expect(text('.username')).toBe('viewer');
   });
 
-  it('explains missing WebGL 2 support', async () => {
-    const { element } = await render('/', false);
-    expect(element.querySelector('[role=note]')?.textContent).toContain('WebGL 2 is unavailable');
+  it('shows unknown addresses as not found', async () => {
+    await open('/unknown');
+    expect(text('h1')).toBe('Page not found');
   });
 
-  it('shows no WebGL notice in a capable browser', async () => {
-    const { element } = await render('/');
-    expect(element.querySelector('[role=note]')).toBeNull();
+  it('asks anonymous users to sign in, then returns to the requested page', async () => {
+    await open('/catalogue');
+    await answer('/auth/me', null, unauthorized);
+    expect(router.url).toBe('/login?returnUrl=%2Fcatalogue');
+
+    await submit('viewer', 'correct');
+    expect(text('button[type=submit]')).toBe('Signing in…');
+    await answer('/auth/csrf', { headerName: 'X-XSRF-TOKEN', token: 't' });
+    await answer('/auth/login', viewer);
+    expect(router.url).toBe('/catalogue');
+  });
+
+  it('checks for empty fields without contacting the server', async () => {
+    await open('/login');
+    await answer('/auth/me', null, unauthorized);
+    await submit('', '');
+    expect(text('#username-error')).toBe('Enter your username.');
+    expect(text('#password-error')).toBe('Enter your password.');
+    expect(element().querySelector('#username')?.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it.each([
+    [401, 'The username or password is incorrect.'],
+    [429, 'Too many attempts. Wait a moment, then try again.'],
+    [503, 'koowayy cannot be reached. Try again in a moment.'],
+    [500, 'Sign-in failed. Try again.'],
+  ])('explains login failure %d and clears the password', async (status, message) => {
+    await open('/login');
+    await answer('/auth/me', null, unauthorized);
+    await submit('viewer', 'wrong');
+    await answer('/auth/csrf', { headerName: 'X-XSRF-TOKEN', token: 't' });
+    await answer('/auth/login', null, { status, statusText: 'Failure' });
+
+    expect(text('form [role=alert]')).toBe(message);
+    expect(element().querySelector<HTMLInputElement>('#password')?.value).toBe('');
+    expect(element().querySelector<HTMLInputElement>('#username')?.value).toBe('viewer');
+    expect(text('#password-error')).toBe('');
+    expect(router.url).toBe('/login');
+  });
+
+  it('offers a retry when the session cannot be checked', async () => {
+    await open('/catalogue');
+    await answer('/auth/me', null, { status: 503, statusText: 'Unavailable' });
+    // The login page asks again, because the answer is still unknown.
+    await answer('/auth/me', null, { status: 503, statusText: 'Unavailable' });
+    expect(text('.notice')).toContain('cannot be reached');
+
+    element().querySelector<HTMLAnchorElement>('.notice a')?.click();
+    await settle();
+    await answer('/auth/me', viewer);
+    expect(router.url).toBe('/catalogue');
+  });
+
+  it('keeps signed-in users away from the login page', async () => {
+    await open('/login');
+    await answer('/auth/me', viewer);
+    expect(router.url).toBe('/plants');
+  });
+
+  it('signs out', async () => {
+    await open('/plants');
+    await answer('/auth/me', viewer);
+    element().querySelector<HTMLButtonElement>('.account button')?.click();
+    await settle();
+    await answer('/auth/csrf', { headerName: 'X-XSRF-TOKEN', token: 't' });
+    await answer('/auth/logout', null);
+    expect(router.url).toBe('/login');
+    expect(text('.notice')).toBeUndefined();
+  });
+
+  it('says so when signing out fails', async () => {
+    await open('/plants');
+    await answer('/auth/me', viewer);
+    element().querySelector<HTMLButtonElement>('.account button')?.click();
+    await settle();
+    await answer('/auth/csrf', null, { status: 500, statusText: 'Error' });
+    expect(router.url).toBe('/plants');
+    expect(text('kw-error-banner')).toContain('You are still signed in.');
+  });
+
+  it('returns to the login page once when the session expires', async () => {
+    await open('/catalogue');
+    await answer('/auth/me', viewer);
+    const api = TestBed.inject(ApiClient);
+    const failures: unknown[] = [];
+    const onError = { error: (error: unknown) => failures.push(error) };
+    api.get('/plants').subscribe(onError);
+    api.get('/catalogue/materials').subscribe(onError);
+    http.expectOne('/api/v1/plants').flush(null, unauthorized);
+    http.expectOne('/api/v1/catalogue/materials').flush(null, unauthorized);
+    await settle();
+
+    expect(failures).toHaveLength(2);
+    expect(router.url).toBe('/login?reason=expired&returnUrl=%2Fcatalogue');
+    expect(text('.notice')).toContain('Your session has expired.');
+  });
+
+  it('explains missing WebGL 2 support only when it is missing', async () => {
+    await open('/plants');
+    await answer('/auth/me', viewer);
+    expect(text('[role=note]')).toContain('WebGL 2 is unavailable');
+
+    TestBed.resetTestingModule();
+    await open('/plants', { supported: true, maxTextureSize: 16384, maxSamples: 8 });
+    await answer('/auth/me', viewer);
+    expect(text('[role=note]')).toBeUndefined();
   });
 
   it('presents unhandled errors safely and lets the user dismiss them', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { fixture, element } = await render('/');
+    await open('/unknown');
     const error = new Error('secret internal detail');
-
     TestBed.inject(ErrorHandler).handleError(error);
-    await fixture.whenStable();
+    await settle();
 
-    const alert = element.querySelector('[role=alert]');
-    expect(alert?.textContent).toContain(UNEXPECTED_ERROR_MESSAGE);
-    expect(alert?.textContent).not.toContain('secret internal detail');
+    expect(text('kw-error-banner')).toContain(UNEXPECTED_ERROR_MESSAGE);
+    expect(text('kw-error-banner')).not.toContain('secret internal detail');
     expect(consoleError).toHaveBeenCalledWith(error);
 
-    alert?.querySelector('button')?.click();
-    await fixture.whenStable();
-    expect(alert?.textContent).not.toContain(UNEXPECTED_ERROR_MESSAGE);
+    element().querySelector<HTMLButtonElement>('kw-error-banner button')?.click();
+    await settle();
+    expect(text('kw-error-banner')).toBe('');
     consoleError.mockRestore();
   });
 });

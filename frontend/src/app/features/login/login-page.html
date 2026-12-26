@@ -1,0 +1,65 @@
+<main>
+  <h1>koowayy</h1>
+
+  @if (notice(); as message) {
+    <p class="notice" role="status">
+      {{ message }}
+      @if (reason() === 'unavailable') {
+        <a [routerLink]="target()">Try again</a>
+      }
+    </p>
+  }
+
+  <form [formGroup]="form" (ngSubmit)="signIn()" novalidate>
+    <div class="field">
+      <label for="username">Username</label>
+      <input
+        #username
+        id="username"
+        formControlName="username"
+        type="text"
+        maxlength="100"
+        autocomplete="username"
+        autocapitalize="none"
+        spellcheck="false"
+        required
+        [attr.aria-invalid]="submitted() && form.controls.username.invalid"
+        aria-describedby="username-error"
+      />
+      <p id="username-error" class="error">
+        @if (submitted() && form.controls.username.invalid) {
+          Enter your username.
+        }
+      </p>
+    </div>
+
+    <div class="field">
+      <label for="password">Password</label>
+      <input
+        #password
+        id="password"
+        formControlName="password"
+        type="password"
+        autocomplete="current-password"
+        required
+        [attr.aria-invalid]="submitted() && form.controls.password.invalid"
+        aria-describedby="password-error"
+      />
+      <p id="password-error" class="error">
+        @if (submitted() && form.controls.password.invalid) {
+          Enter your password.
+        }
+      </p>
+    </div>
+
+    <div role="alert">
+      @if (failure(); as message) {
+        <p class="failure">{{ message }}</p>
+      }
+    </div>
+
+    <button type="submit" [attr.aria-disabled]="pending()">
+      {{ pending() ? 'Signing in…' : 'Sign in' }}
+    </button>
+  </form>
+</main>

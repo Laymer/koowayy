@@ -6,8 +6,10 @@ import { RouterLink } from '@angular/router';
   imports: [RouterLink],
   host: { class: 'kw-page' },
   template: `
-    <h1>Page not found</h1>
-    <p><a routerLink="/plants">Go to facilities</a></p>
+    <main>
+      <h1>Page not found</h1>
+      <p><a routerLink="/plants">Go to facilities</a></p>
+    </main>
   `,
   styles: ':host { display: block; }',
 })

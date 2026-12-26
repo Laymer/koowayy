@@ -27,16 +27,35 @@ npx playwright install chromium
 npx playwright test
 ```
 
-`E2E_PORT` changes that port. `E2E_BASE_URL` tests a running deployment instead.
+`E2E_PORT` changes that port. `E2E_BASE_URL` tests a running deployment instead. Most tests simulate
+the API with the examples from `contracts/`. Those in `tests/integrated` need the real backend and are
+skipped unless `E2E_PASSWORD` is set. `E2E_USERNAME` defaults to `viewer`:
+
+```bash
+E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD=... npx playwright test
+```
+
+## API types
+
+`src/app/core/contracts/api.generated.ts` is generated from the OpenAPI contract. After a contract
+change, run `npm run contracts:generate` and commit the result. `npm run lint` fails when the file is
+out of date. The generator declares support for TypeScript 5 only, so `package.json` overrides that
+requirement. Its output with TypeScript 6.0 is identical.
+
+## Sessions
+
+`core/auth` keeps the signed-in user in memory. The session itself is an HttpOnly cookie, and nothing
+is written to browser storage. A 401 on any request returns the user to the login page, which destroys
+the current page. Engineering data must therefore belong to a page, never to a root service.
 
 ## Structure
 
-| Folder in `src/app` | Contents                                                                                       |
-| ------------------- | ---------------------------------------------------------------------------------------------- |
-| `core/`             | Application-wide services: errors, configuration, and later authentication, HTTP and contracts |
-| `features/`         | One lazy-loaded folder per screen                                                              |
-| `rendering/`        | 3D engine. ESLint rejects imports of Angular, `core/` and `features/` here                     |
-| `shared/`           | Presentation reused between features                                                           |
+| Folder in `src/app` | Contents                                                                                                   |
+| ------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `core/`             | Application-wide services: errors, configuration, authentication, HTTP and contracts, plus the page layout |
+| `features/`         | One lazy-loaded folder per screen                                                                          |
+| `rendering/`        | 3D engine. ESLint rejects imports of Angular, `core/` and `features/` here                                 |
+| `shared/`           | Presentation reused between features                                                                       |
 
 Folders from plan section 6.4 are added with the first file that needs them.
 
