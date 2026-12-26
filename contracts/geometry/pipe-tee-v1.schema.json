@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pipe-tee v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "mainOuterDiameterMm",
+    "branchOuterDiameterMm",
+    "wallThicknessMm",
+    "lengthMm",
+    "branchLengthMm"
+  ],
+  "properties": {
+    "mainOuterDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "branchOuterDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "wallThicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "lengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "branchLengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "examples": [
+    {
+      "mainOuterDiameterMm": 114.3,
+      "branchOuterDiameterMm": 114.3,
+      "wallThicknessMm": 3.6,
+      "lengthMm": 210,
+      "branchLengthMm": 105
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "exchanger-frame v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "widthMm",
+    "heightMm",
+    "thicknessMm",
+    "portDiameterMm",
+    "portSpacingYMm",
+    "portSpacingZMm",
+    "rodHoleDiameterMm",
+    "rodHoleCount"
+  ],
+  "properties": {
+    "widthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "heightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "thicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "portDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "portSpacingYMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "portSpacingZMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "rodHoleDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "rodHoleCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 360
+    }
+  },
+  "examples": [
+    {
+      "widthMm": 480,
+      "heightMm": 1100,
+      "thicknessMm": 40,
+      "portDiameterMm": 100,
+      "portSpacingYMm": 850,
+      "portSpacingZMm": 250,
+      "rodHoleDiameterMm": 26,
+      "rodHoleCount": 5
+    }
+  ]
+}

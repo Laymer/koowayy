@@ -1,6 +1,6 @@
 package com.laymer.koowayy.bootstrap.joint;
 
-import static com.laymer.koowayy.bootstrap.joint.JointSeed.id;
+import static com.laymer.koowayy.bootstrap.SeedIds.id;
 
 import java.util.Map;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -23,10 +23,6 @@ final class JointCatalogue {
   private JointCatalogue() {}
 
   static void install(JdbcClient jdbc) {
-    material(jdbc, "STEEL", "Carbon steel", "#73808D", 0.85, 0.53);
-    material(jdbc, "ZINC", "Zinc-plated steel", "#BAC4CE", 0.8, 0.34);
-    material(jdbc, "EPDM", "EPDM rubber", "#343538", 0.0, 0.85);
-
     category(jdbc, "FLANGE", "Flanges", "boreDiameterMm", "Bore diameter");
     category(jdbc, "GASKET", "Gaskets", "innerDiameterMm", "Inner diameter");
     category(jdbc, "WASHER", "Washers", "innerDiameterMm", "Inner diameter");
@@ -128,23 +124,6 @@ final class JointCatalogue {
         Map.of("threadPitchMm", 2));
   }
 
-  private static void material(
-      JdbcClient jdbc,
-      String code,
-      String name,
-      String colour,
-      double metalness,
-      double roughness) {
-    jdbc.sql(
-            """
-            INSERT INTO material (id, code, name, base_colour, metalness, roughness)
-            VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT (id) DO NOTHING
-            """)
-        .params(id("material", code), code, name, colour, metalness, roughness)
-        .update();
-  }
-
   private static void category(
       JdbcClient jdbc, String code, String name, String key, String label) {
     var schema =
@@ -186,9 +165,6 @@ final class JointCatalogue {
       String generator,
       Map<String, Integer> parameters,
       Map<String, Integer> properties) {
-    jdbc.sql("INSERT INTO geometry_generator (name, version) VALUES (?, 1) ON CONFLICT DO NOTHING")
-        .param(generator)
-        .update();
     jdbc.sql(
             """
             INSERT INTO part_definition

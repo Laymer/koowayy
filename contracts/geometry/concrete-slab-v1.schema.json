@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "concrete-slab v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "lengthMm",
+    "widthMm",
+    "thicknessMm"
+  ],
+  "properties": {
+    "lengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "widthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "thicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "examples": [
+    {
+      "lengthMm": 6000,
+      "widthMm": 4000,
+      "thicknessMm": 200
+    }
+  ]
+}

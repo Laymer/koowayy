@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "threaded-rod v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "threadDiameterMm",
+    "lengthMm",
+    "pitchMm"
+  ],
+  "properties": {
+    "threadDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "lengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "pitchMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "examples": [
+    {
+      "threadDiameterMm": 16,
+      "lengthMm": 1000,
+      "pitchMm": 2
+    }
+  ]
+}

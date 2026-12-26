@@ -21,5 +21,12 @@
       "type": "number",
       "exclusiveMinimum": 0
     }
-  }
+  },
+  "examples": [
+    {
+      "innerDiameterMm": 115,
+      "outerDiameterMm": 162,
+      "thicknessMm": 2
+    }
+  ]
 }

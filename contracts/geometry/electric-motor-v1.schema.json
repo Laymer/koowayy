@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "electric-motor v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "frameDiameterMm",
+    "lengthMm",
+    "finCount",
+    "finHeightMm",
+    "shaftDiameterMm",
+    "shaftLengthMm",
+    "axisHeightMm",
+    "footLengthMm",
+    "footWidthMm",
+    "footThicknessMm"
+  ],
+  "properties": {
+    "frameDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "lengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "finCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 360
+    },
+    "finHeightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "shaftDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "shaftLengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "axisHeightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "footLengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "footWidthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "footThicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "examples": [
+    {
+      "frameDiameterMm": 260,
+      "lengthMm": 400,
+      "finCount": 36,
+      "finHeightMm": 18,
+      "shaftDiameterMm": 38,
+      "shaftLengthMm": 80,
+      "axisHeightMm": 140,
+      "footLengthMm": 200,
+      "footWidthMm": 280,
+      "footThicknessMm": 15
+    }
+  ]
+}

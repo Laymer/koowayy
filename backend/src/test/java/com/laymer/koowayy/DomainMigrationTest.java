@@ -141,6 +141,7 @@ class DomainMigrationTest {
   void requiresValidGeneratedGeometryOrAnApprovedModel() throws SQLException {
     try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), "migrator", secret);
         var sql = connection.createStatement()) {
+      rejected(sql, "23514", "TRUNCATE model_content CASCADE");
       String set = "UPDATE part_definition SET ";
       rejected(sql, "23514", set + "weight_kg = 0");
       rejected(sql, "23514", set + "length_mm = -1");
@@ -167,7 +168,7 @@ class DomainMigrationTest {
       rejected(sql, "23514", set + "model_asset_id = (SELECT id FROM model_asset)");
       connection.setAutoCommit(false);
       sql.executeUpdate("UPDATE model_asset SET approval_status = 'APPROVED'");
-      assertThat(sql.executeUpdate(imported)).isOne();
+      rejected(sql, "23503", imported); // Approval alone cannot publish missing content.
       connection.rollback();
     }
   }
@@ -197,6 +198,7 @@ class DomainMigrationTest {
             "material",
             "part_category",
             "model_asset",
+            "model_content",
             "geometry_generator",
             "part_definition",
             "part_instance",

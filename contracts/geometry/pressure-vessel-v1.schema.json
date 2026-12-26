@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pressure-vessel v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "outerDiameterMm",
+    "lengthMm",
+    "headDepthMm"
+  ],
+  "properties": {
+    "outerDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "lengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "headDepthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "examples": [
+    {
+      "outerDiameterMm": 600,
+      "lengthMm": 1500,
+      "headDepthMm": 150
+    }
+  ]
+}

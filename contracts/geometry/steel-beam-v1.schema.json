@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "steel-beam v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "section",
+    "heightMm",
+    "widthMm",
+    "webThicknessMm",
+    "flangeThicknessMm",
+    "lengthMm"
+  ],
+  "properties": {
+    "section": {
+      "type": "string",
+      "enum": [
+        "I",
+        "U",
+        "L",
+        "BOX"
+      ]
+    },
+    "heightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "widthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "webThicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "flangeThicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "lengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "examples": [
+    {
+      "section": "I",
+      "heightMm": 200,
+      "widthMm": 100,
+      "webThicknessMm": 6,
+      "flangeThicknessMm": 9,
+      "lengthMm": 1500
+    }
+  ]
+}

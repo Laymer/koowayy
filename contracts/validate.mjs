@@ -87,3 +87,37 @@ for (const name of names) {
   }
 }
 console.log(`Validated ${actual.length} operations and ${files.length} JSON examples.`);
+
+// Every version needs both a parameter schema and local attachment conventions.
+const geometryFiles = readdirSync(new URL('geometry/', import.meta.url))
+  .filter(file => file.endsWith('.schema.json'));
+const versions = Array.from(read('geometry/README.md').matchAll(/^\| ([a-z0-9-]+-v[1-9]\d*) \|/gm), m => m[1]);
+assert.ok(versions.length > 0 && versions.length === new Set(versions).size, 'Missing or duplicate geometry versions');
+checkCoverage(versions.map(key => key + '.schema.json'), geometryFiles, 'Geometry');
+const generators = new Map();
+for (const key of versions) {
+  const schema = JSON.parse(read(`geometry/${key}.schema.json`));
+  checkReferences(schema);
+  assert.equal(schema.title, key.replace(/-v(\d+)$/, ' v$1'));
+  assert.equal(schema.additionalProperties, false);
+  checkCoverage(Object.keys(schema.properties), schema.required, key);
+  const validate = ajv.compile(schema);
+  assert.ok(schema.examples?.length, `Missing ${key} example`);
+  for (const parameters of schema.examples) {
+    assert.ok(validate(parameters), `${key}: ${ajv.errorsText(validate.errors)}`);
+  }
+  generators.set(key, validate);
+}
+
+function checkGeometry(value, file) {
+  if (value === null || typeof value !== 'object') return;
+  if (value.type === 'GENERATED') {
+    const key = `${value.generator}-v${value.version}`;
+    const validate = generators.get(key);
+    assert.ok(validate, `${file}: unknown generator ${key}`);
+    assert.ok(validate(value.parameters), `${file}: ${key}: ${ajv.errorsText(validate.errors)}`);
+  }
+  Object.values(value).forEach(child => checkGeometry(child, file));
+}
+for (const file of files) checkGeometry(JSON.parse(read(`examples/${file}`)), file);
+console.log(`Validated ${generators.size} generator versions and all generated geometry examples.`);

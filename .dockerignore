@@ -9,3 +9,6 @@
 !backend/mvnw
 !backend/pom.xml
 !contracts/geometry/*.schema.json
+!backend/ASSETS.md
+!assets/approved/*.model.json
+!assets/approved/*.glb

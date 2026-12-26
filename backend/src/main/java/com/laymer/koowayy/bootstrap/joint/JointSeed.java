@@ -1,7 +1,9 @@
 package com.laymer.koowayy.bootstrap.joint;
 
+import static com.laymer.koowayy.bootstrap.SeedIds.id;
+
+import com.laymer.koowayy.bootstrap.MaterialCatalogue;
 import com.laymer.koowayy.geometry.DefinitionValidator;
-import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
@@ -34,12 +36,9 @@ public class JointSeed {
     };
   }
 
-  static UUID id(String kind, String code) {
-    return UUID.nameUUIDFromBytes(
-        ("koowayy/" + kind + "/" + code).getBytes(StandardCharsets.UTF_8));
-  }
-
   public static void seed(JdbcClient jdbc) {
+    MaterialCatalogue.install(jdbc);
+    DefinitionValidator.register(jdbc);
     JointCatalogue.install(jdbc);
     installHierarchy(jdbc);
     installParts(jdbc);

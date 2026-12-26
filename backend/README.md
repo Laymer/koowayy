@@ -100,3 +100,16 @@ On HTTP 409, discard the cached scene and start again from the manifest.
 Use `/api/v1/plants/{id}/parts/{partId}/location` for the root-first
 assembly path and world bounds. The single-chunk builder is for the joint.
 Spatial partitioning and progressive loading follow in Phase 7.
+
+## Industrial geometry
+
+The seed process registers each versioned [generator schema](../contracts/geometry/)
+packaged in the application and checks the dimensions before publishing a scene.
+The [material catalogue](src/main/java/com/laymer/koowayy/bootstrap/MaterialCatalogue.java)
+supplies twelve synthetic finishes. Each chunk includes only the finishes used by
+its parts.
+
+For imported components see [approved model registration](ASSETS.md).
+A definition can reference a model only after the migration job has registered
+its approval, provenance and binary content. The viewer fetches the GLB by UUID
+through its authenticated session.

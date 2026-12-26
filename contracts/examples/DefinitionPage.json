@@ -20,7 +20,15 @@
         "version": 1,
         "parameters": {
           "nominalDiameterMm": 50,
-          "flangeBoltCount": 4
+          "housingDiameterMm": 120,
+          "heightMm": 310,
+          "outletHeightMm": 115,
+          "outletReachMm": 147.5,
+          "flangeDiameterMm": 165,
+          "flangeThicknessMm": 15,
+          "flangeBoltCircleDiameterMm": 125,
+          "flangeBoltCount": 4,
+          "flangeBoltHoleDiameterMm": 18
         }
       },
       "specificProperties": {

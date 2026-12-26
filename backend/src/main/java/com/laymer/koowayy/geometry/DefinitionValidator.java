@@ -5,6 +5,8 @@ import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.regex.Pattern;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -16,6 +18,30 @@ public final class DefinitionValidator {
       SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12);
 
   private DefinitionValidator() {}
+
+  private static final Pattern FILE =
+      Pattern.compile("([a-z][a-z0-9-]*)-v([1-9][0-9]*)\\.schema\\.json");
+
+  /** Discover the same versioned schema resources in classes and executable jars. */
+  public static void register(JdbcClient jdbc) {
+    try {
+      var resources =
+          new PathMatchingResourcePatternResolver()
+              .getResources("classpath:/geometry/*.schema.json");
+      if (resources.length == 0) throw new IllegalStateException("Missing geometry schemas");
+      for (var resource : resources) {
+        var match = FILE.matcher(resource.getFilename());
+        if (!match.matches())
+          throw new IllegalStateException("Invalid geometry schema name " + resource);
+        jdbc.sql(
+                "INSERT INTO geometry_generator (name,version) VALUES (?,?) ON CONFLICT DO NOTHING")
+            .params(match.group(1), Integer.parseInt(match.group(2)))
+            .update();
+      }
+    } catch (IOException error) {
+      throw new IllegalStateException("Cannot discover geometry schemas", error);
+    }
+  }
 
   public static void validate(JdbcClient jdbc) {
     var categories = new HashMap<String, Schema>();
@@ -39,7 +65,7 @@ public final class DefinitionValidator {
             JsonNode parameters = JSON.readTree(rs.getString("geometry_parameters"));
             validateSchema(
                 code, generators.computeIfAbsent(key, DefinitionValidator::load), parameters);
-            checkDimensions(generator, parameters);
+            checkDimensions(key, parameters);
           }
         });
   }
@@ -61,28 +87,9 @@ public final class DefinitionValidator {
           "Invalid definition " + code + " at " + errors.getFirst().getInstanceLocation());
   }
 
-  static void checkDimensions(String generator, JsonNode p) {
-    boolean valid =
-        switch (generator) {
-          case "washer", "gasket" -> mm(p, "innerDiameter") < mm(p, "outerDiameter");
-          case "hex-bolt" ->
-              mm(p, "threadLength") <= mm(p, "length")
-                  && mm(p, "threadDiameter") < mm(p, "headAcrossFlats");
-          case "hex-nut" -> mm(p, "threadDiameter") < mm(p, "acrossFlats");
-          case "flange" -> {
-            double circle = mm(p, "boltCircleDiameter");
-            double hole = mm(p, "boltHoleDiameter");
-            int count = p.get("boltHoleCount").intValue();
-            yield circle - hole > mm(p, "boreDiameter")
-                && circle + hole < mm(p, "outerDiameter")
-                && (count == 1 || circle * Math.sin(Math.PI / count) > hole);
-          }
-          default -> true;
-        };
-    if (!valid) throw new IllegalArgumentException("Incompatible " + generator + " dimensions");
-  }
-
-  private static double mm(JsonNode parameters, String name) {
-    return parameters.get(name + "Mm").doubleValue();
+  static void checkDimensions(String key, JsonNode parameters) {
+    if (!new GeneratorDimensions(parameters).valid(key)) {
+      throw new IllegalArgumentException("Incompatible " + key + " dimensions");
+    }
   }
 }

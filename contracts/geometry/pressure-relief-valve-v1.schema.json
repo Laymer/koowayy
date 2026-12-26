@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pressure-relief-valve v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "nominalDiameterMm",
+    "housingDiameterMm",
+    "heightMm",
+    "outletHeightMm",
+    "outletReachMm",
+    "flangeDiameterMm",
+    "flangeThicknessMm",
+    "flangeBoltCircleDiameterMm",
+    "flangeBoltCount",
+    "flangeBoltHoleDiameterMm"
+  ],
+  "properties": {
+    "nominalDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "housingDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "heightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "outletHeightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "outletReachMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "flangeDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "flangeThicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "flangeBoltCircleDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "flangeBoltCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 360
+    },
+    "flangeBoltHoleDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "examples": [
+    {
+      "nominalDiameterMm": 100,
+      "housingDiameterMm": 180,
+      "heightMm": 520,
+      "outletHeightMm": 160,
+      "outletReachMm": 180,
+      "flangeDiameterMm": 220,
+      "flangeThicknessMm": 20,
+      "flangeBoltCircleDiameterMm": 180,
+      "flangeBoltCount": 8,
+      "flangeBoltHoleDiameterMm": 18
+    }
+  ]
+}

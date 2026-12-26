@@ -37,5 +37,15 @@
       "type": "number",
       "exclusiveMinimum": 0
     }
-  }
+  },
+  "examples": [
+    {
+      "outerDiameterMm": 220,
+      "boreDiameterMm": 107,
+      "thicknessMm": 20,
+      "boltCircleDiameterMm": 180,
+      "boltHoleCount": 8,
+      "boltHoleDiameterMm": 18
+    }
+  ]
 }

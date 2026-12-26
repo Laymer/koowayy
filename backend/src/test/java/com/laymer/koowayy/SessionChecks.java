@@ -2,6 +2,7 @@ package com.laymer.koowayy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.laymer.koowayy.asset.TestModel;
 import java.net.CookieManager;
 import java.net.HttpCookie;
 import java.net.URI;
@@ -16,14 +17,14 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Exercises the deployed security filters over HTTP, including real servlet session cookies. */
 record SessionChecks(URI api, ObjectMapper json) {
-  void verify(HttpClient anonymous, String password) throws Exception {
+  void verify(HttpClient anonymous, String password, ModelChecks models) throws Exception {
     String plant = "plants/" + UUID.randomUUID();
     for (String path :
         new String[] {
           "auth/me",
           "plants",
           "catalogue/definitions",
-          "models/" + UUID.randomUUID(),
+          "models/" + TestModel.ID,
           plant + "/scene",
           plant + "/scene/chunks/" + UUID.randomUUID() + "?revision=1",
           plant + "/parts/" + UUID.randomUUID() + "/location"
@@ -67,12 +68,15 @@ record SessionChecks(URI api, ObjectMapper json) {
       problem(send(browser, request("unknown-resource")), 404, "NOT_FOUND");
       new CatalogueChecks(api, json, browser).verify();
       new SceneChecks(api, json, browser).verify();
+      models.verify(api, browser);
+      problem(send(browser, request("models/" + UUID.randomUUID())), 404, "NOT_FOUND");
 
       var signedOut = send(browser, logout.header("X-XSRF-TOKEN", refreshed));
       assertThat(signedOut.statusCode()).isEqualTo(204);
       assertSessionInvalid(anonymous, authenticatedId);
       problem(send(browser, request("auth/me")), 401, "AUTHENTICATION_REQUIRED");
 
+      problem(send(browser, request("models/" + TestModel.ID)), 401, "AUTHENTICATION_REQUIRED");
       String newToken = bootstrap(browser, cookies);
       for (int attempt = 0; attempt < 5; attempt++) {
         problem(

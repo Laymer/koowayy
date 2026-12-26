@@ -26,5 +26,13 @@
       "type": "number",
       "exclusiveMinimum": 0
     }
-  }
+  },
+  "examples": [
+    {
+      "threadDiameterMm": 16,
+      "heightMm": 13,
+      "acrossFlatsMm": 24,
+      "pitchMm": 2
+    }
+  ]
 }
