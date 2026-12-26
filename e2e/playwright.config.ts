@@ -16,15 +16,15 @@ export default defineConfig({
   // CI draws WebGL in software on few cores, where the first 3D frame can take over five seconds.
   timeout: isCi ? 60_000 : 30_000,
   expect: { timeout: isCi ? 15_000 : 5_000 },
-  reporter: isCi ? [['github'], ['html', { open: 'never' }]] : 'list',
+  // The HTML report and traces would contain the password and session of a real deployment.
+  reporter: !isCi ? 'list' : hasPassword ? 'github' : [['github'], ['html', { open: 'never' }]],
   use: {
     baseURL,
-    // Traces contain the password and the session cookie of a real deployment.
     trace: hasPassword ? 'off' : 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'session', testMatch: '**/session.setup.ts' },
+    ...(hasPassword ? [{ name: 'session', testMatch: '**/session.setup.ts' }] : []),
     {
       name: 'chromium',
       dependencies,
