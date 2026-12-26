@@ -1,0 +1,24 @@
+<a class="skip-link" href="#main" (click)="skipToContent($event, main)">Skip to content</a>
+
+<header>
+  <a class="wordmark" routerLink="/">koowayy</a>
+  <nav aria-label="Main">
+    <a routerLink="/plants" routerLinkActive="active" ariaCurrentWhenActive="page">Facilities</a>
+    <a routerLink="/catalogue" routerLinkActive="active" ariaCurrentWhenActive="page">Catalogue</a>
+  </nav>
+</header>
+
+<kw-error-banner />
+
+@if (!webgl.supported) {
+  <p class="notice" role="note">
+    This browser cannot open the 3D explorer because WebGL 2 is unavailable. Enable hardware
+    acceleration or use a current desktop browser.
+  </p>
+}
+
+<main #main id="main" tabindex="-1">
+  <router-outlet />
+</main>
+
+<footer>{{ webgl.supported ? 'WebGL 2 available' : 'WebGL 2 unavailable' }}</footer>
