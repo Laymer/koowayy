@@ -21,6 +21,9 @@ node scripts/scene-benchmark.mjs http://127.0.0.1:8081 > stress.json
 unset KOOWAYY_VIEWER_PASSWORD
 ```
 
+Set `BENCH_FIXTURE` to `joint`, `station` or `stress` to require one installation
+with the expected UUID, code, seed description and exact part count.
+
 Supply an optional second argument after the origin to select a single plant
 by exact code or UUID. The default is all accessible plants. Use HTTPS
 outside loopback. The script signs in once as `viewer` (override with
@@ -54,7 +57,7 @@ against a stable revision.
   The client requests gzip. Small bodies may arrive uncompressed, so compare
   `gzipResponses` with `requests`. `decodedBytes` counts uncompressed JSON bytes.
   Model files and frontend assets are outside this measurement.
-- `withinBudget` applies §14's 500 KiB initial limit to the largest manifest,
+- `withinBudget` applies §14's 500 KiB limit to both the largest manifest and the combined manifest and root transfers,
   250 KiB typical detail limit to median detail bytes, and 200 ms limit to
   detail p95. Budget misses are reported as false and leave the report available.
 

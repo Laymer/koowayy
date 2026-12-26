@@ -12,7 +12,21 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+
 jobs:
+  assets:
+    uses: ./.github/workflows/assets.yml
+
+  security:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/security.yml
+
+  kind:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/kind.yml
+
   backend:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -23,6 +37,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -33,12 +48,11 @@ jobs:
         env:
           # Reproduce a developer shell configured for the full Compose station.
           KOOWAYY_FIXTURE: station
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: backend-test-reports
-          path: backend/target/surefire-reports/
-          retention-days: 7
+      - run: python3 -B -m unittest discover -s ../scripts -p 'test_*.py'
+      - run: ../scripts/backend-coverage.sh "$BASE_SHA"
+        env:
+          KOOWAYY_FIXTURE: station
+      - run: python3 ../scripts/backend-mutations.py
 
   contracts:
     runs-on: ubuntu-24.04
@@ -50,6 +64,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.15.1'
@@ -57,6 +72,8 @@ jobs:
           cache-dependency-path: contracts/package-lock.json
       - run: npm ci
       - run: npm test
+      - run: node --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-branches=90 ../scripts/*.test.mjs
+      - run: node ../scripts/compatibility.mjs "$BASE_SHA"
 
   frontend:
     runs-on: ubuntu-24.04
@@ -121,20 +138,25 @@ jobs:
           npm run typecheck
           npx playwright install --with-deps chromium
           # Keep diagnostic traces for simulated requests only.
-          E2E_PASSWORD='' KOOWAYY_VIEWER_PASSWORD='' npx playwright test --project=chromium --grep-invert 'integrated/'
+          E2E_PASSWORD='' KOOWAYY_VIEWER_PASSWORD='' ../scripts/browser-check.sh 71 npx playwright test --project=chromium --grep-invert 'integrated/'
       - name: Verify the deployed application without retaining credentials
         working-directory: e2e
         env:
           E2E_BASE_URL: http://127.0.0.1:8080
-        run: npx playwright test --project=chromium --trace=off --reporter=github --output="$RUNNER_TEMP/joint" tests/integrated
+        run: |
+          BENCH_FIXTURE=joint BENCH_RUNS=1 BENCH_WARMUP=0 node ../scripts/scene-benchmark.mjs "$E2E_BASE_URL"
+          ../scripts/browser-check.sh 7 npx playwright test --project=chromium --trace=off \
+            --output="$RUNNER_TEMP/joint" tests/integrated --grep-invert 'integrated/(station|parity)\.spec\.ts'
       - name: Verify authentication and catalogue in Firefox and WebKit
-        if: github.event_name == 'push'
         working-directory: e2e
         env:
           E2E_BASE_URL: http://127.0.0.1:8080
         run: |
           npx playwright install --with-deps firefox webkit
-          npm run test:browsers -- --trace=off --reporter=github --output="$RUNNER_TEMP/browsers" --workers=1
+          # The wrong-password throttle test only applies to Chromium.
+          ../scripts/browser-check.sh 47 npm run test:browsers -- --trace=off \
+            --output="$RUNNER_TEMP/browsers" --workers=1 \
+            --grep-invert 'wrong credentials show the same message for known and unknown users'
       - name: Upgrade the joint and verify the full installation in Chromium
         env:
           KOOWAYY_FIXTURE: station
@@ -149,11 +171,8 @@ jobs:
         env:
           E2E_BASE_URL: http://127.0.0.1:8080
         run: |
-          set -o pipefail
-          npm --prefix e2e run test:visual -- --workers=1 --timeout=120000 \
-            --trace=off --reporter=github --output=test-results/visual | tee "$RUNNER_TEMP/visual.log"
-          # The session setup and all six comparisons must run, even on a wrong fixture.
-          grep -Eq '^[[:space:]]*7 passed ' "$RUNNER_TEMP/visual.log"
+          scripts/browser-check.sh 7 npm --prefix e2e run test:visual -- --workers=1 --timeout=120000 \
+            --trace=off --output=test-results/visual
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() && steps.visual.outcome == 'failure'
         with:
@@ -176,3 +195,30 @@ jobs:
           retention-days: 7
       - if: always()
         run: docker compose down --volumes
+
+  pr-quality:
+    if: always() && github.event_name == 'pull_request'
+    needs: [backend, contracts, frontend, integration, assets, security, kind]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every mandatory job to have succeeded
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          jobs = json.loads(os.environ['RESULTS'])
+          mandatory = {
+              'backend': [], 'contracts': [], 'frontend': [], 'integration': [],
+              'assets': ['assets'], 'kind': ['installation'],
+              'security': ['dependencies', 'secrets', 'image'],
+          }
+          for name, outputs in mandatory.items():
+              job = jobs[name]
+              if job['result'] != 'success':
+                  raise SystemExit(f"{name} returned {job['result']}")
+              for key in outputs:
+                  if job['outputs'].get(key) != 'success':
+                      raise SystemExit(f'{name}/{key} missing or unsuccessful')
+          PY

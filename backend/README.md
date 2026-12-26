@@ -30,6 +30,18 @@ health probes and anonymous access restrictions.
 The compiler treats lint warnings as errors. Run `./mvnw spotless:apply`
 to apply the Java formatting checked during verification.
 
+### Architecture checks
+
+Run `./mvnw clean -Dtest=ArchitectureTest test` to check compiled production
+classes with the JDK's `jdeps` and Class-File API. The
+[dependency rules](src/test/java/com/laymer/koowayy/ArchitectureTest.java)
+limit direct feature references, keep JDBC out of MVC controllers and
+restrict common JDBC write methods to installation code. Security may reuse
+the shell's route constants without depending on seed builders.
+Review any new dependency or writer before extending the rules. Static
+analysis cannot determine SQL semantics or indirect calls. Keep the
+database role and read-only integration tests in place.
+
 ## Run locally
 
 Set `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and

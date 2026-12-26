@@ -154,7 +154,10 @@ record SceneChecks(URI api, ObjectMapper json, HttpClient browser) {
   private JsonNode get(String path, int status) throws Exception {
     var request = HttpRequest.newBuilder(api.resolve(path)).timeout(Duration.ofSeconds(10)).build();
     var response = browser.send(request, HttpResponse.BodyHandlers.ofString());
-    assertThat(response.statusCode()).as(path).isEqualTo(status);
+    assertThat(response.statusCode())
+        .withFailMessage(
+            "GET %s expected HTTP %d but received HTTP %d", path, status, response.statusCode())
+        .isEqualTo(status);
     var body = json.readTree(response.body());
     if (status >= 400) {
       assertThat(response.headers().firstValue("Content-Type").orElse(""))

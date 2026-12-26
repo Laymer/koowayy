@@ -74,7 +74,9 @@ record SessionChecks(URI api, ObjectMapper json) {
       assertThat(user.path("roles")).isEqualTo(json.readTree("[\"VIEWER\"]"));
 
       String authenticatedId = cookie(cookies, "JSESSIONID").getValue();
-      assertThat(authenticatedId).isNotEqualTo(originalId);
+      assertThat(authenticatedId)
+          .withFailMessage("Login reused the anonymous session identifier")
+          .isNotEqualTo(originalId);
       assertSessionInvalid(anonymous, originalId);
       String refreshed = bootstrap(browser, cookies);
       assertThat(refreshed).isNotEqualTo(csrf);

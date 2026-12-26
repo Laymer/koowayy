@@ -72,3 +72,41 @@ CI also reviews dependency changes against the base branch. The image check
 rejects fixable high and critical vulnerabilities. The runtime upgrades Ubuntu
 packages at build time, so refresh the build cache when validating new fixes.
 A clean scan covers the selected advisories and thresholds only.
+
+## Phase 11 regression checks
+
+Use a full checkout, Java 27, Python 3.11+, Node 24.15+ and Docker.
+After installing contract dependencies, run the following against the
+current base commit. Commit candidate changes locally first. CI checks the
+PR merge result against its base.
+
+```sh
+base=$(git rev-parse origin/main)
+(cd backend && ./mvnw -B -ntp clean verify)
+python3 -B -m unittest discover -s scripts -p 'test_*.py'
+scripts/backend-coverage.sh "$base"
+python3 scripts/backend-mutations.py
+node --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-branches=90 scripts/*.test.mjs
+node scripts/compatibility.mjs "$base"
+```
+
+The [baseline](docs/evidence/p11-baseline/README.md) covers the entire Maven
+module. JaCoCo counts a line when at least one instruction runs. CI requires
+95% of changed executable lines and 90% of their branches. It rebuilds the
+base in a temporary directory to compare overall line and branch ratios
+without rounding. Use the same environment for both runs. Inspect the
+HTML report in `backend/target/site/jacoco/` locally. Keep raw Surefire
+reports private. Name test suites with the `Test`, `Tests` or `TestCase`
+suffix for the inventory check.
+
+Mutation checks run in scratch copies. Maintain their unique anchors and
+expected assertion sites alongside refactors. The compatibility check freezes
+published migrations, versioned geometry schemas and existing OpenAPI
+definitions, including their descriptions. New paths, operations, components
+and optional query parameters still require contract review.
+
+The required PR check `pr-quality` collects backend, contracts, frontend,
+Compose, model, security and kind results. Playwright runs without retries
+and checks its minimum passing inventory. Select only applicable journeys
+for each fixture and update the counts when expanding the suite. Record
+independent review against the precise head SHA before merging.

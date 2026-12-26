@@ -29,7 +29,7 @@ jobs:
       - name: Check revision stability and every published chunk
         run: |
           docker compose run --rm --no-deps initialize
-          node scripts/scene-benchmark.mjs http://127.0.0.1:8080 > stress.json
+          BENCH_FIXTURE=stress node scripts/scene-benchmark.mjs http://127.0.0.1:8080 > stress.json
           node - <<'JS'
           const { results } = require('./stress.json');
           if (results.length !== 1 || results[0].verifiedParts !== 100000 ||

@@ -1,7 +1,14 @@
 name: Security
 
 on:
-  pull_request:
+  workflow_call:
+    outputs:
+      dependencies:
+        value: ${{ jobs.dependencies.outputs.verified }}
+      secrets:
+        value: ${{ jobs.secrets.outputs.verified }}
+      image:
+        value: ${{ jobs.image.outputs.verified }}
   workflow_dispatch:
   schedule:
     - cron: '13 3 * * 2'
@@ -15,6 +22,8 @@ concurrency:
 
 jobs:
   dependencies:
+    outputs:
+      verified: ${{ steps.verified.outcome }}
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -27,8 +36,12 @@ jobs:
         with:
           fail-on-severity: high
           fail-on-scopes: runtime, development, unknown
+      - id: verified
+        run: echo "Checks passed"
 
   secrets:
+    outputs:
+      verified: ${{ steps.verified.outcome }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -38,8 +51,12 @@ jobs:
           fetch-depth: 0
       - name: Scan commit history with redacted output
         run: scripts/security.sh secrets
+      - id: verified
+        run: echo "Checks passed"
 
   image:
+    outputs:
+      verified: ${{ steps.verified.outcome }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -57,3 +74,5 @@ jobs:
         run: ./mvnw -B -ntp test-compile
       - name: Scan dependency files and the built application image
         run: scripts/security.sh image
+      - id: verified
+        run: echo "Checks passed"

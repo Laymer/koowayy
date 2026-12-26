@@ -51,3 +51,26 @@ A missing operation, unexpected HTTP status or schema violation fails the run.
 On 2026-12-26 the local station passed all 18 operations and 46 scene chunks,
 including GLB delivery, HTTP 409 for a mismatched scene revision and HTTP 401
 after logout.
+
+## Check compatibility with the base commit
+
+Fetch the base commit and commit your candidate locally. From `contracts/`
+with dependencies installed, run the regression tests and compare the two
+Git trees. Substitute the exact PR base SHA for `origin/main` in CI.
+
+```sh
+node --test ../scripts/compatibility.test.mjs
+node ../scripts/compatibility.mjs origin/main
+```
+
+The check compares the base with committed `HEAD`. It allows new paths,
+methods, named components and optional operation-level query parameters.
+Existing operations, server and security settings and referenced definitions
+stay fixed. Closed response schemas reject even optional extra fields.
+The comparison is conservative and includes descriptions in existing
+definitions, array order outside operation parameters and reference names.
+Formatting and release metadata may change independently. Cross-review
+additions and verify the live implementation separately.
+
+The same check rejects edits, deletions and moves of merged production
+migrations and versioned geometry schemas. Add a new version for changes.
