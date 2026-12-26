@@ -75,6 +75,8 @@ the overview.
 - **Hover latency** is the time from the pointer event until the tooltip with the code of that bolt is
   in the page. It leaves out the time until the display shows it.
 - **Requests while hovering** are the API requests that the page sent during these hovers.
+- **Scene requests at once** includes cancelled requests until the browser has closed them, which can
+  briefly exceed the viewer's limit of four. The second number leaves out all cancelled ones.
 - **Close view** is the last frame after zooming. The values "with shadows" are the highest of any
   frame in the run.
 - **Graphics memory** is the viewer's own estimate, not a value of the driver. The number of WebGL

@@ -242,16 +242,20 @@ async function watchRequests(page, cdp) {
   };
   cdp.on('Network.loadingFinished', finished);
   cdp.on('Network.loadingFailed', (event) => {
-    // The viewer replaces a cancelled request at once, but the browser needs a moment to close it.
-    if (event.canceled) scene.delete(event.requestId);
-    else finished(event);
+    finished(event);
+    const request = scene.get(event.requestId);
+    if (request) request.cancelled = event.canceled === true;
   });
   await cdp.send('Network.enable');
   return {
     count: () => count,
-    /** Not finite without any scene request, which the check of the metrics rejects. */
-    mostSceneAtOnce: () => {
-      const all = [...scene.values()];
+    /**
+     * The viewer replaces a cancelled request at once, but the browser needs a moment to close it,
+     * so with cancelled ones the number can briefly exceed the viewer's limit.
+     * Not finite without any scene request, which the check of the metrics rejects.
+     */
+    mostSceneAtOnce: ({ withCancelled }) => {
+      const all = [...scene.values()].filter(({ cancelled }) => withCancelled || !cancelled);
       return Math.max(
         ...all.map(({ start }) => all.filter((r) => r.start <= start && !(r.end <= start)).length),
       );
@@ -470,7 +474,8 @@ async function measure(browser, { storageState, plant, root, children, bolt }) {
     'Zoom, frame time p95, ms': rank(zoomFrames, 0.95),
     'Hover latency p95, ms': rank(latencies, 0.95),
     'Requests while hovering': hoverRequests,
-    'Scene requests at once': requests.mostSceneAtOnce(),
+    'Scene requests at once': requests.mostSceneAtOnce({ withCancelled: true }),
+    'Scene requests at once, completed only': requests.mostSceneAtOnce({ withCancelled: false }),
     'Draw calls, close view': Math.max(...closeViews.map(({ calls }) => calls)),
     'Triangles, close view': Math.max(...closeViews.map(({ triangles }) => triangles)),
     'Draw calls, single frame with shadows': peak.calls,
