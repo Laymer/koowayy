@@ -89,6 +89,7 @@ class KoowayyApplicationTest {
         else {
           assertThat(revision).isEqualTo(firstRevision);
           TestModel.verifyRejectedReimports(jdbc, models);
+          verifyProjectionRepair(flyway.getConfiguration().getDataSource(), jdbc, revision);
           verifyProjectionRollback(flyway.getConfiguration().getDataSource(), jdbc, revision);
         }
         String account =
@@ -166,6 +167,38 @@ class KoowayyApplicationTest {
               viewerPassword,
               new ModelChecks(jdbc, context.getBean(ModelQueries.class), modelContent));
     }
+  }
+
+  private void verifyProjectionRepair(DataSource source, JdbcClient jdbc, long revision) {
+    var plant = jdbc.sql("SELECT id FROM plant WHERE code='KDH-001'").query(UUID.class).single();
+    var members = jdbc.sql("SELECT count(*) FROM scene_chunk_member WHERE plant_id=?").param(plant);
+    var current = jdbc.sql("SELECT scene_revision FROM plant WHERE id=?").param(plant);
+    var builder = new SceneBuilder(jdbc);
+    new TransactionTemplate(new JdbcTransactionManager(source))
+        .executeWithoutResult(tx -> {
+          int total = members.query(Integer.class).single();
+          assertThat(jdbc.sql("DELETE FROM scene_manifest WHERE plant_id=?").param(plant).update())
+              .isOne();
+          assertThat(members.query(Integer.class).single()).isZero();
+          jdbc.sql(
+                  "DELETE FROM assembly_summary WHERE assembly_id IN (SELECT id FROM assembly WHERE plant_id=?)")
+              .param(plant)
+              .update();
+          builder.rebuild(plant);
+          assertThat(members.query(Integer.class).single()).isEqualTo(total);
+          assertThat(current.query(Long.class).single()).isEqualTo(revision + 1);
+          assertThat(
+                  jdbc.sql("DELETE FROM scene_chunk_member WHERE plant_id=? AND sort_order=0")
+                      .param(plant)
+                      .update())
+              .isPositive();
+          builder.rebuild(plant);
+          builder.rebuild(plant);
+          assertThat(members.query(Integer.class).single()).isEqualTo(total);
+          assertThat(current.query(Long.class).single()).isEqualTo(revision + 2);
+          tx.setRollbackOnly();
+        });
+    assertThat(current.query(Long.class).single()).isEqualTo(revision);
   }
 
   private void verifyProjectionRollback(DataSource source, JdbcClient jdbc, long revision) {

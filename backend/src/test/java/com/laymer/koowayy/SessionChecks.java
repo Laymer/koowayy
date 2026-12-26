@@ -19,18 +19,37 @@ import tools.jackson.databind.ObjectMapper;
 record SessionChecks(URI api, ObjectMapper json) {
   void verify(HttpClient anonymous, String password, ModelChecks models) throws Exception {
     String plant = "plants/" + UUID.randomUUID();
+    String part = plant + "/parts/" + UUID.randomUUID();
+    String definition = "catalogue/definitions/" + UUID.randomUUID();
     for (String path :
         new String[] {
           "auth/me",
           "plants",
+          plant,
+          plant + "/assemblies",
+          plant + "/assemblies/" + UUID.randomUUID(),
+          part,
+          part + "/location",
+          "catalogue/categories",
+          "catalogue/materials",
           "catalogue/definitions",
+          definition,
+          definition + "/instances",
           "models/" + TestModel.ID,
           plant + "/scene",
           plant + "/scene/chunks/" + UUID.randomUUID() + "?revision=1",
-          plant + "/parts/" + UUID.randomUUID() + "/location"
+          // Authenticate before binding parameters or disclosing validation details.
+          plant + "/scene/chunks/" + UUID.randomUUID() + "?revision=invalid",
+          "models/not-a-uuid"
         }) {
       problem(send(anonymous, request(path)), 401, "AUTHENTICATION_REQUIRED");
     }
+
+    var head =
+        request("models/" + TestModel.ID).method("HEAD", HttpRequest.BodyPublishers.noBody());
+    var denied = send(anonymous, head);
+    assertThat(denied.statusCode()).isEqualTo(401);
+    assertThat(denied.body()).isEmpty();
 
     var cookies = new CookieManager();
     try (var browser = HttpClient.newBuilder().cookieHandler(cookies).build()) {
@@ -64,7 +83,12 @@ record SessionChecks(URI api, ObjectMapper json) {
       assertThat(me.statusCode()).isEqualTo(200);
       assertThat(json.readTree(me.body())).isEqualTo(user);
 
-      problem(send(browser, request("/actuator/env")), 403, "ACCESS_DENIED");
+      for (String path :
+          new String[] {
+            "/actuator/env", "/api/v2/plants", "/models/part.glb", "/assets/part.glb"
+          }) {
+        problem(send(browser, request(path)), 403, "ACCESS_DENIED");
+      }
       problem(send(browser, request("unknown-resource")), 404, "NOT_FOUND");
       new CatalogueChecks(api, json, browser).verify();
       new SceneChecks(api, json, browser).verify();
@@ -90,10 +114,12 @@ record SessionChecks(URI api, ObjectMapper json) {
   }
 
   private void assertSessionInvalid(HttpClient client, String sessionId) throws Exception {
-    problem(
-        send(client, request("auth/me").header("Cookie", "JSESSIONID=" + sessionId)),
-        401,
-        "AUTHENTICATION_REQUIRED");
+    for (String path : new String[] {"auth/me", "plants", "models/" + TestModel.ID}) {
+      problem(
+          send(client, request(path).header("Cookie", "JSESSIONID=" + sessionId)),
+          401,
+          "AUTHENTICATION_REQUIRED");
+    }
   }
 
   private String bootstrap(HttpClient browser, CookieManager cookies) throws Exception {

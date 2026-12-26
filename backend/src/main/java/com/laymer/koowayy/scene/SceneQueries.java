@@ -64,7 +64,7 @@ class SceneQueries {
   }
 
   Location location(UUID plant, UUID part) {
-    // A component may occur at several detail levels. Use its finest published bounds.
+    // Additive chunks own each part once. Resolve bounds only on the current revision.
     return jdbc.sql(
             """
             WITH RECURSIVE target AS (

@@ -16,6 +16,11 @@ COPY --from=frontend /build/dist/koowayy/browser/ src/main/resources/static/
 RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -ntp -DskipTests package
 
 FROM eclipse-temurin:27-jre@sha256:e75a6c838b4ae25e225bd1c3d9cec1e705a2f451ab766b14315b93882623267d
+# Apply distribution security fixes released after the pinned JRE image.
+# The bundled Pebble supervisor is unused by our direct Java entrypoint.
+RUN apt-get update --error-on=any \
+    && DEBIAN_FRONTEND=noninteractive apt-get -y upgrade \
+    && rm -rf /var/lib/apt/lists/* /usr/bin/pebble
 WORKDIR /app
 COPY --from=backend /build/target/*.jar app.jar
 COPY backend/ASSETS.md assets*/approved/*.model.json assets*/approved/*.glb /app/models/

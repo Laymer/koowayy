@@ -98,6 +98,14 @@ jobs:
           echo "E2E_PASSWORD=$password" >> "$GITHUB_ENV"
       - run: docker compose config --quiet
       - run: docker compose up --build --wait --wait-timeout 180
+      - name: Verify startup after PostgreSQL restart
+        run: |
+          before=$(docker compose exec -T postgres psql -U postgres -d koowayy -Atc 'SELECT id,scene_revision FROM plant ORDER BY id')
+          test -n "$before"
+          docker compose stop app postgres
+          docker compose up --wait --wait-timeout 180
+          after=$(docker compose exec -T postgres psql -U postgres -d koowayy -Atc 'SELECT id,scene_revision FROM plant ORDER BY id')
+          test "$before" = "$after"
       - name: Test the deployed Angular shell in Chromium
         working-directory: e2e
         env:

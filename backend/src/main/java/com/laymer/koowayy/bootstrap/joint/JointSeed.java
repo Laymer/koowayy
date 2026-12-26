@@ -42,11 +42,11 @@ public final class JointSeed {
                 (BOLT_FACE + JointCatalogue.HEAD_HEIGHT) / 1000.0);
     jdbc.sql(
             """
-            INSERT INTO plant (id, code, name, description, bounds)
-            VALUES (?, 'KDH-001', 'Kőris District Heating Station', 'DN100 joint fixture', ?::jsonb)
+            INSERT INTO plant (id, code, name, description)
+            VALUES (?, 'KDH-001', 'Kőris District Heating Station', 'DN100 joint fixture')
             ON CONFLICT (id) DO NOTHING
             """)
-        .params(PLANT, bounds)
+        .param(PLANT)
         .update();
     jdbc.sql(
             """

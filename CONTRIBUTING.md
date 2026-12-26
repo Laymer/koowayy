@@ -52,3 +52,18 @@ Record cross-review findings and resolve defects before merging. A shared
 GitHub account cannot provide independent approvals. Wait for dependencies and
 checks to pass, respect Laymer's merge and release authorization, and never
 force-push to `main`.
+
+## Security checks
+
+From a full Linux amd64 checkout with Docker running, run
+`scripts/security.sh secrets` for the reachable commit history and
+`scripts/security.sh image` for dependency files and the built runtime.
+The scripts download checksum-pinned scanners. Trivy also downloads current
+advisory databases. Run the scans before opening a PR and rerun after changes
+to dependencies or container images. Gitleaks redacts matches. Never copy a
+credential into an issue or test report.
+
+CI also reviews dependency changes against the base branch. The image check
+rejects fixable high and critical vulnerabilities. The runtime upgrades Ubuntu
+packages at build time, so refresh the build cache when validating new fixes.
+A clean scan covers the selected advisories and thresholds only.
