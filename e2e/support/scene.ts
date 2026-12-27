@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { Schemas } from './examples';
 
@@ -17,6 +18,16 @@ const normalize = (a: Vector): Vector => {
 const toVector = ({ x, y, z }: { x: number; y: number; z: number }): Vector => [x, y, z];
 
 export const canvas = (page: Page): Locator => page.locator('kw-scene-viewport canvas');
+
+/** Capture only the rendered scene, independently of clocks, meters and controls. */
+export async function captureScene(page: Page) {
+  // Avoid waiting for a continually animating WebGL element to stabilize on each frame.
+  await page.waitForLoadState('networkidle');
+  const clip = await canvas(page).boundingBox();
+  if (!clip) throw new Error('Missing 3D view');
+  const style = readFileSync(new URL('../tests/visual/hide-overlays.css', import.meta.url), 'utf8');
+  return () => page.screenshot({ clip, style });
+}
 
 /** Tells whether the 3D view that is open now has been released, also after its page is closed. */
 export async function watchRelease(page: Page): Promise<() => Promise<boolean>> {

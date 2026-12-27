@@ -1,19 +1,25 @@
 import { Box3, Group, Vector3 } from 'three';
 import { DataCentre } from './data-centre';
 import { EnergyMaterials } from './energy-materials';
+import { Harbor } from './harbor';
 import { PowerGrid } from './power-grid';
 import { Point } from './structure-builder';
 
 /** Power in relation to the plant's capacity, from 0 to 1. */
 export interface NetworkFlow {
   readonly exported: number;
+  readonly city?: number;
+  /** Fraction of the modular annex capacity dispatched above the base output. */
+  readonly reserve?: number;
+  readonly cityLoad?: number;
+  readonly cityFeeders?: readonly number[];
   readonly region: number;
   readonly dataCentre: number;
   /** Power of the data centre in relation to its own maximum. */
   readonly dataCentreLoad: number;
 }
 
-export type NetworkSite = 'system' | 'plant' | 'grid' | 'dataCentre';
+export type NetworkSite = 'system' | 'plant' | 'grid' | 'dataCentre' | 'city';
 
 export const NO_FLOW: NetworkFlow = { exported: 0, region: 0, dataCentre: 0, dataCentreLoad: 0 };
 
@@ -26,10 +32,11 @@ export class EnergyNetwork {
   private readonly materials = new EnergyMaterials();
   private readonly grid: PowerGrid;
   private readonly dataCentre: DataCentre;
+  private readonly city: Harbor | null;
   private active = false;
   private lastTime = 0;
 
-  private constructor(container: Group, ends: readonly Vector3[]) {
+  private constructor(container: Group, ends: readonly Vector3[], skyline: unknown) {
     const origin = new Box3().setFromPoints([...ends]).getCenter(new Vector3());
     origin.x = Math.max(...ends.map(({ x }) => x));
     origin.y = 0;
@@ -37,25 +44,30 @@ export class EnergyNetwork {
     const lines = ends.map((end) => end.clone().sub(origin).toArray() as Point);
     this.grid = new PowerGrid(this.group, this.materials, lines);
     this.dataCentre = new DataCentre(this.group, this.materials);
+    this.city = Array.isArray(skyline) ? new Harbor(this.group, this.materials, skyline) : null;
     container.add(this.group);
   }
 
   /** Returns null unless the metadata tells where the facility's export lines end. */
   static create(container: Group, metadata: unknown): EnergyNetwork | null {
     const ends = lineEnds(metadata);
-    return ends.length > 0 ? new EnergyNetwork(container, ends) : null;
+    return ends.length > 0
+      ? new EnergyNetwork(container, ends, (metadata as { skyline?: unknown }).skyline)
+      : null;
   }
 
   /** World bounds of one site. */
-  boundsOf(site: 'grid' | 'dataCentre'): Box3 {
-    return this[site].bounds.clone().translate(this.group.position);
+  boundsOf(site: 'grid' | 'dataCentre' | 'city'): Box3 {
+    return (this[site] ?? this.grid).bounds.clone().translate(this.group.position);
   }
 
   get bytes(): number {
-    return this.grid.bytes + this.dataCentre.bytes;
+    return this.grid.bytes + this.dataCentre.bytes + (this.city?.bytes ?? 0);
   }
 
-  setFlow({ exported, region, dataCentre, dataCentreLoad }: NetworkFlow): void {
+  setFlow(flow: NetworkFlow): void {
+    const { exported, region, dataCentre, dataCentreLoad } = flow;
+    this.city?.setFlow(flow);
     this.active = exported > 0;
     this.grid.setPower(exported, region);
     this.dataCentre.setPower(dataCentre, dataCentreLoad);
@@ -66,12 +78,14 @@ export class EnergyNetwork {
     const elapsed = animate ? now - this.lastTime : 0;
     this.lastTime = now;
     if (!this.active) return false;
+    this.city?.update(elapsed);
     this.grid.update(elapsed);
     this.dataCentre.update(elapsed);
     return animate;
   }
 
   dispose(): void {
+    this.city?.dispose();
     this.grid.dispose();
     this.dataCentre.dispose();
     this.materials.dispose();

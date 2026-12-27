@@ -42,7 +42,11 @@ export class PowerLine {
   private readonly cursor = new Vector3();
   private distance = 0;
 
-  constructor(group: Group, routes: readonly (readonly Point[])[]) {
+  constructor(
+    group: Group,
+    routes: readonly (readonly Point[])[],
+    private readonly scale = 1,
+  ) {
     const edges: Vector3[] = [];
     this.routes = routes.map((route) => {
       const points = route.map((point) => new Vector3(...point));
@@ -55,7 +59,12 @@ export class PowerLine {
         }
         return length;
       });
-      return { points, ends, length, count: Math.max(1, Math.round(length / SPACING)) };
+      return {
+        points,
+        ends,
+        length,
+        count: Math.max(1, Math.round(length / (SPACING * this.scale))),
+      };
     });
     const total = this.routes.reduce((sum, { count }) => sum + count, 0);
     const overlay = { transparent: true, toneMapped: false, depthTest: false, depthWrite: false };
@@ -97,7 +106,7 @@ export class PowerLine {
 
   update(elapsedMs: number): void {
     if (!this.visible) return;
-    this.distance += Math.min(MAX_FRAME_MS, elapsedMs) * SPEED;
+    this.distance += Math.min(MAX_FRAME_MS, elapsedMs) * SPEED * this.scale;
     let index = 0;
     for (const { points, ends, length, count } of this.routes) {
       const spacing = length / count;

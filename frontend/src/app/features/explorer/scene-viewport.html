@@ -58,6 +58,7 @@
   />
   <kw-energy-network
     #network
+    [inspecting]="!!selection()"
     [generation]="configuration"
     [plantOn]="plant.enabled()"
     [plantPhase]="plant.phase()"
