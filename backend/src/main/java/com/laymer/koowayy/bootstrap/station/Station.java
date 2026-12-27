@@ -13,6 +13,17 @@ public final class Station {
   static final String CODE = "KDH-001";
   static final String NUCLEAR = "MNP-001";
 
+  private final Map<String, Map<String, Object>> properties = new LinkedHashMap<>();
+
+  void properties(String assembly, Map<String, Object> value) {
+    requireParent(assembly);
+    properties.put(assembly, Map.copyOf(value));
+  }
+
+  Map<String, Object> properties(String assembly) {
+    return properties.getOrDefault(assembly, Map.of());
+  }
+
   private final String plantCode;
 
   Station() {
