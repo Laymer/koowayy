@@ -57,7 +57,7 @@ final class ScenePartition {
    * Wide sites need visible silhouettes even when the individual buildings are small. Keep actual
    * large objects resident and add fittings and fasteners by projected size.
    */
-  List<Descriptor> landmarks(Assembly root) {
+  List<Descriptor> landmarks(Assembly root, boolean city) {
     int start = chunks.size();
     var major = new ArrayList<Instance>();
     var childrenDescriptors = new ArrayList<Descriptor>();
@@ -73,10 +73,12 @@ final class ScenePartition {
             Math.max(
                 size.length().doubleValue(),
                 Math.max(size.width().doubleValue(), size.height().doubleValue()));
-        if (longest >= 3200
-            || (longest >= 2000
-                && definition.geometry() instanceof Definition.GeneratedGeometry g
-                && g.generator().equals("box-enclosure"))) major.add(part);
+        if (city
+            ? definition.code().startsWith("HC-L2-")
+            : longest >= 3200
+                || (longest >= 2000
+                    && definition.geometry() instanceof Definition.GeneratedGeometry g
+                    && g.generator().equals("box-enclosure"))) major.add(part);
         else if (definition.geometry() instanceof Definition.GeneratedGeometry g
             && HARDWARE.contains(g.generator())) hardware.add(part);
         else equipment.add(part);
@@ -87,7 +89,7 @@ final class ScenePartition {
           equipment.isEmpty() ? detail : sections(area, "L3", equipment, detail, 0.07, before));
     }
     major.addAll(direct.getOrDefault(root.id(), List.of()));
-    return sections(root, "L2", major, childrenDescriptors, 1.0, start);
+    return sections(root, "L2", major, childrenDescriptors, city ? 7.5 : 1.0, start);
   }
 
   private List<Descriptor> sections(

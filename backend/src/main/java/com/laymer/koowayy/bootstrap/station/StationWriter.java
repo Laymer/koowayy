@@ -52,20 +52,34 @@ public final class StationWriter {
     installStations(jdbc, List.of(Sample.heating()));
   }
 
+  public static void installNetwork(JdbcClient jdbc) {
+    var city = HarborCity.generate();
+    var matra = NuclearCampus.generate(city);
+    installStations(
+        jdbc,
+        List.of(
+            Sample.heating(),
+            nuclearSample(matra),
+            new Sample(city, "Harbor City", "Metropolitan districts on the Mátra power grid")));
+  }
+
+  private static Sample nuclearSample(Station nuclear) {
+    return new Sample(
+        nuclear,
+        "Mátra Nuclear Power Station",
+        "Illustrative nuclear power station with a cutaway containment building");
+  }
+
   public static void installDemo(JdbcClient jdbc, boolean includeStation, Station nuclear) {
     if (!nuclear.plantCode().equals(Station.NUCLEAR))
       throw new IllegalArgumentException("Expected the nuclear facility");
-    var matra =
-        new Sample(
-            nuclear,
-            "Mátra Nuclear Power Station",
-            "Illustrative nuclear power station with a cutaway containment building");
+    var matra = nuclearSample(nuclear);
     installStations(jdbc, includeStation ? List.of(Sample.heating(), matra) : List.of(matra));
   }
 
   private static void installStations(JdbcClient jdbc, List<Sample> samples) {
     prepare(jdbc, samples);
-    // Both projections must see the same validated definitions, including shared hardware.
+    // All projections must see the same validated definitions, including shared hardware.
     var stations = samples.stream().map(Sample::station).toList();
     catalogue(jdbc, sharedCatalogue(stations));
     DefinitionValidator.validate(jdbc);
@@ -133,6 +147,8 @@ public final class StationWriter {
     if (!allowed.containsAll(installed))
       throw new IllegalStateException("Use a separate Compose project for incompatible fixtures");
     MaterialCatalogue.install(jdbc);
+    if (samples.stream().anyMatch(sample -> sample.station().plantCode().equals(Station.CITY)))
+      MaterialCatalogue.installCity(jdbc);
     DefinitionValidator.register(jdbc);
     for (var sample : samples) {
       var s = sample.station();

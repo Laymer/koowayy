@@ -115,6 +115,12 @@ public final class SceneBuilder {
         rs.getDouble("rotation_z"));
   }
 
+  private enum Layout {
+    STANDARD,
+    CAMPUS,
+    CITY
+  }
+
   public void rebuild(UUID plant) {
     if (!TransactionSynchronizationManager.isActualTransactionActive()) {
       throw new IllegalStateException("Scene preparation requires a transaction");
@@ -135,20 +141,27 @@ public final class SceneBuilder {
         catalogue.materials().stream().filter(m -> materialIds.contains(m.id())).toList();
 
     var store = new SceneStore(jdbc, json);
-    // A single energy-flow marker (possibly on the last root) selects the
-    // campus layout for every subtree. Read it before staging any chunks.
-    record RootInfo(UUID id, boolean energyFlow) {}
+    // A single grid marker (possibly on the last root) selects the layout
+    // for every subtree. Read both markers before staging any chunks.
+    record RootInfo(UUID id, boolean energyFlow, boolean cityGrid) {}
     var rootInfo =
         jdbc.sql(
                 """
-                SELECT id, jsonb_exists(properties, 'energyFlow') AS energy_flow
+                SELECT id, jsonb_exists(properties, 'energyFlow') AS energy_flow,
+                  jsonb_exists(properties, 'cityGrid') AS city_grid
                 FROM assembly WHERE plant_id=? AND parent_assembly_id IS NULL ORDER BY sort_order,id
                 """)
             .param(plant)
             .query((rs, row) ->
-                new RootInfo(rs.getObject("id", UUID.class), rs.getBoolean("energy_flow")))
+                new RootInfo(
+                    rs.getObject("id", UUID.class),
+                    rs.getBoolean("energy_flow"),
+                    rs.getBoolean("city_grid")))
             .list();
-    boolean campus = rootInfo.stream().anyMatch(RootInfo::energyFlow);
+    var layout =
+        rootInfo.stream().anyMatch(RootInfo::cityGrid)
+            ? Layout.CITY
+            : rootInfo.stream().anyMatch(RootInfo::energyFlow) ? Layout.CAMPUS : Layout.STANDARD;
     var roots = new ArrayList<Assembly>();
     var proxies = new ArrayList<Proxy>();
     var descriptors = new ArrayList<Descriptor>();
@@ -162,7 +175,7 @@ public final class SceneBuilder {
               revision,
               info.id(),
               rootInfo.size() == 1,
-              campus,
+              layout,
               definitions,
               materials,
               store);
@@ -178,7 +191,11 @@ public final class SceneBuilder {
             plant,
             revision,
             bounds,
-            campus ? panorama(bounds) : frame(bounds),
+            switch (layout) {
+              case CITY -> cityView(bounds);
+              case CAMPUS -> panorama(bounds);
+              case STANDARD -> frame(bounds);
+            },
             roots,
             proxies,
             descriptors,
@@ -192,7 +209,7 @@ public final class SceneBuilder {
       long revision,
       UUID rootId,
       boolean singleRoot,
-      boolean campus,
+      Layout layout,
       Map<UUID, Definition> definitions,
       List<Material> materials,
       SceneStore store) {
@@ -292,9 +309,23 @@ public final class SceneBuilder {
     var partition =
         new ScenePartition(
             plant, revision, assemblies, parents, definitions, parts, materials, boxes);
-    var descriptors = campus ? partition.landmarks(root) : partition.rootChunks(root, singleRoot);
+    boolean standard = layout == Layout.STANDARD;
+    var descriptors =
+        standard
+            ? partition.rootChunks(root, singleRoot)
+            : partition.landmarks(root, layout == Layout.CITY);
     store.stage(plant, revision, descriptors, partition.chunks(), assemblies, boxes);
-    return new Root(root, campus ? List.of() : List.of(partition.proxy(root)), descriptors);
+    return new Root(root, standard ? List.of(partition.proxy(root)) : List.of(), descriptors);
+  }
+
+  private static Camera cityView(Bounds bounds) {
+    double span = bounds.max().x() - bounds.min().x();
+    double x = (bounds.min().x() + bounds.max().x()) / 2;
+    double z = (bounds.min().z() + bounds.max().z()) / 2;
+    return new Camera(
+        new Point(x + span * .19, span * .45, z + span * 1.10),
+        new Point(x + span * .02, 0, z + span * .16),
+        55);
   }
 
   private static Camera panorama(Bounds bounds) {

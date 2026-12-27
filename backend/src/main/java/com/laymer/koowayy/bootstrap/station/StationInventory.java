@@ -47,9 +47,11 @@ record StationInventory(
 
   static StationInventory inspect(Station station) {
     boolean campus = station.properties("GRID").containsKey("energyFlow");
+    boolean city = station.plantCode().equals(Station.CITY);
     var requiredSystems =
         switch (station.plantCode()) {
           case Station.CODE -> HEATING_SYSTEMS;
+          case Station.CITY -> HarborCity.ROOTS;
           case Station.NUCLEAR -> campus ? NuclearCampus.ROOTS : NUCLEAR_SYSTEMS;
           default -> throw new IllegalArgumentException("Unknown station " + station.plantCode());
         };
@@ -84,7 +86,7 @@ record StationInventory(
               && (root ? requiredSystems.contains(a.code()) : systems.containsKey(a.parent())),
           "Unreachable assembly " + a.code());
       systems.put(a.code(), root ? a.code() : systems.get(a.parent()));
-      String sector = campus ? systems.get(a.code()) : station.plantCode();
+      String sector = campus || city ? systems.get(a.code()) : station.plantCode();
       var connections =
           sectors.computeIfAbsent(sector, k -> new Connections(k.equals(Station.CODE)));
       areas.put(a.code(), root || a.type().equals("GROUP") ? a.code() : areas.get(a.parent()));
@@ -114,23 +116,28 @@ record StationInventory(
               p.pose(),
               override == null ? "inherit" : override));
       sectors
-          .get(campus ? system : station.plantCode())
+          .get(campus || city ? system : station.plantCode())
           .add(p, transform(worlds.get(p.parent()), p.pose()), areas.get(p.parent()));
     }
 
     require(used.equals(stock.keySet()), "Unused definitions");
     require(counts.keySet().equals(requiredSystems), "Missing or empty system " + counts.keySet());
     require(
-        campus
-            ? parts.size() >= 150000 && parts.size() <= 250000
-            : parts.size() >= 10000 && parts.size() <= 25000,
+        city
+            ? parts.size() >= 15000 && parts.size() <= 150000
+            : campus
+                ? parts.size() >= 150000 && parts.size() <= 250000
+                : parts.size() >= 10000 && parts.size() <= 25000,
         "Invalid instance count " + parts.size());
     sectors.values().forEach(Connections::verify);
     // Sort keys recursively, including geometry maps. Keep poses local and hash definitions once.
     digest.update(JSON.writeValueAsBytes(stock));
     for (var item : stock.values()) digest.update(JSON.writeValueAsBytes(Ratings.of(item)));
-    if (campus) {
-      digest.update(JSON.writeValueAsBytes(station.properties("GRID")));
+    if (campus || city) {
+      if (city) {
+        for (String root : counts.keySet())
+          digest.update(JSON.writeValueAsBytes(station.properties(root)));
+      } else digest.update(JSON.writeValueAsBytes(station.properties("GRID")));
       entities.forEach(
           (code, entry) -> digest.update(JSON.writeValueAsBytes(List.of(code, entry))));
     } else digest.update(JSON.writeValueAsBytes(entities));

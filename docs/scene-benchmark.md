@@ -25,16 +25,17 @@ BENCH_FIXTURE=stress-million BENCH_RUNS=1 BENCH_WARMUP=0 \
 unset KOOWAYY_VIEWER_PASSWORD
 ```
 
-Use `BENCH_FIXTURE=demo` on the default two-facility installation. The script
-checks the identity and inventory of both Kőris and Mátra before traversal.
-For a single fixture, choose `joint`, `station`, `nuclear` `stress` or `stress-million`.
+Use `BENCH_FIXTURE=demo` on the default three-facility installation. The script
+checks the identity and inventory of Kőris, Mátra and Harbor City before traversal.
+For a single fixture, choose `joint`, `station`, `nuclear`, `stress` or `stress-million`.
 
 ```bash
 BENCH_FIXTURE=demo node scripts/scene-benchmark.mjs http://127.0.0.1:8080 > demo.json
 BENCH_FIXTURE=demo node scripts/scene-benchmark.mjs http://127.0.0.1:8080 MNP-001 > matra.json
+BENCH_FIXTURE=demo node scripts/scene-benchmark.mjs http://127.0.0.1:8080 HBC-001 > harbor.json
 ```
 
-All fixtures except Mátra reuse the Kőris UUID. Keep the fixture setting
+The joint and both stress fixtures reuse the Kőris UUID. Keep the fixture setting
 on every initializer run and use distinct Compose projects.
 
 The million-part command is one verification pass. It checks the identities

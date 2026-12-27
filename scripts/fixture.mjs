@@ -10,14 +10,25 @@ const identities = new Map([
 
 // Freeze the published inventory independently of the seed implementation.
 export const nuclearParts = 181524;
+export const demoNuclearParts = 182933;
+export const cityParts = 75973;
 
-function identifyPlant({ id, code, name, description, partCount, assemblyCount }) {
+function identifyPlant({ id, code, name, description, partCount, assemblyCount }, demo = false) {
+  if (code === 'HBC-001') {
+    assert.equal(id, '17de1166-04e8-39e5-9b45-5b02aa9dbf82');
+    assert.equal(name, 'Harbor City');
+    assert.equal(description, 'Metropolitan districts on the Mátra power grid');
+    assert.equal(partCount, cityParts);
+    assert.equal(assemblyCount, 905);
+    return 'city';
+  }
   if (code === 'MNP-001') {
     assert.equal(id, 'afc1c99c-6110-3b7e-b2a4-a311e7daff2f');
     assert.equal(name, 'Mátra Nuclear Power Station');
     assert.equal(description, 'Illustrative nuclear power station with a cutaway containment building');
-    assert.equal(partCount, nuclearParts);
-    assert.equal(assemblyCount, 11113);
+    // Only the shared grid has the 16-module reserve annex.
+    assert.equal(partCount, demo ? demoNuclearParts : nuclearParts);
+    assert.equal(assemblyCount, demo ? 11130 : 11113);
     return 'nuclear';
   }
   // These installations deliberately reuse the same plant ID. Match the seed
@@ -31,12 +42,15 @@ function identifyPlant({ id, code, name, description, partCount, assemblyCount }
 }
 
 export function identifyFixture(plants) {
-  if (plants.length === 2) {
-    assert.deepEqual(plants.map(identifyPlant).sort(), ['nuclear', 'station'], 'Expected both facilities');
+  if (plants.length === 3) {
+    const fixtures = plants.map(plant => identifyPlant(plant, true));
+    assert.deepEqual(fixtures.sort(), ['city', 'nuclear', 'station'], 'Expected all three facilities');
     return 'demo';
   }
-  assert.equal(plants.length, 1, 'Expected exactly one fixture or a two-facility demo');
-  return identifyPlant(plants[0]);
+  assert.equal(plants.length, 1, 'Expected exactly one fixture or a three-facility demo');
+  const fixture = identifyPlant(plants[0]);
+  assert.notEqual(fixture, 'city', 'Harbor City requires the complete demo');
+  return fixture;
 }
 
 export function verifyFixture(plants, expected) {
