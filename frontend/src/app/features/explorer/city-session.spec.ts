@@ -52,6 +52,7 @@ describe('a linked city and generating station', () => {
     ];
     const flows: NetworkFlow[] = [];
     const showSite = vi.fn();
+    const showOverview = vi.fn();
     const setEnergyFlow = vi.fn();
     const viewers = {
       show(id: string, _host: HTMLElement, listener: SceneListener) {
@@ -62,6 +63,7 @@ describe('a linked city and generating station', () => {
           select: vi.fn(),
           preview: vi.fn(),
           showSite,
+          showOverview,
           setEnergyFlow,
           setNetworkFlow: (flow: NetworkFlow) => flows.push(flow),
         };
@@ -114,6 +116,7 @@ describe('a linked city and generating station', () => {
       change,
       flows,
       showSite,
+      showOverview,
       setEnergyFlow,
     };
   }
@@ -236,6 +239,21 @@ describe('a linked city and generating station', () => {
     expect(read('session-energy')).toBe(read('plant-energy'));
     expect(flows.at(-1)).toMatchObject({ exported: 0, reserve: 0, city: 0 });
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('leaves Home to the time slider and resets the camera from the scene', () => {
+    const { host, open, click, showOverview } = setup();
+    open('plant');
+    click('City demand');
+    const hour = host.querySelector('[aria-label="Time of day"]');
+    const scene = host.querySelector('[role="img"]');
+    if (!hour || !scene) throw new Error('Missing time slider or 3D view');
+    const home = () =>
+      new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true });
+    expect(hour.dispatchEvent(home())).toBe(true);
+    expect(showOverview).not.toHaveBeenCalled();
+    expect(scene.dispatchEvent(home())).toBe(false);
+    expect(showOverview).toHaveBeenCalledOnce();
   });
 
   it('keeps rapid changes to the hour and weather between renders', () => {
