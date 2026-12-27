@@ -1,27 +1,32 @@
-# Koowayy · Phase 11 handoff · 27 December 2026
+# Koowayy shutdown handoff · 27 December 2026
 
-[PR #54](https://github.com/Laymer/koowayy/pull/54) added P11-C01 checks.
-[PR #55](https://github.com/Laymer/koowayy/pull/55) sped up opening.
-[PR #56](https://github.com/Laymer/koowayy/pull/56) completed the catalogue
-part of P11-C02 with a [2.12× speedup](docs/evidence/p11-catalogue/README.md)
-on the 100,000-part navigation test. The 1,000× overall goal remains unmet.
-[PR #59](https://github.com/Laymer/koowayy/pull/59) corrected the camera test.
+At `b0b780d`, main includes Mátra, the grid and Harbor City (#63–#81,
+#83–#84), P11-F01 checks, P11-F02 boundaries and P11-C02 million-part
+publication (#61, #62, #64). The 16 closed component PRs reached main
+through #81. The three-site demo has 269,843 parts. The million-part
+fixture is opt-in.
 
-[Claude](CLAUDE.md) keeps the work already started on PR #57 and combined
-drawing. Codex takes all remaining unstarted tasks, beginning with
-P11-F01 coverage and browser checks. P11-C02 still needs bounded,
-atomic publication and the million-part fixture.
+Two reviewed PRs were pushed and left open at shutdown.
+[GLB rendering #82](https://github.com/Laymer/koowayy/pull/82) at `af2535d`
+is included in [delivery #57](https://github.com/Laymer/koowayy/pull/57)
+at `7eae513`. Both were running integration checks. The
+[benchmark](https://github.com/Laymer/koowayy/blob/7eae5139f26e808890647aac98e19664d1d7fad0/docs/evidence/p11-delivery/README.md)
+measured 8.89× for a 17-request mix. The 1,000× overall goal remains unmet.
 
-## Paste this into Codex to resume
+## Paste into Codex to resume
 
 ```text
-Resume Koowayy Phase 11. Read STATUS.md, AGENTS.md, CLAUDE.md, CONTRIBUTING.md,
-FULL_IMPLEMENTATION_PLAN.md and the local approved Phase 11 plan at
-../koowayy-shutdown-20261226.*/approved-plan.md. Fetch origin and check
-worktrees, open PRs, CI and Docker. Preserve existing work and installations.
-Leave tasks Claude had started by the 27 December handoff with that session.
-Take the rest, including unstarted frontend and browser tasks. Use parallel
-Codex agents and dedicated worktrees. Check wave 16 first and continue with
-the earliest ready tasks. Verify contracts and phase demos. Keep the project
-and impeller unlicensed. Do not tag or publish a release.
+Resume Koowayy from STATUS.md. Read AGENTS.md, CLAUDE.md, CONTRIBUTING.md,
+FULL_IMPLEMENTATION_PLAN.md, NUCLEAR_IMPLEMENTATION_PLAN.md and the local
+../koowayy-shutdown-20261226.*/approved-plan.md. Fetch origin and inspect
+all worktrees, PRs, checks and Docker. Preserve branches, data and services.
+Use parallel Codex agents and dedicated worktrees. Leave Claude's active
+worktree alone. Prioritize Mátra and its connections, then older PRs.
+Recheck #82 and #57 against current main. If behind, merge main into #82,
+then that reviewed head into #57 without rewriting history. Fix failures,
+verify contracts, browser demos and all required checks on both heads.
+After independent review, merge the PR containing both exact commits
+and verify both on main. Check main CI. Continue the earliest ready
+Phase 11 work under CLAUDE.md. Keep the project and impeller unlicensed.
+Do not tag, deploy publicly or publish a release.
 ```
