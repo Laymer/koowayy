@@ -1,7 +1,10 @@
 package com.laymer.koowayy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
+import com.laymer.koowayy.bootstrap.station.RackFixture;
+import com.laymer.koowayy.bootstrap.station.StationWriter;
 import java.io.ByteArrayInputStream;
 import java.net.CookieManager;
 import java.net.URI;
@@ -23,6 +26,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledIfEnvironmentVariable;
 import org.springframework.boot.SpringApplication;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -30,6 +36,53 @@ import tools.jackson.databind.ObjectMapper;
 class StationInstallationTest {
   private static final Path MODELS = Path.of("../assets/approved").toAbsolutePath().normalize();
   private final String password = UUID.randomUUID().toString();
+
+  @Test
+  @DisabledIfEnvironmentVariable(named = "KOOWAYY_TEST_URL", matches = ".*")
+  void publishesBothPlantsUnderOneLockAndRejectsIncompatibleFixtureChanges() {
+    try (var db = new PostgreSQLContainer(KoowayyApplicationTest.POSTGRES)) {
+      db.start();
+      install(db, "joint");
+      var source = new DriverManagerDataSource(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+      var transaction = new TransactionTemplate(new JdbcTransactionManager(source));
+      var jdbc = JdbcClient.create(source);
+      var sample = RackFixture.generate();
+      assertThatIllegalStateException()
+          .isThrownBy(() -> StationWriter.installDemo(jdbc, true, sample))
+          .withMessageContaining("transaction");
+      transaction.executeWithoutResult(tx -> {
+        jdbc.sql("LOCK TABLE plant IN SHARE ROW EXCLUSIVE MODE").update();
+        StationWriter.installDemo(jdbc, true, sample);
+      });
+      assertThat(
+              jdbc.sql(
+                      """
+                      SELECT p.code FROM plant p JOIN scene_manifest m ON p.id=m.plant_id
+                      AND p.scene_revision=m.scene_revision
+                      """)
+                  .query(String.class)
+                  .list())
+          .containsExactlyInAnyOrder("KDH-001", "MNP-001");
+      assertThat(
+              jdbc.sql(
+                      """
+                      SELECT count(*) FROM (SELECT definition_id FROM part_instance
+                      GROUP BY definition_id HAVING count(DISTINCT plant_id)=2) shared
+                      """)
+                  .query(Integer.class)
+                  .single())
+          .isPositive();
+      for (Runnable incompatible :
+          java.util.List.<Runnable>of(
+              () -> StationWriter.install(jdbc),
+              () -> StationWriter.installDemo(jdbc, false, sample),
+              () -> StationWriter.installStress(jdbc))) {
+        assertThatIllegalStateException()
+            .isThrownBy(() -> transaction.executeWithoutResult(tx -> incompatible.run()))
+            .withMessageContaining("incompatible fixtures");
+      }
+    }
+  }
 
   @Test
   @DisabledIfEnvironmentVariable(named = "KOOWAYY_TEST_URL", matches = ".*")
