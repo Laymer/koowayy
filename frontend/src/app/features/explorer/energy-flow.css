@@ -45,6 +45,11 @@ button:hover {
   text-transform: uppercase;
   letter-spacing: 0.07em;
 }
+.compact-output {
+  color: var(--kw-color-primary);
+  font: 600 var(--kw-text-sm) var(--kw-font-mono);
+  white-space: nowrap;
+}
 .power {
   margin-left: auto;
   min-height: 1.5rem;

@@ -104,8 +104,10 @@ describe('EnergyFlow', () => {
     tick(2000);
     expect(power.getAttribute('aria-checked')).toBe('true');
     expect(read('net-output')).toBeUndefined();
+    expect(read('compact-output')).toBe('10.00 GW');
     collapse.click();
     tick(0);
+    expect(read('compact-output')).toBeUndefined();
     expect(read('net-output')).toBe('10.00 GW');
   });
 

@@ -12,7 +12,13 @@
       </svg>
       Energy flow
     </button>
-    <span class="tag">Simulation</span>
+    @if (collapsed() && fraction() > 0) {
+      <span class="compact-output" data-testid="compact-output">
+        {{ (capacity() * fraction()).toFixed(2) }} GW
+      </span>
+    } @else {
+      <span class="tag">Simulation</span>
+    }
     <button
       class="power"
       type="button"
