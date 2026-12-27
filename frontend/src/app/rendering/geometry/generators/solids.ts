@@ -19,9 +19,14 @@ export type ProfilePoint = readonly [radius: number, y: number];
  *
  * The profile is a closed polygon, counterclockwise with the radius to the right and Y up. Edges on
  * the axis are allowed and create no surface. Each edge is flat along the profile and smooth around
- * the axis, so approximate a curved profile with several short edges.
+ * the axis, so approximate a curved profile with several short edges. Half turns require a convex
+ * profile for the two cut faces and occupy the negative Z half-space.
  */
-export function revolve(profile: readonly ProfilePoint[], segments: number): BufferGeometry {
+export function revolve(
+  profile: readonly ProfilePoint[],
+  segments: number,
+  sweepDegrees: 180 | 360 = 360,
+): BufferGeometry {
   const positions: number[] = [];
   const normals: number[] = [];
   const indices: number[] = [];
@@ -35,9 +40,9 @@ export function revolve(profile: readonly ProfilePoint[], segments: number): Buf
     const upward = (r0 - r1) / length;
     const base = positions.length / 3;
     for (let s = 0; s <= segments; s++) {
-      const angle = (s / segments) * 2 * Math.PI;
+      const angle = (s / segments) * (sweepDegrees === 180 ? Math.PI : 2 * Math.PI);
       const cos = Math.cos(angle);
-      const sin = -Math.sin(angle);
+      const sin = sweepDegrees === 180 && s === segments ? 0 : -Math.sin(angle);
       positions.push(r0 * cos, y0, r0 * sin, r1 * cos, y1, r1 * sin);
       normals.push(outward * cos, upward, outward * sin, outward * cos, upward, outward * sin);
       if (s === segments) continue;
@@ -47,6 +52,18 @@ export function revolve(profile: readonly ProfilePoint[], segments: number): Buf
       if (r1 > 0) indices.push(a + 2, a + 3, a + 1);
     }
   });
+
+  if (sweepDegrees === 180) {
+    // Both cut faces point towards +Z. Reverse the winding on the mirrored side.
+    for (const sign of [1, -1]) {
+      const base = positions.length / 3;
+      for (const [radius, y] of sign === 1 ? profile : [...profile].reverse()) {
+        positions.push(sign * radius, y, 0);
+        normals.push(0, 0, 1);
+      }
+      for (let i = 1; i < profile.length - 1; i++) indices.push(base, base + i, base + i + 1);
+    }
+  }
 
   return new BufferGeometry()
     .setAttribute('position', new Float32BufferAttribute(positions, 3))

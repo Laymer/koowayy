@@ -11,7 +11,7 @@ The tests only read data, sign in and save sessions in `.auth`. They never resta
 
 ## Prepare
 
-Use disposable deployments with the **station** fixture. See [operations](../docs/operations.md) for
+Use disposable deployments with the **demo** fixture. See [operations](../docs/operations.md) for
 Compose and [Kubernetes](../docs/kubernetes.md) for kind. Run `npm ci` in `e2e` and
 `npx playwright install chromium` once.
 
@@ -148,7 +148,7 @@ no special cases. These differences affect how you run them.
 | Access              | Port published on loopback                      | `kubectl port-forward` to the Service, on loopback                      |
 | Application restart | Same container, and the port keeps working      | New pod. **Restart the port forward**, which stays bound to the old pod |
 | Readiness           | `up --wait` uses the container's health check   | Probes and `rollout status`. The forward must be running as well        |
-| Fixture             | `KOOWAYY_FIXTURE`, `station` by default         | `station`, set in the ConfigMap                                         |
+| Fixture             | `KOOWAYY_FIXTURE`, `demo` by default         | `demo`, set in the ConfigMap                                         |
 | Viewer password     | Applied whenever `initialize` runs with one     | Only read when the Secret is first created                              |
 | Credentials         | Docker volumes                                  | Kubernetes Secrets                                                      |
 | Resources           | No limits                                       | 2 CPUs and 1 GiB for the application, so timings are not comparable     |

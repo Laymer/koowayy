@@ -57,6 +57,31 @@ describe('CameraRig', () => {
     rig.dispose();
   });
 
+  it('fits an elongated region above the content that covers the view', () => {
+    const { rig } = setup();
+    const region = new Box3(new Vector3(-400, 0, -60), new Vector3(400, 40, 60));
+    const direction = new Vector3(0.3, 0.55, 1);
+    const corners = () => {
+      rig.camera.updateMatrixWorld();
+      return [region.min.x, region.max.x].flatMap((x) =>
+        [region.min.y, region.max.y].flatMap((y) =>
+          [region.min.z, region.max.z].map((z) => new Vector3(x, y, z).project(rig.camera)),
+        ),
+      );
+    };
+    rig.setSceneBounds(region);
+    rig.frame(region, { direction, animate: false });
+    const loose = rig.controls.getDistance();
+    rig.frame(region, { direction, animate: false, tight: true, covered: 0.3 });
+    expect(rig.controls.getDistance()).toBeLessThan(loose);
+    for (const { x, y } of corners()) {
+      expect(Math.abs(x)).toBeLessThan(1);
+      expect(y).toBeLessThan(1);
+      expect(y).toBeGreaterThan(-0.4); // The lowest 30 % end here.
+    }
+    rig.dispose();
+  });
+
   it('draws a movement close to a small part to its end', () => {
     const { rig, onChange } = setup();
     rig.frame(box(new Vector3(3, 1, -2), 0.05), { animate: false });
@@ -133,6 +158,37 @@ describe('CameraRig', () => {
         }
       }
     }
+    rig.dispose();
+  });
+
+  it('refits panoramic overviews on resize without changing the user’s camera', () => {
+    const { rig } = setup();
+    const view = {
+      position: { x: 0, y: 5, z: 100 },
+      target: { x: 0, y: 5, z: 0 },
+      verticalFovDegrees: 55,
+    };
+    rig.setRecommendedView(view, 1.65);
+    rig.showOverview(false);
+    expect(rig.camera.position.z).toBeCloseTo(100);
+    rig.resize(600, 600);
+    expect(rig.camera.position.z).toBeCloseTo(165);
+    rig.resize(400, 800);
+    expect(rig.camera.position.z).toBeCloseTo(330);
+    rig.controls.dispatchEvent({ type: 'start' });
+    rig.camera.position.x = 23;
+    rig.resize(1600, 900);
+    expect(rig.camera.position.x).toBe(23);
+    rig.showOverview(false);
+    expect(rig.camera.position.z).toBeCloseTo(100);
+    rig.frame(box(new Vector3(1, 0, 0), 0.1), { animate: false });
+    const focused = rig.camera.position.clone();
+    rig.resize(600, 600);
+    expect(rig.camera.position).toEqual(focused);
+
+    rig.setRecommendedView(view);
+    rig.showOverview(false);
+    expect(rig.camera.position.z).toBeCloseTo(100);
     rig.dispose();
   });
 
