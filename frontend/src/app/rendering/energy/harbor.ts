@@ -8,7 +8,11 @@ import { conductors, gantry, tower, transformer } from './transmission';
 
 const AMBER = 0xffd480;
 function point(value: unknown): value is Point {
-  return Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
+  return (
+    Array.isArray(value) &&
+    value.length === 3 &&
+    value.every((n: unknown) => typeof n === 'number' && Math.abs(n) <= 4000)
+  );
 }
 
 /** Detail view. All selectable streets and hardware come from the normal scene streamer. */
@@ -21,26 +25,35 @@ export class CityFeeders {
     const paths = grid['paths'];
     const windows = grid['windows'];
     this.lines = Array.isArray(paths)
-      ? paths.map(
-          (path: unknown) =>
-            new PowerLine(
-              group,
-              Array.isArray(path) && path.length > 1 && path.every(point) ? [path] : [],
-              4,
-            ),
-        )
+      ? paths
+          .slice(0, 64)
+          .map(
+            (path: unknown) =>
+              new PowerLine(
+                group,
+                Array.isArray(path) && path.length > 1 && path.length <= 32 && path.every(point)
+                  ? [path]
+                  : [],
+                4,
+              ),
+          )
       : [];
     this.windows = new Lamps(
       group,
       Array.isArray(windows)
-        ? windows.filter(point).map((at) => ({ at, size: [3, 2, 3] as Point }))
+        ? windows
+            .slice(0, 4096)
+            .filter(point)
+            .map((at) => ({ at, size: [3, 2, 3] as Point }))
         : [],
       AMBER,
     );
   }
 
   setFlow(flow: NetworkFlow): void {
-    this.lines.forEach((line, i) => line.setPower(flow.cityFeeders?.[i] ?? flow.cityLoad ?? 0));
+    this.lines.forEach((line, i) => {
+      line.setPower(flow.cityFeeders?.[i] ?? flow.cityLoad ?? 0);
+    });
     this.windows.setShare(flow.cityLoad ?? 0);
   }
 
@@ -109,32 +122,65 @@ export class Harbor {
         'x',
       ).slice(1),
       [220, 8, -112] as Point,
-      [220, 1, -125] as Point,
-      [344, 1, -125] as Point,
+      [213, 1, -121] as Point,
+      [213, 1, -187] as Point,
+      [224, 2, -187] as Point,
+      [224, 1, -196] as Point,
+      [344, 1, -196] as Point,
+      [344, 2, -164] as Point,
+      [429, 1, -164] as Point,
     ];
     s.strut(m.conductor, [116, 12, -44], start, 0.3);
     s.strut(m.conductor, end, [220, 8, -112], 0.3);
     for (const z of [-239, -142]) s.box(m.asphalt, [344, -1, z], [270, 1, z === -239 ? 88 : 46]);
     s.box(this.river, [344, -1, -180], [270, 0.72, 30]);
-    for (const x of [278, 410]) {
-      s.box(m.steel, [x, 1, -182], [6, 1, 55]);
-      for (const z of [-200, -165]) {
+    // The intake island and the bridges align with the same three crossings in the detailed city.
+    s.box(m.concrete, [224, -1, -187], [14, 2, 11]);
+    transformer(s, m, [224, 1, -187]);
+    const scale = 0.145;
+    for (const j of [-510, -410, -310, -210, -110, -10, 310, 410, 510]) {
+      for (let i = -850; i <= 850; i += 100)
+        s.box(m.building, [344 + i * scale, 0, -202 + j * scale], [12.2, 0.12, 12.2]);
+    }
+    for (const side of [-1, 1]) {
+      for (let pier = -4; pier <= 4; pier++)
+        s.box(
+          m.insulator,
+          [344 + (pier * 200 + 70) * scale, -0.5, -180 + side * 13.4],
+          [3.2, 0.6, 4.7],
+        );
+    }
+    s.box(m.steel, [431, 0.5, -180], [2, 0.45, 34]);
+    for (const x of [257, 344]) {
+      s.box(m.steel, [x, 0.5, -180], [3, 0.9, 34]);
+      for (const z of [-188, -172]) {
         s.box(m.concrete, [x, -0.5, z], [4, 2, 2]);
         s.strut(m.steel, [x, 1, z], [x, 12, z], 0.5);
         for (const tip of [-10, 10]) s.strut(m.steel, [x, 12, z], [x, 2, z + tip], 0.15);
       }
     }
-    const scale = 0.145;
-    skyline.forEach((row, i) => {
+    skyline.slice(0, 1024).forEach((row, i) => {
       if (!Array.isArray(row) || row.length !== 5 || !row.every(Number.isFinite)) return;
       const [cx, cz, height, w, d] = row as [number, number, number, number, number];
+      if (
+        Math.abs(cx) > 900 ||
+        Math.abs(cz) > 560 ||
+        height <= 0 ||
+        height > 600 ||
+        w <= 0 ||
+        w > 100 ||
+        d <= 0 ||
+        d > 100
+      )
+        return;
       const x = 344 + cx * scale,
         z = -202 + cz * scale,
         h = height * scale,
         width = w * scale,
         depth = d * scale;
-      const material = i % 3 === 0 ? m.building : i % 3 === 1 ? this.glass : m.steel;
-      s.box(material, [x, 0, z], [width, h, depth]);
+      const material =
+        h < 4 ? m.insulator : i % 3 === 0 ? m.building : i % 3 === 1 ? this.glass : m.steel;
+      s.box(material, [x, 0.12, z], [width, h, depth]);
       s.box(m.dark, [x, h, z], [width * 0.65, 0.55, depth * 0.65]);
       if (h > 35) s.strut(m.steel, [x, h, z], [x, h + 7, z], 0.3);
       for (let y = 1.1; y < h; y += 1.65) {

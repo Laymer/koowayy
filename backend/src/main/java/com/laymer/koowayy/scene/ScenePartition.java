@@ -108,7 +108,7 @@ final class ScenePartition {
           equipment.isEmpty() ? detail : sections(area, "L3", equipment, detail, 0.07, before));
     }
     major.addAll(direct.getOrDefault(root.id(), List.of()));
-    return sections(root, "L2", major, childrenDescriptors, city ? 5.0 : 1.0, start);
+    return sections(root, "L2", major, childrenDescriptors, city ? 7.5 : 1.0, start);
   }
 
   private List<Descriptor> sections(

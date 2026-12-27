@@ -106,7 +106,7 @@ export class PowerLine {
 
   update(elapsedMs: number): void {
     if (!this.visible) return;
-    this.distance += Math.min(MAX_FRAME_MS, elapsedMs) * SPEED;
+    this.distance += Math.min(MAX_FRAME_MS, elapsedMs) * SPEED * this.scale;
     let index = 0;
     for (const { points, ends, length, count } of this.routes) {
       const spacing = length / count;

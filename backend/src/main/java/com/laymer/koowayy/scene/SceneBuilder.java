@@ -237,7 +237,9 @@ public final class SceneBuilder {
     double x = (bounds.min().x() + bounds.max().x()) / 2;
     double z = (bounds.min().z() + bounds.max().z()) / 2;
     return new Camera(
-        new Point(x + span * .17, span * .49, z + span * .94), new Point(x, span * .05, z), 55);
+        new Point(x + span * .19, span * .45, z + span * 1.10),
+        new Point(x + span * .02, 0, z + span * .16),
+        55);
   }
 
   private static Camera panorama(Bounds bounds) {

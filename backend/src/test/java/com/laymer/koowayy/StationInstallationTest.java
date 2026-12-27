@@ -323,7 +323,7 @@ class StationInstallationTest {
           assertThat(root.at("/properties/energyFlow/paths").size()).isEqualTo(10);
           assertThat(root.at("/properties/energyFlow/cityId").asString())
               .isEqualTo(city.plant().toString());
-          assertThat(root.at("/properties/energyFlow/skyline").size()).isGreaterThan(100);
+          assertThat(root.at("/properties/energyFlow/skyline").size()).isEqualTo(620);
         } else {
           assertThat(code).matches("UNIT-(0[1-9]|10)");
           assertThat(root.get("descendantPartCount").asInt()).isEqualTo(18028);
