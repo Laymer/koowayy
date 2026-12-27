@@ -100,6 +100,10 @@ test('open Harbor City, inspect a tower spire and reload a substation anchor', a
 test('the city shares available power with the towns and keeps settings across direct links', async ({
   page,
 }) => {
+  // The round trip loads three WebGL views and captures supply changes.
+  // Allow the same software-rendering budget as the generation journey.
+  test.setTimeout(360_000);
+  await page.setViewportSize({ width: 1024, height: 690 });
   const city = await openDeployment(page, 'city');
   const nuclear = await openDeployment(page, 'nuclear');
   await page.goto(nuclear.path);
