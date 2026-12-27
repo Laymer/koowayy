@@ -37,16 +37,27 @@ vInstanceMetalness = readInstance( 4 ).x;
 
 /** Matrix and surface of many instances, in a texture from which shaders read them. */
 export class InstanceTable {
-  private readonly values: Float32Array;
-  private readonly texture: DataTexture;
+  private values: Float32Array;
+  /** Shared by all connected materials, so that they follow when the texture is replaced. */
+  private readonly texture: { value: DataTexture };
 
   constructor(rows: number) {
     this.values = new Float32Array(rows * VALUES_PER_ROW);
-    this.texture = new DataTexture(this.values, COLUMNS, rows, RGBAFormat, FloatType);
+    this.texture = { value: createTexture(this.values) };
   }
 
   get bytes(): number {
     return this.values.byteLength;
+  }
+
+  /** Makes room for more instances. All rows must be written again afterwards. */
+  reserve(rows: number): void {
+    const { length } = this.values;
+    if (rows * VALUES_PER_ROW <= length) return;
+    this.texture.value.dispose();
+    // Growing in large steps avoids a new texture for every change.
+    this.values = new Float32Array(Math.max(rows * VALUES_PER_ROW, 2 * length));
+    this.texture.value = createTexture(this.values);
   }
 
   /** Copies the instances of a mesh into the rows from `firstRow` on. */
@@ -63,7 +74,7 @@ export class InstanceTable {
       }
       values.set(surface, target + 12);
     }
-    this.texture.needsUpdate = true;
+    this.texture.value.needsUpdate = true;
   }
 
   /** Makes a material take the matrix from this table, and also the surface if it is lit. */
@@ -72,7 +83,7 @@ export class InstanceTable {
     // Three.js places its own batches with this matrix. Only reading it is different here.
     material.defines = { ...material.defines, USE_BATCHING: '' };
     material.onBeforeCompile = (shader) => {
-      shader.uniforms['instanceTable'] = { value: this.texture };
+      shader.uniforms['instanceTable'] = this.texture;
       shader.vertexShader = replaceIncludes(shader.vertexShader, {
         batching_pars_vertex: READ_ROW + (lit ? SURFACE : ''),
         batching_vertex: READ_MATRIX + (lit ? READ_SURFACE : ''),
@@ -91,8 +102,12 @@ export class InstanceTable {
   }
 
   dispose(): void {
-    this.texture.dispose();
+    this.texture.value.dispose();
   }
+}
+
+function createTexture(values: Float32Array): DataTexture {
+  return new DataTexture(values, COLUMNS, values.length / VALUES_PER_ROW, RGBAFormat, FloatType);
 }
 
 function replaceIncludes(shader: string, code: Readonly<Record<string, string>>): string {

@@ -1,5 +1,6 @@
 import { Box3, Group, InstancedMesh, Object3D, Raycaster } from 'three';
 import { SceneAssembly } from '../../core/contracts/api';
+import { BoxMesh } from './box-mesh';
 import { ChunkView } from './chunk-view';
 import { Highlight } from './highlight';
 import { InstanceBatch, ScenePart, ScreenSize } from './instance-batch';
@@ -18,6 +19,7 @@ export interface HighlightColors {
 /** Visible objects of one facility, and the mapping between them and their identities. */
 export class SceneView {
   private readonly objects = new Group();
+  private readonly boxes = new BoxMesh();
   private readonly proxies = new Set<ProxyLayer>();
   private readonly chunks = new Set<ChunkView>();
   private readonly batchByMesh = new Map<InstancedMesh, InstanceBatch>();
@@ -30,6 +32,7 @@ export class SceneView {
       hover: new Highlight(colors.hover, 'tint'),
       selection: new Highlight(colors.selection, 'coat'),
     };
+    this.objects.add(this.boxes);
     parent.add(this.objects, this.highlights.selection.object, this.highlights.hover.object);
   }
 
@@ -50,13 +53,13 @@ export class SceneView {
 
   addProxies(layer: ProxyLayer): void {
     this.proxies.add(layer);
-    this.objects.add(layer.object);
+    this.boxes.addLayer(layer);
     for (const mesh of layer.meshes) this.proxiesByMesh.set(mesh, layer);
   }
 
   removeProxies(layer: ProxyLayer): void {
     this.proxies.delete(layer);
-    this.objects.remove(layer.object);
+    this.boxes.removeLayer(layer);
     for (const mesh of layer.meshes) this.proxiesByMesh.delete(mesh);
   }
 
@@ -94,6 +97,16 @@ export class SceneView {
     for (const { batches } of this.chunks) {
       for (const batch of batches) batch.updateDetail(screenSize);
     }
+  }
+
+  /** Call before drawing. */
+  beforeDrawing(): void {
+    this.boxes.refresh();
+  }
+
+  /** Estimated graphics memory of the boxes. */
+  get boxBytes(): number {
+    return this.boxes.bytes;
   }
 
   /** Closest visible object on the ray. */
@@ -153,6 +166,7 @@ export class SceneView {
   dispose(): void {
     this.highlights.hover.dispose();
     this.highlights.selection.dispose();
+    this.boxes.dispose();
     this.objects.removeFromParent();
   }
 

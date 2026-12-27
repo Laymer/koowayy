@@ -125,6 +125,7 @@ export class SceneViewer {
         onFrame: () => {
           this.stream();
           this.updateHover();
+          this.view.beforeDrawing();
         },
       },
       backend,
@@ -190,10 +191,7 @@ export class SceneViewer {
   get diagnostics(): ViewerDiagnostics {
     const engine = this.engine.diagnostics;
     const chunks = this.streamer.loadedChunks;
-    const bufferBytes = chunks.reduce(
-      (sum, { object, proxies }) => sum + object.bytes + proxies.object.bytes,
-      0,
-    );
+    const bufferBytes = chunks.reduce((sum, { object }) => sum + object.bytes, this.view.boxBytes);
     return {
       ...engine,
       pickP95Ms: this.pickTimes.p95,

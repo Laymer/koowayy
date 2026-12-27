@@ -41,8 +41,8 @@ interface Entry {
  * separate meshes would need one each.
  *
  * The geometries share their buffers, and a table contains the matrix and the surface of every instance.
- * The meshes are not part of the scene, but they stay the source: their geometry, visibility and number
- * of instances are read for every frame.
+ * The meshes are not part of the scene, but they choose what is drawn: their current geometry is read for
+ * every frame. Their matrices must not change.
  */
 export class CombinedMesh extends Mesh<BufferGeometry, MeshStandardMaterial> {
   override readonly customDepthMaterial: MeshDepthMaterial;
@@ -67,7 +67,8 @@ export class CombinedMesh extends Mesh<BufferGeometry, MeshStandardMaterial> {
     this.instances = new Int32Array(entries.length);
     this.castShadow = shapes.some(({ mesh }) => mesh.castShadow);
     this.receiveShadow = true;
-    for (const { mesh } of shapes) this.update(mesh);
+    for (const { mesh, firstRow } of entries) table.write(firstRow, mesh, mesh.material);
+    this.visible = entries.length > 0;
 
     // Three.js prepares its state for this mesh and then draws an empty range. This is the real command.
     this.onAfterRender = (renderer, _scene, camera) => {
@@ -88,13 +89,6 @@ export class CombinedMesh extends Mesh<BufferGeometry, MeshStandardMaterial> {
     );
   }
 
-  /** Call after the matrices, the number of instances or the visibility of a mesh have changed. */
-  update(mesh: SurfaceMesh): void {
-    const entry = this.entries.find((candidate) => candidate.mesh === mesh);
-    if (entry) this.table.write(entry.firstRow, mesh, mesh.material);
-    this.visible = this.entries.some(({ mesh: { visible } }) => visible);
-  }
-
   override dispose(): void {
     super.dispose();
     this.removeFromParent();
@@ -110,7 +104,7 @@ export class CombinedMesh extends Mesh<BufferGeometry, MeshStandardMaterial> {
     let triangles = 0;
     for (const { mesh, ranges } of this.entries) {
       const range = ranges.get(mesh.geometry);
-      if (!range || !mesh.visible || !isNeeded(mesh)) continue;
+      if (!range || !isNeeded(mesh)) continue;
       counts[size] = range.count;
       offsets[size] = range.start * this.indexBytes;
       instances[size] = mesh.count;

@@ -3,7 +3,7 @@ import { Material, SceneAssembly, SceneProxy } from '../../core/contracts/api';
 import { Lease } from '../lease-cache';
 import { MaterialRegistry, materialDescriptor } from '../materials/material-registry';
 import { toBox } from './bounds';
-import { CombinedMesh, SurfaceMesh } from './combined-mesh';
+import { SurfaceMesh } from './combined-mesh';
 
 interface Proxy {
   readonly assembly: SceneAssembly;
@@ -19,10 +19,13 @@ interface Batch {
   readonly material: Lease<unknown>;
 }
 
-/** Simple boxes for the assemblies of one manifest or chunk. Each can be hidden by itself. */
+/**
+ * Simple boxes for the assemblies of one manifest or chunk. Each can be hidden by itself. A `BoxMesh`
+ * draws the boxes of all layers.
+ */
 export class ProxyLayer {
-  /** Draws all visible boxes. */
-  readonly object: CombinedMesh;
+  /** Called after a box was shown or hidden. */
+  onChange: (() => void) | null = null;
   private readonly geometry = new BoxGeometry();
   private readonly batches: readonly Batch[];
   private readonly byAssembly = new Map<string, Proxy>();
@@ -66,12 +69,9 @@ export class ProxyLayer {
       this.refresh(batch);
       return batch;
     });
-    this.object = new CombinedMesh(
-      this.batches.map(({ mesh }) => ({ mesh, geometries: [this.geometry] })),
-    );
   }
 
-  get meshes(): readonly InstancedMesh[] {
+  get meshes(): readonly SurfaceMesh[] {
     return this.batches.map(({ mesh }) => mesh);
   }
 
@@ -87,7 +87,7 @@ export class ProxyLayer {
     const batch = this.batches.find(({ proxies }) => proxies.includes(proxy));
     if (!batch) return;
     this.refresh(batch);
-    this.object.update(batch.mesh);
+    this.onChange?.();
   }
 
   assemblyAt(mesh: Object3D, index: number): SceneAssembly | null {
@@ -102,7 +102,6 @@ export class ProxyLayer {
   }
 
   dispose(): void {
-    this.object.dispose();
     this.batches.forEach(({ material }) => {
       material.release();
     });
