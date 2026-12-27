@@ -74,3 +74,36 @@ browser journeys check catalogue links, hover identity and cache disposal.
 BENCH_FIXTURE=stress BENCH_RUNS=1 BENCH_REPEATS=10 BENCH_ORBIT_SECONDS=2 node benchmark.mjs stress.json
 BENCH_FIXTURE=stress BENCH_RUNS=1 BENCH_REPEATS=10 BENCH_ORBIT_SECONDS=2 BENCH_PEERS=19 node benchmark.mjs peers.json
 ```
+
+## First disjoint update with concurrent traffic
+
+At `2e31b1d`, a [10-cycle 100k diagnostic](stress-2e31b1d-1-10-2-19.json)
+used 19 additional sessions on top of the hardware browser. They completed
+1,868 visits. Their detail response p95 was 2.664 ms. The browser opened
+the overview in 224.5 ms, sustained 59.8 orbit FPS and 60.0 zoom FPS, and
+submitted at most 2,122,468 triangles in a single frame including shadows.
+The maximum number of simultaneous transfers was three including model
+requests and cancellations. This run used two-second orbits. The offline
+checker classifies it as a diagnostic only.
+
+```sh
+node e2e/check-performance.mjs --diagnostic stress docs/evidence/p11-streaming/stress-2e31b1d-1-10-2-19.json
+```
+
+## Delivery and workflow checks
+
+The live demo on the server at `693025d` validated 19 operations, all 1,026
+chunks, protected model access and failure responses. All 21 deployment
+checks passed on the first attempt. On separate joint data the seven
+Chromium checks passed. The host lacked WebKit libraries. Both Firefox
+and WebKit ran in the pinned Playwright image with a temporary authentication
+directory. All 47 checks passed on that runner. A complete backend mutation
+run detected all five mutations after an earlier session-fixation probe
+returned an unexpected result. The isolated control and both session and
+revision mutations subsequently behaved as expected.
+
+The integrated code at `0e38770` passed 1,366 Angular tests and changed-code
+coverage of 850/852 lines and 614/621 branches relative to `56ac46b`.
+Backend verification passed 191 tests, 27/27 changed lines and 18/18
+changed branches. Chromium exercised both stress deployments and matched
+the three new references at the original tolerance.

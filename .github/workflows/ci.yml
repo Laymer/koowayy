@@ -94,6 +94,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: node --test architecture.test.mjs
+      - run: node --test ../e2e/check-performance.test.mjs ../e2e/support/benchmark-peers.test.mjs
       - run: npm run test:ci
       - run: ../scripts/frontend-coverage.sh "$BASE_SHA"
       - run: python3 ../scripts/frontend-mutations.py
