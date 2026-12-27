@@ -5,6 +5,7 @@ import {
   ElementRef,
   inject,
   input,
+  model,
   output,
   signal,
 } from '@angular/core';
@@ -26,14 +27,13 @@ export class CityDemandPanel implements AfterViewInit {
   }
 
   readonly city = input.required<CityDemand>();
-  readonly conditions = input.required<CityConditions>();
+  readonly conditions = model.required<CityConditions>();
   readonly power = input.required<PowerBalance>();
   readonly energy = input.required<EnergyTotals>();
   readonly districts = input.required<readonly (Feeder & { gw: number })[]>();
   readonly reserveCapacity = input(0);
   readonly automaticReserve = input(false);
   readonly toggleReserve = output();
-  readonly changed = output<CityConditions>();
   readonly closed = output();
   protected readonly showingDistricts = signal(false);
   protected readonly shortfall = computed(() =>
@@ -52,7 +52,8 @@ export class CityDemandPanel implements AfterViewInit {
   });
 
   protected adjust(values: Partial<CityConditions>): void {
-    this.changed.emit({ ...this.conditions(), ...values });
+    // A second control can change before the parent has rendered the first edit.
+    this.conditions.update((current) => ({ ...current, ...values }));
   }
 
   protected weather(value: string): void {
