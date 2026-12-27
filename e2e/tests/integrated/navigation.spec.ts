@@ -1,12 +1,18 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import type { Schemas } from '../../support/examples';
 import { useDeployment } from '../../support/facility';
 
 useDeployment();
 
 test('the tree opens every level down to an assembly with parts', async ({ page }) => {
+  const plants = (await (await page.request.get('/api/v1/plants')).json()) as Schemas['Plant'][];
+  expect(plants.length).toBeGreaterThan(0);
+  for (const plant of plants) await openTree(page, plant);
+});
+
+async function openTree(page: Page, plant: Schemas['Plant']): Promise<void> {
   await page.goto('/plants');
-  await page.getByRole('link', { name: /^Open / }).click();
+  await page.getByRole('link', { name: `Open facility ${plant.name}`, exact: true }).click();
   await expect(page.getByRole('tree').getByRole('treeitem').first()).toBeVisible();
   const assemblies = `/api/v1${new URL(page.url()).pathname}/assemblies`;
 
@@ -37,4 +43,4 @@ test('the tree opens every level down to an assembly with parts', async ({ page 
   // A link to the selection works in a new visit too.
   await page.reload();
   await expect(steps).toHaveText(path.map(({ name }) => name));
-});
+}

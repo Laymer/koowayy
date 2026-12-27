@@ -1,9 +1,10 @@
 // Measures the 3D view on real graphics hardware, following section 14.2 of the plan.
-// Usage: E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD=... node benchmark.mjs [report.json]
+// Usage: BENCH_FIXTURE=demo BENCH_PLANT=MNP-001 E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD=... node benchmark.mjs [report.json]
 // See README.md for the settings, the meaning of the numbers and their limits.
 import { writeFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { launchHardwareBrowser } from './support/hardware-browser.mjs';
+import { verifyBrowserBenchmark } from '../scripts/fixture.mjs';
 import { readOrigin } from './support/origin.mjs';
 
 const VIEWPORT = { width: 1920, height: 1080 };
@@ -162,27 +163,31 @@ async function prepare(browser) {
       return response.json();
     }, `/api/v1${path}`);
 
-  const [plant] = await get('/plants');
-  if (!plant) throw new Error('No facility is installed');
+  const plants = await get('/plants');
+  const plant = verifyBrowserBenchmark(plants, environment.BENCH_FIXTURE, environment.BENCH_PLANT);
   const api = `/plants/${plant.id}`;
   const roots = await get(`${api}/assemblies`);
   // The pump system, or the first one of a facility without it.
-  const root = roots.find(({ code }) => code === 'SYS-300') ?? roots[0];
+  const system = plant.code === 'MNP-001' ? 'NPP-700' : 'SYS-300';
+  const root = roots.find(({ code }) => code === system) ?? roots[0];
   const children = root ? await get(`${api}/assemblies?parentId=${root.id}`) : [];
   if (children.length === 0) throw new Error(`${plant.code} has no assemblies to visit`);
-  const bolt = await findBolt(get, api);
+  const target = plant.code === 'MNP-001' ? 'CW-701-P1-DISCHARGE-CHECK-OUT-B8' : undefined;
+  const bolt = await findBolt(get, api, target);
   const storageState = await context.storageState();
   await context.close();
   return { storageState, renderer, plant, root, children, bolt };
 }
 
-async function findBolt(get, api) {
+async function findBolt(get, api, target) {
   const { rootChunks, sceneRevision } = await get(`${api}/scene`);
   const queue = [...rootChunks];
   for (const { id } of queue) {
     const chunk = await get(`${api}/scene/chunks/${id}?revision=${sceneRevision}`);
     const bolt = chunk.instances.find(
-      ({ definitionId }) => chunk.definitions[definitionId]?.code === BOLT_DEFINITION,
+      ({ definitionId, instanceCode }) =>
+        chunk.definitions[definitionId]?.code === BOLT_DEFINITION &&
+        (!target || instanceCode === target),
     );
     if (bolt) return bolt;
     queue.push(...chunk.children);
@@ -513,6 +518,9 @@ try {
     renderer: session.renderer,
     browser: browser.version(),
     facility: session.plant.code,
+    fixture: environment.BENCH_FIXTURE,
+    partCount: session.plant.partCount,
+    revision: session.plant.sceneRevision,
     bolt: session.bolt.instanceCode,
     viewport: VIEWPORT,
     load,

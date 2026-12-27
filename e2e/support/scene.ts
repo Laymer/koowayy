@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import type { Schemas } from './examples';
 
 type Vector = readonly [number, number, number];
@@ -50,4 +50,61 @@ export async function locate(
     x: box.x + box.width / 2 + dot(offset, right) * scale,
     y: box.y + box.height / 2 - dot(offset, up) * scale,
   };
+}
+
+export const tooltip = (page: Page) => page.getByRole('tooltip');
+export const inspector = (page: Page) => page.getByRole('complementary', { name: 'Selected part' });
+export const settled = (page: Page) => page.getByText(/^[\d,]+( of [\d,]+)? parts shown$/);
+
+// Points around the centre of the view, in view heights and with the nearest first. The centre of a
+// bolt is inside its flange, and its visible head can be on any side.
+const offsets = [0, -0.12, 0.12, -0.24, 0.24, -0.36, 0.36];
+const probes = offsets
+  .flatMap((dx) => offsets.map((dy) => ({ dx, dy })))
+  .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
+
+interface Offset {
+  readonly dx: number;
+  readonly dy: number;
+}
+
+/** Page position of a point that is given relative to the centre of the view. */
+export async function fromCentre(
+  page: Page,
+  { dx, dy }: Offset,
+): Promise<{ x: number; y: number }> {
+  const box = await canvas(page).boundingBox();
+  if (!box) throw new Error('The canvas is not visible');
+  return {
+    x: box.x + box.width / 2 + dx * box.height,
+    y: box.y + box.height / 2 + dy * box.height,
+  };
+}
+
+/**
+ * Moves the pointer around the centre of the view until it finds the part. This also waits for the
+ * camera, which moves to a linked part when its chunk has arrived.
+ */
+export async function hoverNearCentre(page: Page, code: string): Promise<Offset> {
+  await expect(settled(page)).toBeVisible();
+  let found: Offset | undefined;
+  await expect(async () => {
+    for (const probe of probes) {
+      const { x, y } = await fromCentre(page, probe);
+      await page.mouse.move(x, y);
+      // The first frame finds the part, and the tooltip follows before the second.
+      await page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+      );
+      // Reads without waiting, because the tooltip can disappear at any time.
+      const shown = await tooltip(page).locator('strong').allTextContents();
+      if (shown.includes(code)) {
+        found = probe;
+        return;
+      }
+    }
+    throw new Error(`${code} is not visible near the centre`);
+  }).toPass({ timeout: 20_000 });
+  if (!found) throw new Error('Unreachable');
+  return found;
 }

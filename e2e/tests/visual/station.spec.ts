@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Schemas } from '../../support/examples';
-import { openDeployment, useDeployment } from '../../support/facility';
+import { neighbouringBolts, openDeployment, useDeployment } from '../../support/facility';
 import { canvas } from '../../support/scene';
 
 useDeployment();
@@ -29,12 +29,9 @@ async function partId({ allParts }: Deployment, instanceCode: string): Promise<s
 /** The camera of each picture follows from the installed data, so it is always the same. */
 const views: Record<string, (deployment: Deployment) => Promise<string>> = {
   'facility-overview': () => Promise.resolve(''),
-  'pump-station': async (deployment) =>
-    `?assembly=${await assemblyId(deployment, ['SYS-300', 'P-301'])}`,
-  'heat-exchanger': async (deployment) =>
-    `?assembly=${await assemblyId(deployment, ['SYS-200', 'HX-201'])}`,
-  'flanged-joint': async (deployment) =>
-    `?assembly=${await assemblyId(deployment, ['SYS-100', 'HDR-101', 'HDR-101-CAP'])}`,
+  'pump-station': assembly('SYS-300', 'P-301'),
+  'heat-exchanger': assembly('SYS-200', 'HX-201'),
+  'flanged-joint': assembly('SYS-100', 'HDR-101', 'HDR-101-CAP'),
   bolt: async (deployment) => `?part=${await partId(deployment, 'J-101-B01')}`,
   'imported-impeller': async (deployment) => {
     const spare = (await deployment.allParts()).find(
@@ -46,9 +43,33 @@ const views: Record<string, (deployment: Deployment) => Promise<string>> = {
   },
 };
 
+function assembly(...codes: string[]) {
+  return async (deployment: Deployment) => `?assembly=${await assemblyId(deployment, codes)}`;
+}
+
+const nuclearViews: typeof views = {
+  'matra-overview': () => Promise.resolve(''),
+  'matra-containment': assembly('NPP-100', 'CTN-101'),
+  'matra-vessel': assembly('NPP-200', 'RV-201'),
+  'matra-steam': assembly('NPP-300', 'SG-301'),
+  'matra-turbine': assembly('NPP-400', 'TG-401'),
+  'matra-towers': assembly('NPP-600'),
+  'matra-pump': assembly('NPP-700', 'CW-701', 'CW-701-P1'),
+  'matra-bolt': async ({ allParts }) => {
+    const [bolt] = neighbouringBolts(await allParts(), 'CW-701-P1-DISCHARGE-CHECK-OUT-');
+    return `?part=${bolt.id}`;
+  },
+};
+
 async function openView(page: Page, path: string): Promise<void> {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(path);
+  if (path.includes('?')) {
+    const name = path.includes('?part=') ? 'Selected part' : 'Selected assembly';
+    await expect(
+      page.getByRole('complementary', { name }).getByRole('heading', { level: 2 }),
+    ).toBeVisible();
+  }
   // Software rendering on CI can need far longer than the usual limit to load the station.
   await expect(page.getByText(/^[\d,]+( of [\d,]+)? parts shown$/)).toBeVisible({
     timeout: 60_000,
@@ -56,13 +77,18 @@ async function openView(page: Page, path: string): Promise<void> {
   await page.waitForLoadState('networkidle');
 }
 
-for (const [name, query] of Object.entries(views)) {
-  test(`looks as approved: ${name}`, async ({ page }) => {
-    const deployment = await openDeployment(page, 'station', { required: true });
-    await openView(page, `${deployment.path}${await query(deployment)}`);
-    await expect(canvas(page)).toHaveScreenshot(`${name}.png`, {
-      stylePath: new URL('./hide-overlays.css', import.meta.url).pathname,
-      maxDiffPixelRatio: 0.002,
+for (const [fixture, pictures] of [
+  ['station', views],
+  ['nuclear', nuclearViews],
+] as const) {
+  for (const [name, query] of Object.entries(pictures)) {
+    test(`looks as approved: ${name}`, async ({ page }) => {
+      const deployment = await openDeployment(page, fixture, { required: true });
+      await openView(page, `${deployment.path}${await query(deployment)}`);
+      await expect(canvas(page)).toHaveScreenshot(`${name}.png`, {
+        stylePath: new URL('./hide-overlays.css', import.meta.url).pathname,
+        maxDiffPixelRatio: 0.002,
+      });
     });
-  });
+  }
 }

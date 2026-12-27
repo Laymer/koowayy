@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { identifyFixture } from '../../scripts/fixture.mjs';
 import type { Schemas } from './examples';
 
 /** Password of the account on a running deployment. Integrated tests are skipped without it. */
@@ -13,7 +14,7 @@ export function useDeployment(): void {
   test.use({ storageState: password === '' ? undefined : SESSION_FILE });
 }
 
-export type FixtureName = 'joint' | 'station';
+export type FixtureName = 'joint' | 'station' | 'nuclear';
 type Chunk = Schemas['SceneChunk'];
 type Part = Chunk['instances'][number] & { readonly definition: Schemas['Definition'] };
 
@@ -28,15 +29,24 @@ async function getJson<T>(page: Page, url: string): Promise<T> {
  * be worthless when all of them skip set `required`, and fail instead.
  */
 export async function openDeployment(page: Page, fixture: FixtureName, { required = false } = {}) {
-  const [plant] = await getJson<Schemas['Plant'][]>(page, '/api/v1/plants');
-  if (!plant) throw new Error('No facility is installed');
+  const plants = await getJson<Schemas['Plant'][]>(page, '/api/v1/plants');
+  const actual = identifyFixture(plants);
+  const installed = actual === fixture || (actual === 'demo' && fixture !== 'joint');
+  if (actual === 'stress' || (required && !installed)) {
+    throw new Error(`Expected ${fixture}, found ${actual}`);
+  }
+  test.skip(!installed, `The ${fixture} is not installed`);
+  const code = fixture === 'nuclear' ? 'MNP-001' : 'KDH-001';
+  const plant = plants.find((item) => item.code === code);
+  if (!plant) throw new Error(`Missing facility ${code}`);
   const api = `/api/v1/plants/${plant.id}`;
   const manifest = await getJson<Schemas['SceneManifest']>(page, `${api}/scene`);
   const parts = manifest.rootAssemblies.reduce((sum, root) => sum + root.descendantPartCount, 0);
-  const installed = parts > 1000 === (fixture === 'station');
-  if (required && !installed) throw new Error(`The ${fixture} is not installed`);
-  test.skip(!installed, `The ${fixture} is not installed`);
+  expect(manifest.plantId).toBe(plant.id);
+  expect(manifest.sceneRevision).toBe(plant.sceneRevision);
+  expect(parts).toBe(plant.partCount);
   return {
+    plant,
     api,
     manifest,
     parts,
@@ -63,4 +73,23 @@ export async function openDeployment(page: Page, fixture: FixtureName, { require
       return all;
     },
   };
+}
+
+/** Two identical neighbours on the same flange, one with an individual override. */
+export function neighbouringBolts(parts: readonly Part[], prefix = ''): [Part, Part] {
+  const bolts = parts.filter(
+    (part) => part.definition.code === 'PW-HB-M16' && part.instanceCode.startsWith(prefix),
+  );
+  for (const bolt of bolts) {
+    if (bolt.failureProbability.source !== 'INSTANCE_OVERRIDE') continue;
+    const neighbour = bolts.find(
+      ({ id, parentAssemblyId, definitionId, failureProbability }) =>
+        id !== bolt.id &&
+        parentAssemblyId === bolt.parentAssemblyId &&
+        definitionId === bolt.definitionId &&
+        failureProbability.percent !== bolt.failureProbability.percent,
+    );
+    if (neighbour) return [bolt, neighbour];
+  }
+  throw new Error(`No neighbouring bolts with different probabilities under ${prefix}`);
 }
