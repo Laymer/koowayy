@@ -9,14 +9,14 @@ for the three-site deployment, the 1,000× target and per-request measurements.
 the same browser and machine. All times are medians in milliseconds from 26 December 2026, station / stress facility, on the
 computer described below. "Before" is version `3744812`.
 
-| Step                                    |    Before |       Now |   Reference | How the reference was measured                              |
-| --------------------------------------- | --------: | --------: | ----------: | ------------------------------------------------ |
-| Open a facility from the list           | 626 / 346 |   21 / 15 |           8 | A click waits half a frame for the next picture  |
-| Open it again                           | 318 / 282 |   14 / 14 |           8 | The same                                         |
-| Open it by its address                  | 439 / 416 | 222 / 205 |         110 | One request, a graphics context and two shaders  |
-| The same as first page of a new browser |   945 / – |   783 / – |         464 | The same, with the start of the graphics process |
-| Frame while turning                     |      16.7 |      16.7 |        16.6 | The display shows 60 pictures per second         |
-| Pointing until the tooltip              |       8.2 |       8.3 |         8.3 | The next picture                                 |
+| Step                                    |    Before |       Now | Reference | How the reference was measured                   |
+| --------------------------------------- | --------: | --------: | --------: | ------------------------------------------------ |
+| Open a facility from the list           | 626 / 346 |   21 / 15 |         8 | A click waits half a frame for the next picture  |
+| Open it again                           | 318 / 282 |   14 / 14 |         8 | The same                                         |
+| Open it by its address                  | 439 / 416 | 222 / 205 |       110 | One request, a graphics context and two shaders  |
+| The same as first page of a new browser |   945 / – |   783 / – |       464 | The same, with the start of the graphics process |
+| Frame while turning                     |      16.7 |      16.7 |      16.6 | The display shows 60 pictures per second         |
+| Pointing until the tooltip              |       8.2 |       8.3 |       8.3 | The next picture                                 |
 
 - At 60 Hz a new picture can appear every 16.7 ms. A 1,000× increase in visible frame rate
   would require a 60,000 Hz display. A single input can still arrive just before a refresh.
@@ -55,19 +55,19 @@ The reflections add 14 KB to the compressed program.
 sends the same number of bytes. Medians in milliseconds from 26 December 2026, station / stress
 facility. "Before" is version `3744812`.
 
-| Request                       |      Before |         Now |    Loopback |
-| ----------------------------- | ----------: | ----------: | ----------: |
-| Main program                  |   8.4 / 8.3 | 0.55 / 0.53 |        0.25 |
-| Three.js, 734 KB              |        16.0 | 0.57 / 0.57 |        0.24 |
-| Parts tree, first level       |  3.3 / 31.0 | 0.79 / 0.78 |        0.20 |
-| Parts tree, second level      |  2.5 / 14.5 | 0.79 / 0.89 |        0.20 |
-| Largest scene chunk           |   3.7 / 2.9 | 0.64 / 0.63 |        0.21 |
-| Facilities                    |   1.0 / 4.4 | 0.71 / 0.68 |        0.20 |
-| One part                      |   1.4 / 1.4 | 0.73 / 0.71 |        0.20 |
-| Occurrences of a component    |   1.8 / 3.6 | 0.86 / 1.08 |        0.20 |
-| Scene manifest                |   0.8 / 0.8 | 0.62 / 0.61 |        0.20 |
-| 3D model, 232 KB, now 52 KB   |         0.8 |        0.65 |        0.21 |
-| Signed-in user, for comparing | 0.45 / 0.45 | 0.46 / 0.44 |        0.20 |
+| Request                       |      Before |         Now | Loopback |
+| ----------------------------- | ----------: | ----------: | -------: |
+| Main program                  |   8.4 / 8.3 | 0.55 / 0.53 |     0.25 |
+| Three.js, 734 KB              |        16.0 | 0.57 / 0.57 |     0.24 |
+| Parts tree, first level       |  3.3 / 31.0 | 0.79 / 0.78 |     0.20 |
+| Parts tree, second level      |  2.5 / 14.5 | 0.79 / 0.89 |     0.20 |
+| Largest scene chunk           |   3.7 / 2.9 | 0.64 / 0.63 |     0.21 |
+| Facilities                    |   1.0 / 4.4 | 0.71 / 0.68 |     0.20 |
+| One part                      |   1.4 / 1.4 | 0.73 / 0.71 |     0.20 |
+| Occurrences of a component    |   1.8 / 3.6 | 0.86 / 1.08 |     0.20 |
+| Scene manifest                |   0.8 / 0.8 | 0.62 / 0.61 |     0.20 |
+| 3D model, 232 KB, now 52 KB   |         0.8 |        0.65 |     0.21 |
+| Signed-in user, for comparing | 0.45 / 0.45 | 0.46 / 0.44 |     0.20 |
 
 - The last request is the smallest one that the server can answer. It checks
   the session and needs no database. The measured plant, catalogue and model API calls check the database
