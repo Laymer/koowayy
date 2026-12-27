@@ -184,17 +184,19 @@ async function prepare(browser) {
   const plant = verifyBrowserBenchmark(plants, environment.BENCH_FIXTURE, environment.BENCH_PLANT);
   const api = `/plants/${plant.id}`;
   const roots = await get(`${api}/assemblies`);
-  // The first unit, the heating station pump system or a benchmark hall.
-  const system = plant.code === 'MNP-001' ? 'UNIT-01' : 'SYS-300';
+  // Use directly addressable bolts for the large scenes.
+  const targets = {
+    'HBC-001': { system: 'D09', bolt: 'D09-SUB-MOUNT-4-BOLT' },
+    'MNP-001': { system: 'UNIT-01', bolt: 'CW-701-P1-DISCHARGE-CHECK-OUT-B2' },
+  };
+  const target = targets[plant.code];
+  const system = target?.system ?? 'SYS-300';
   const root = roots.find(({ code }) => code === system) ?? roots[0];
   const children = root ? await get(`${api}/assemblies?parentId=${root.id}`) : [];
   if (children.length === 0) throw new Error(`${plant.code} has no assemblies to visit`);
-  const bolt =
-    plant.code === 'MNP-001'
-      ? await get(
-          `${api}/parts/${seedUuid('instance', 'CW-701-P1-DISCHARGE-CHECK-OUT-B2', plant.code)}`,
-        )
-      : await findBolt(get, api);
+  const bolt = target
+    ? await get(`${api}/parts/${seedUuid('instance', target.bolt, plant.code)}`)
+    : await findBolt(get, api);
   const storageState = await context.storageState();
   await context.close();
   return { storageState, renderer, plant, root, children, bolt };
@@ -450,7 +452,7 @@ async function measure(browser, { storageState, plant, root, children, bolt }) {
     const orbited = await orbit(page);
     const zoomed = await zoomInto(page, root, children[i % children.length]);
     // The orbit ends at a variable angle, which can hide the bolt behind its flange.
-    if (plant.code === 'MNP-001') await showOverview(page);
+    if (plant.code === 'MNP-001' || plant.code === 'HBC-001') await showOverview(page);
     await openBolt(page, bolt);
     const hovered = await hoverBolt(page, bolt, requests);
     await showOverview(page);

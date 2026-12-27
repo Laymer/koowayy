@@ -1,3 +1,5 @@
+export const nuclearParts: number;
+export const cityParts: number;
 export function identifyFixture(plants: readonly {
   id: string;
   code: string;

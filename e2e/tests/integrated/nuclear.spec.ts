@@ -1,9 +1,16 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import type { Schemas } from '../../support/examples';
-import { openDeployment, password, useDeployment, username } from '../../support/facility';
+import {
+  openCard,
+  openDeployment,
+  password,
+  useDeployment,
+  username,
+} from '../../support/facility';
 import { signIn } from '../../support/login';
 import {
   canvas,
+  captureScene,
   hoverNearCentre,
   inspector,
   settled,
@@ -16,20 +23,6 @@ test.use({ reducedMotion: 'reduce' });
 
 // Loading the first scene and switching views can block software WebGL for several seconds.
 const sceneWait = { timeout: 30_000 };
-
-type Deployment = Awaited<ReturnType<typeof openDeployment>>;
-
-async function openCard(page: Page, { plant, path }: Deployment) {
-  const card = page.getByRole('listitem').filter({ hasText: plant.code });
-  await expect(card).toContainText(plant.description);
-  await expect(card.locator('dd')).toHaveText(
-    [plant.assemblyCount, plant.partCount].map((value) => value.toLocaleString('en')),
-  );
-  await card.getByRole('link', { name: `Open facility ${plant.name}`, exact: true }).click();
-  await expect(page).toHaveURL(path);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(plant.name);
-  await expect(canvas(page)).toBeVisible();
-}
 
 test('open Mátra and inspect the cutaway, turbine, towers and cooling water pump', async ({
   page,
@@ -167,7 +160,7 @@ test('switching facilities releases old viewers and ignores a late Mátra chunk'
   );
   const facilities = page.getByRole('link', { name: 'Facilities' });
   await page.goto('/plants');
-  await expect(page.getByRole('link', { name: /^Open facility / })).toHaveCount(2);
+  await expect(page.getByRole('link', { name: /^Open facility / })).toHaveCount(3);
   await openCard(page, nuclear);
   try {
     await delayed.promise;
@@ -245,17 +238,7 @@ test('generation drives the grid, ramps down and resets on a facility switch', a
   const pulses = panel.locator('.pulses');
   await expect(pulses).toHaveCount(0);
 
-  // The scene must change independently of the meter and SVG overlaid on it.
-  // Clip once. Waiting for the element to stabilize for each screenshot can
-  // block on frames of the continuously animating WebGL view on SwiftShader.
-  const clip = await canvas(page).boundingBox();
-  if (!clip) throw new Error('Missing 3D view');
-  const scene = () =>
-    page.screenshot({
-      clip,
-      style: 'kw-energy-flow,kw-energy-network,.toolbar,.tooltip,.status {visibility:hidden!important}',
-    });
-  await page.waitForLoadState('networkidle');
+  const scene = await captureScene(page);
   const offline = await scene();
   await power.click();
   await expect(power).toBeChecked();
@@ -302,6 +285,7 @@ test('generation drives the grid, ramps down and resets on a facility switch', a
 
 test('energy flows from the plant through the grid to the data centre', async ({ page }) => {
   const nuclear = await openDeployment(page, 'nuclear');
+  const station = await openDeployment(page, 'station');
   await page.goto(nuclear.path);
   await expect(settled(page)).toBeVisible({ timeout: 30_000 });
   const network = page.getByRole('region', { name: 'Energy network' });
@@ -319,14 +303,19 @@ test('energy flows from the plant through the grid to the data centre', async ({
 
   await control('Data centre').click();
   await expect(network.getByTestId('data-centre-power')).toContainText('0.00', { timeout: 15_000 });
+  await control('Harbor City supply').click();
+  await expect(network.getByTestId('city-power')).toHaveText('0.00 GW supplied', sceneWait);
   await expect(network.getByTestId('region-power')).toContainText('19.40');
 
   await control('Power grid').click();
   await expect(control('Nuclear plant')).not.toBeChecked();
   await expect(network.getByTestId('region-power')).toContainText('0.00', { timeout: 15_000 });
-  await expect(network).toContainText('Disconnected');
+  await expect(control('Power grid')).not.toBeChecked();
+  const grid = network
+    .getByRole('article')
+    .filter({ has: page.getByRole('switch', { name: 'Power grid' }) });
+  await expect(grid).toContainText('Disconnected');
 
-  const station = await openDeployment(page, 'station');
   await page.goto(station.path);
   await expect(settled(page)).toBeVisible({ timeout: 30_000 });
   await expect(network).toHaveCount(0);
