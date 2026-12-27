@@ -76,6 +76,9 @@ public final class NuclearCampus {
     flow.put("paths", routes);
     if (city != null) {
       flow.put("cityId", city.plantId().toString());
+      flow.put("reserveUnits", ModularAnnex.UNITS);
+      flow.put("reserveUnitMw", ModularAnnex.UNIT_MW);
+      flow.put("reservePaths", ModularAnnex.install(site));
       var intake = (Map<?, ?>) city.properties("INTAKE").get("cityGrid");
       flow.put("skyline", intake.get("skyline"));
     }
