@@ -28,7 +28,12 @@ export class ChunkView {
     /** Parts that cannot be drawn because their geometry failed. */
     readonly failedParts: number,
   ) {
-    this.object = new CombinedMesh(batches.flatMap(({ shapes }) => shapes));
+    try {
+      this.object = new CombinedMesh(batches.flatMap(({ shapes }) => shapes));
+    } catch (error) {
+      this.releaseSources();
+      throw error;
+    }
   }
 
   /** A definition that cannot be resolved is skipped, so that it does not hide the others. */
@@ -95,6 +100,10 @@ export class ChunkView {
 
   dispose(): void {
     this.object.dispose();
+    this.releaseSources();
+  }
+
+  private releaseSources(): void {
     this.proxies.dispose();
     this.batches.forEach((batch) => {
       batch.dispose();
