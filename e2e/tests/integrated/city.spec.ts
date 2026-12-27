@@ -35,6 +35,7 @@ async function meters(page: Page) {
     };
     return {
       produced: read('plant-power'),
+      reserve: read('reserve-power'),
       losses: read('grid-losses'),
       computing: read('data-centre-power'),
       towns: read('region-power'),
@@ -48,6 +49,8 @@ async function meters(page: Page) {
 function expectBalanced(values: Awaited<ReturnType<typeof meters>>) {
   const { produced, losses, computing, towns, supplied, demand, shortfall } = values;
   for (const value of Object.values(values)) expect(value).toBeGreaterThanOrEqual(0);
+  expect(Math.abs(produced - 20 - values.reserve)).toBeLessThan(0.01);
+  expect(Math.abs(losses - produced ** 2 * 0.0015)).toBeLessThan(0.01);
   // Five individually rounded readings can differ by up to 0.025 GW in total.
   expect(Math.abs(produced - losses - computing - towns - supplied)).toBeLessThan(0.03);
   expect(Math.abs(demand - supplied - shortfall)).toBeLessThan(0.02);
@@ -104,6 +107,7 @@ test('the city shares available power with the towns and keeps settings across d
   const grid = network(page);
   const supply = control(page, 'Harbor City supply');
   const power = control(page, 'Nuclear plant');
+  const reserve = control(page, 'Automatic reserve');
   const demand = page.getByRole('region', { name: 'Harbor City demand' });
   const openDemand = page.getByRole('button', { name: 'City demand', exact: true });
   const closeDemand = page.getByRole('button', { name: 'Close city demand' });
@@ -114,16 +118,21 @@ test('the city shares available power with the towns and keeps settings across d
 
   await expect(supply).toBeChecked();
   await expect(power).not.toBeChecked();
-  await grid.getByRole('slider', { name: /Workload/ }).press('End');
+  await expect(reserve).toBeChecked();
+  const workload = grid.getByRole('slider', { name: /Workload/ });
+  await workload.press('End');
+  await expect(workload).toHaveValue('100');
   await power.click();
   await expect(grid.getByTestId('plant-power')).toContainText('20.00', sceneWait);
   await openDemand.click();
+  await expect(closeDemand).toBeFocused();
   await expect(hour).toHaveValue('16');
   await expect(electrification).toHaveValue('0');
   await expect(response).not.toBeChecked();
   await expect(demand.getByTestId('city-sector')).toHaveCount(9);
   const base = await meters(page);
   expectBalanced(base);
+  expect(base.reserve).toBe(0);
   expect(base.supplied).toBeCloseTo(7.05, 2);
   expect(base.shortfall).toBe(0);
   expect(base.towns).toBeGreaterThan(0);
@@ -134,6 +143,25 @@ test('the city shares available power with the towns and keeps settings across d
   await weather.selectOption({ label: 'Heatwave' });
   await expect.poll(async () => (await meters(page)).demand).toBeGreaterThan(base.demand);
   await electrification.press('End');
+  // At peak demand the additional generation must cover the entire shortfall.
+  await expect(response).not.toBeChecked();
+  await expect(hour).toHaveValue('16');
+  await expect(electrification).toHaveValue('100');
+  await expect(async () => {
+    const peak = await meters(page);
+    expectBalanced(peak);
+    expect(peak.demand).toBeCloseTo(13.42, 2);
+    expect(peak.produced).toBeGreaterThan(23);
+    expect(peak.reserve).toBeGreaterThan(3);
+    expect(peak.produced).toBeLessThanOrEqual(24.8);
+    expect(peak.shortfall).toBe(0);
+    expect(peak.supplied).toBe(peak.demand);
+  }).toPass(sceneWait);
+  await closeDemand.click();
+  await reserve.click();
+  await expect(reserve).not.toBeChecked();
+  await expect(grid.getByTestId('plant-power')).toContainText('20.00', sceneWait);
+  await openDemand.click();
   // The towns retain at least one quarter of available power after computing.
   await expect(async () => {
     const peak = await meters(page);
@@ -141,6 +169,7 @@ test('the city shares available power with the towns and keeps settings across d
     const available = peak.produced - peak.losses - peak.computing;
     expect(Math.abs(peak.towns - available * 0.25)).toBeLessThan(0.02);
     expect(peak.demand).toBeCloseTo(13.42, 2);
+    expect(peak.reserve).toBe(0);
     expect(peak.shortfall).toBeGreaterThan(0);
   }).toPass(sceneWait);
   const peak = await meters(page);
@@ -162,6 +191,7 @@ test('the city shares available power with the towns and keeps settings across d
   await expect(settled(page)).toBeVisible(sceneWait);
   await expect.poll(released).toBe(true);
   await expect(power).toBeChecked();
+  await expect(reserve).not.toBeChecked();
   await expect(grid.getByTestId('plant-power')).toContainText('20.00');
   await expect
     .poll(async () => parseFloat(await grid.getByTestId('city-energy').innerText()))

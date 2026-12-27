@@ -91,14 +91,34 @@ async function call(name, { params = {}, query = {}, form, status = 200 } = {}) 
   return value;
 }
 
-function checkGrid(plant, installations, roots) {
+async function checkGrid(plant, installations, roots) {
   const city = installations.find(p => p.code === 'HBC-001');
-  const plantGrid = roots.find(a => a.code === 'GRID')?.properties.energyFlow;
-  if (plant.code === 'MNP-001') assert.equal(plantGrid.cityId, city?.id);
+  if (plant.code === 'MNP-001') {
+    const grid = roots.find(a => a.code === 'GRID');
+    const flow = grid.properties.energyFlow;
+    assert.equal(flow.cityId, city?.id);
+    assert.equal(grid.descendantPartCount, city ? 2653 : 1244);
+    const children = parentId => call('assemblies', { params: { id: plant.id }, query: { parentId } });
+    const annex = (await children(grid.id)).find(a => a.code === 'ANNEX');
+    if (!city) {
+      assert.equal(annex, undefined);
+      assert.equal(flow.reserveUnits, undefined);
+      return;
+    }
+    const units = await children(annex.id);
+    assert.equal(units.length, 16);
+    assert.equal(flow.reserveUnits, units.length);
+    assert.equal(flow.reserveUnitMw, 300);
+    assert.equal(flow.reservePaths.length, units.length);
+    assert.deepEqual(units.map(a => a.code).sort(), units.map((_, i) => 'SMR-' + String(i + 1).padStart(2, '0')));
+    for (const unit of units) assert.equal(unit.properties.netPowerMw, flow.reserveUnitMw);
+  }
   if (plant.code !== 'HBC-001') return;
 
   const intake = roots.find(a => a.code === 'INTAKE').properties.cityGrid;
   assert.equal(intake.plantId, installations.find(p => p.code === 'MNP-001').id);
+  assert.equal(intake.reserveUnits, 16);
+  assert.equal(intake.reserveUnitMw, 300);
   const districts = roots.filter(a => a.code !== 'INTAKE');
   assert.equal(districts.length, 18);
   assert.equal(intake.paths.length, districts.length);
@@ -116,7 +136,7 @@ async function facility(plant, installations) {
   const scene = await call('scene', { params });
   assert.equal(scene.plantId, plant.id);
   assert.equal(scene.sceneRevision, plant.sceneRevision);
-  checkGrid(plant, installations, scene.rootAssemblies);
+  await checkGrid(plant, installations, scene.rootAssemblies);
   const queue = [...scene.rootChunks];
   const seen = new Set();
   const revision = scene.sceneRevision;
@@ -148,6 +168,7 @@ async function facility(plant, installations) {
     queue.push(...chunk.children);
   }
   if (city) assert.equal(definitions.size, 216);
+  if (plant.code === 'MNP-001') assert.equal(definitions.size, installations.length === 1 ? 246 : 275);
   assert(selected, 'Missing ' + probe);
   assert.equal(selected.geometry.type, city ? 'GENERATED' : 'MODEL_FILE');
   const definition = { id: selected.id };

@@ -23,11 +23,11 @@ BENCH_FIXTURE="$fixture" BENCH_METRICS=1 BENCH_RUNS=1 BENCH_WARMUP=0 node script
   node --input-type=module -e '
     import assert from "node:assert/strict";
     import { readFileSync } from "node:fs";
-    import { cityParts, nuclearParts } from "./scripts/fixture.mjs";
+    import { cityParts, demoNuclearParts } from "./scripts/fixture.mjs";
     const report = JSON.parse(readFileSync(0, "utf8"));
     console.log(JSON.stringify(report, null, 2));
     const expected = [["KDH-001", 10937]];
-    if (process.argv[1] === "demo") expected.push(["MNP-001", nuclearParts], ["HBC-001", cityParts]);
+    if (process.argv[1] === "demo") expected.push(["MNP-001", demoNuclearParts], ["HBC-001", cityParts]);
     assert.deepEqual(report.results.map(r => [r.code, r.verifiedParts]).sort(), expected.sort());
   ' "$fixture"
 

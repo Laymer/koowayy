@@ -40,14 +40,16 @@ test('open Mátra and inspect the cutaway, turbine, towers and cooling water pum
   const codes = nuclear.manifest.rootAssemblies.map(({ code }) => code);
   const units = Array.from({ length: 10 }, (_, i) => `UNIT-${String(i + 1).padStart(2, '0')}`);
   expect(codes.sort()).toEqual(['GRID', ...units]);
-  for (const path of [
+  const paths = [
     ['UNIT-01', 'NPP-100', 'CTN-101'],
     ['UNIT-01', 'NPP-400', 'TG-401'],
     ['UNIT-01', 'NPP-600', 'CT-601'],
     ['UNIT-01', 'NPP-700', 'CW-701', 'CW-701-P1'],
     ['UNIT-10', 'U10-NPP-400', 'U10-TG-401'],
     ['GRID', 'TR-10'],
-  ]) {
+  ];
+  if (nuclear.fixture === 'demo') paths.push(['GRID', 'ANNEX', 'SMR-16']);
+  for (const path of paths) {
     let level: readonly Pick<Schemas['Assembly'], 'code' | 'id' | 'name'>[] =
       nuclear.manifest.rootAssemblies;
     for (const code of path) {
@@ -231,6 +233,7 @@ test('generation drives the grid, ramps down and resets on a facility switch', a
   await expect(power).not.toBeChecked();
   await expand.click();
   await expect(output).toHaveText('0.00 GW');
+  await expect(panel.getByTestId('plant-capacity')).toHaveText('24.80 GW maximum');
   await expect(energy).toHaveText('0.0000 GWh');
   await expect(panel.getByRole('img')).toHaveAccessibleName(
     '10 units feed generators connected to the grid',
