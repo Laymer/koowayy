@@ -1,5 +1,3 @@
-import { advanceGeneration } from './energy-flow';
-
 /** Share of the export that heats the lines when the plant runs at full power. */
 export const LOSS_AT_FULL_POWER = 0.03;
 /** Share of the plant's capacity that the data centre draws at full workload. */
@@ -8,21 +6,36 @@ export const DATA_CENTRE_SHARE = 0.25;
 export const POWER_USAGE_EFFECTIVENESS = 1.2;
 const DATA_CENTRE_RAMP_MS = 2500;
 const STEP_MS = 100;
-const HOUR_MS = 3_600_000;
+const RAMP_MS = 4000;
+const HOUR_MS = 3600000;
+
+/** Integrate the linear ramp and any remaining time at constant power, including delayed ticks. */
+export function advanceGeneration(from: number, on: boolean, elapsedMs: number) {
+  const target = on ? 1 : 0;
+  const rampMs = Math.abs(target - from) * RAMP_MS;
+  const changing = Math.min(elapsedMs, rampMs);
+  const fraction = changing === rampMs ? target : from + (on ? changing : -changing) / RAMP_MS;
+  const fullPowerHours =
+    (((from + fraction) * changing) / 2 + target * (elapsedMs - changing)) / HOUR_MS;
+  return { fraction, fullPowerHours };
+}
 
 /** Everything the user can change, besides the plant's own switch. */
 export interface Demand {
   readonly dataCentreOn: boolean;
   /** Computing work, from 0 to 1. Idle computers still need power. */
   readonly workload: number;
+  /** Harbor City request in GW. Disconnected or absent districts draw nothing. */
+  readonly city?: number;
 }
 
-/** Power in GW at one moment. Export = losses + data centre + region. */
+/** Power in GW at one moment. Export = losses + data centre + city + region. */
 export interface PowerBalance {
   readonly exported: number;
   readonly losses: number;
   readonly delivered: number;
   readonly dataCentre: number;
+  readonly city: number;
   readonly region: number;
 }
 
@@ -45,7 +58,14 @@ export interface GenerationTick {
   readonly elapsedMs: number;
 }
 
-const NOTHING: PowerBalance = { exported: 0, losses: 0, delivered: 0, dataCentre: 0, region: 0 };
+const NOTHING: PowerBalance = {
+  exported: 0,
+  losses: 0,
+  delivered: 0,
+  dataCentre: 0,
+  city: 0,
+  region: 0,
+};
 export const IDLE_NETWORK: NetworkState = {
   generation: 0,
   dataCentre: 0,
@@ -55,12 +75,20 @@ export const IDLE_NETWORK: NetworkState = {
 };
 
 /** Resistive losses grow with the square of the transmitted power. */
-export function balance(capacity: number, generation: number, demand: number): PowerBalance {
+export function balance(
+  capacity: number,
+  generation: number,
+  demand: number,
+  cityRequest = 0,
+): PowerBalance {
   const exported = capacity * generation;
   const losses = LOSS_AT_FULL_POWER * capacity * generation ** 2;
   const delivered = exported - losses;
   const dataCentre = Math.min(demand, delivered);
-  return { exported, losses, delivered, dataCentre, region: delivered - dataCentre };
+  // Towns retain at least one quarter of the remaining power and take any surplus.
+  const remaining = delivered - dataCentre;
+  const city = Math.min(cityRequest, remaining * 0.75);
+  return { exported, losses, delivered, dataCentre, city, region: remaining - city };
 }
 
 /** Idle computers and cooling need 30 %. Jobs that start and end move the rest by up to 3 %. */
@@ -74,7 +102,7 @@ export function dataCentreDemand(capacity: number, workload: number, elapsedMs: 
 export function advanceNetwork(
   state: NetworkState,
   capacity: number,
-  { dataCentreOn, workload }: Demand,
+  { dataCentreOn, workload, city }: Demand,
   tick: GenerationTick,
 ): NetworkState {
   let { dataCentre, elapsedMs, power, energy } = state;
@@ -87,19 +115,21 @@ export function advanceNetwork(
     const change = step / DATA_CENTRE_RAMP_MS;
     dataCentre = Math.max(0, Math.min(1, dataCentre + (dataCentreOn ? change : -change)));
     const demand = dataCentreDemand(capacity, workload, elapsedMs) * dataCentre;
-    const now = balance(capacity, generation, demand);
+    const now = balance(capacity, generation, demand, city);
     const hours = step / HOUR_MS;
-    const mean = (key: 'losses' | 'dataCentre') => ((power[key] + now[key]) / 2) * hours;
+    const mean = (key: 'losses' | 'dataCentre' | 'city') => ((power[key] + now[key]) / 2) * hours;
     // The plant's own meter is exact. The region receives what remains, so the totals always agree.
     const exported = capacity * next.fullPowerHours;
     const losses = Math.min(mean('losses'), exported);
     const consumed = Math.min(mean('dataCentre'), exported - losses);
+    const supplied = Math.min(mean('city'), exported - losses - consumed);
     energy = {
       exported: energy.exported + exported,
       losses: energy.losses + losses,
       delivered: energy.delivered + exported - losses,
       dataCentre: energy.dataCentre + consumed,
-      region: energy.region + exported - losses - consumed,
+      city: energy.city + supplied,
+      region: energy.region + (exported - losses - consumed - supplied),
     };
     power = now;
   }

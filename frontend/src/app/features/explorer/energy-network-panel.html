@@ -1,8 +1,27 @@
-<section aria-label="Energy network">
+<section aria-label="Energy network" [class.connected]="linkedSite()">
   <div class="views" role="group" aria-label="Show in 3D">
-    @for (view of views; track view.site) {
-      <button type="button" class="kw-button" (click)="siteShown.emit(view.site)">
-        {{ view.name }}
+    @if (!generation().plantId) {
+      @for (view of views; track view.site) {
+        <button type="button" class="kw-button" (click)="siteShown.emit(view.site)">
+          {{ view.name }}
+        </button>
+      }
+      @if (generation().cityId) {
+        <button type="button" class="kw-button" (click)="siteShown.emit('city')">City</button>
+      }
+    }
+    @if (linkedSite(); as next) {
+      <a class="kw-button" [routerLink]="['/plants', next]">{{
+        generation().plantId ? 'Open Mátra' : 'Open Harbor City'
+      }}</a>
+      <button
+        type="button"
+        #demandButton
+        class="kw-button demand"
+        [attr.aria-expanded]="demandOpen()"
+        (click)="demandOpen.set(!demandOpen())"
+      >
+        City demand
       </button>
     }
   </div>
@@ -86,7 +105,7 @@
         <span>Computers {{ computing().toFixed(2) }} GW</span>
         <span>Cooling {{ (power().dataCentre - computing()).toFixed(2) }} GW</span>
       </p>
-      <label class="extra">
+      <label class="workload">
         Workload
         <input
           type="range"
@@ -99,5 +118,47 @@
         <output>{{ workload() }} %</output>
       </label>
     </article>
+    @if (linkedSite()) {
+      <article [class.live]="power().city > 0">
+        <header>
+          <h2>Harbor City</h2>
+          <button
+            type="button"
+            role="switch"
+            aria-label="Harbor City supply"
+            [attr.aria-checked]="cityOn()"
+            (click)="toggleCity()"
+          >
+            {{ cityOn() ? 'On' : 'Off' }}<span class="track"></span>
+          </button>
+        </header>
+        <p class="value" data-testid="city-power">
+          {{ power().city.toFixed(2) }} <small>GW supplied</small>
+        </p>
+        <p class="detail">
+          <span data-testid="city-energy">{{ energy().city.toFixed(4) }} GWh</span>
+        </p>
+        <p class="supply" [class.warning]="cityOn() && power().city < city().requested">
+          @if (!cityOn()) {
+            Disconnected
+          } @else if (power().city < city().requested) {
+            {{ (city().requested - power().city).toFixed(2) }} GW short
+          } @else {
+            Demand met
+          }
+        </p>
+      </article>
+    }
   </div>
+  @if (demandOpen()) {
+    <kw-city-demand
+      [city]="city()"
+      [conditions]="conditions()"
+      [power]="power()"
+      [energy]="energy()"
+      [districts]="districts()"
+      (changed)="conditions.set($event)"
+      (closed)="closeDemand()"
+    />
+  }
 </section>
