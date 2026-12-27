@@ -47,7 +47,7 @@ interface ChunkGroup {
   /** Size of the missing detail, for a group without a proxy. */
   readonly detailM: number;
   readonly proxy: { readonly layer: ProxyLayer; readonly assemblyId: string } | null;
-  state: 'idle' | 'loading' | 'loaded' | 'failed';
+  state: 'idle' | 'loading' | 'loaded' | 'failed' | 'blocked';
   /** Drawn now. Loaded groups that became too small are kept for a while without being drawn. */
   active: boolean;
   views: readonly ChunkView[];
@@ -94,6 +94,7 @@ export class SceneStreamer {
   private fixedBytes = 0;
   private shadowChange = false;
   private failure: Error | null = null;
+  private limitFailure: Error | null = null;
 
   constructor(private readonly options: SceneStreamerOptions) {}
 
@@ -122,7 +123,7 @@ export class SceneStreamer {
 
   /** Why some needed chunks are missing. */
   get error(): Error | null {
-    return this.failure;
+    return this.failure ?? this.limitFailure;
   }
 
   get loadedParts(): number {
@@ -165,28 +166,37 @@ export class SceneStreamer {
     }
     this.layer = null;
     this.restricted = false;
+    this.limitFailure = null;
     this.failure = null;
     this.visibility = null;
   }
 
   /** Allows failed groups to be requested again by the next update. */
   retry(): void {
-    this.visibility = null;
     this.failure = null;
+    this.resume(true);
+  }
+
+  /** A smaller render target can make room for blocked groups without retrying network errors. */
+  private resume(retryRequests: boolean): void {
+    this.visibility = null;
+    this.limitFailure = null;
     for (const group of this.groups()) {
-      if (group.state === 'failed') group.state = 'idle';
+      if (group.state === 'blocked' || (retryRequests && group.state === 'failed'))
+        group.state = 'idle';
     }
   }
 
   /** Adapts the scene to the camera. Returns whether the visible objects changed. */
   update(camera: PerspectiveCamera, viewportHeight: number): boolean {
     this.shadowChange = false;
+    const fixed = this.options.fixedBytes();
+    if (this.limitFailure && fixed < this.fixedBytes) this.resume(false);
     const previous = this.visibility;
     const visibility = previous?.matches(camera, viewportHeight)
       ? previous
       : new Visibility(camera, viewportHeight);
     const moved = previous !== visibility;
-    const fixed = this.options.fixedBytes();
     if (moved) {
       this.visibility = visibility;
       this.restricted = false;
@@ -404,6 +414,7 @@ export class SceneStreamer {
     const fixed = this.fixedBytes;
     if (!this.budget.exceeds(fixed, this.options.maxLoadedParts)) return false;
     let changed = false;
+    let blocked = false;
     const candidates = [...this.resident].map((group) => {
       const needed = group.lastNeeded === this.updates;
       // Replacement groups must remain atomic. Under pressure only additive children
@@ -435,9 +446,13 @@ export class SceneStreamer {
       if (defer) {
         this.restricted = true;
       } else {
-        group.state = 'failed';
-        this.failure ??= new Error('The current view exceeds the scene resource limits.');
+        group.state = 'blocked';
+        blocked = true;
       }
+    }
+    // Even a proxy-only overview must fit once all evictable resources have gone.
+    if (this.budget.exceeds(fixed) || blocked) {
+      this.limitFailure ??= new Error('The current view exceeds the scene resource limits.');
     }
     return changed;
   }

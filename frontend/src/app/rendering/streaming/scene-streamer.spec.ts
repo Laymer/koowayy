@@ -614,6 +614,63 @@ describe('SceneStreamer', () => {
     expect(streamer.reserved).toEqual({ parts: 0, chunks: 0, bytes: 0 });
   });
 
+  it('reports oversized render targets at a proxy-only overview and recovers at the limit', async () => {
+    let fixed = 0;
+    const { look, streamer, update, visible, requested } = setup({ fixedBytes: () => fixed });
+    await look(joint(0, 0), 400);
+    fixed = MAX_GPU + 1;
+    update();
+    expect(streamer.error?.message).toContain('resource limits');
+    expect(streamer.busy).toBe(false);
+    expect(visible()).toEqual({ boxes: SIZE.systems, parts: 0 });
+    streamer.retry();
+    update();
+    expect(streamer.error?.message).toContain('resource limits');
+    fixed = MAX_GPU;
+    update();
+    expect(streamer.error).toBeNull();
+    expect(requested).toHaveLength(0);
+    streamer.close();
+  });
+
+  it('checks fixed costs after evicting the last cached group and reloads on resize', async () => {
+    let fixed = 0;
+    const { look, streamer, update, settle, visible, requested } = setup({
+      fixedBytes: () => fixed,
+    });
+    const target = joint(1, 0);
+    await look(target, 0.6);
+    await settle();
+    expect(streamer.reserved.chunks).toBe(3);
+    fixed = MAX_GPU + 1;
+    await look(target, 400);
+    expect(streamer.reserved).toEqual({ parts: 0, chunks: 0, bytes: 0 });
+    expect(streamer.error?.message).toContain('resource limits');
+    await look(target, 0.6);
+    expect(requested).toHaveLength(3);
+    fixed = 0;
+    update();
+    await settle();
+    expect(streamer.error).toBeNull();
+    expect(visible().parts).toBe(JOINT_PARTS + FASTENERS);
+    expect(requested).toHaveLength(6);
+    streamer.close();
+  });
+
+  it('keeps network failures separate when a smaller target frees room', async () => {
+    let fixed = 0;
+    const { look, open, requested, streamer, update } = setup({ fixedBytes: () => fixed });
+    await look(joint(0, 0), 6);
+    await open[0]?.fail();
+    fixed = MAX_GPU + 1;
+    update();
+    fixed = 0;
+    update();
+    expect(streamer.error?.message).toBe('offline');
+    expect(requested).toHaveLength(1);
+    streamer.close();
+  });
+
   it('protects the centre when pressure leaves room for just one detail request', async () => {
     const size = { systems: 1, jointsPerSystem: 25 };
     const { look, open, streamer, requested } = setup({
