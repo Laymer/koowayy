@@ -19,6 +19,18 @@ describe('a linked city and generating station', () => {
     expect(session.meters).not.toBe(previous);
   });
 
+  it('keeps city settings and the direct link when reopening the same plant', () => {
+    const session = new NetworkSession();
+    session.enter('plant');
+    session.connect('city');
+    const before = session.meters;
+    before.conditions.update((current) => ({ ...current, hour: 3, weather: 'Cold snap' }));
+    session.enter('plant');
+    expect(session.meters).toBe(before);
+    session.enter('city');
+    expect(session.meters.conditions()).toMatchObject({ hour: 3, weather: 'Cold snap' });
+  });
+
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
