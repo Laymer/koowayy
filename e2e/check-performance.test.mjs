@@ -82,6 +82,35 @@ test('accepts inclusive budgets and combines independent contexts across reports
   }
 });
 
+test('rejects short diagnostic orbits relabeled as full runs', () => {
+  const reports = Array.from({ length: 5 }, (_, i) => {
+    const report = reference('stress');
+    report.date = new Date(Date.UTC(2026, 11, 27, 14, i)).toISOString();
+    report.settings.peers = 0;
+    report.settings.orbitSeconds = 15;
+    report.results[0].metrics['Overview, ms'] += i;
+    summary(report);
+    return report;
+  });
+  assert.throws(() => checkPerformance('stress', reports), /Orbit samples too short/);
+});
+
+test('permits partial first and last draw intervals and checks each resident chunk peak', () => {
+  const report = sample('stress');
+  const { cycles } = report.results[2];
+  for (const cycle of cycles) cycle.orbitFrames -= 6;
+  cycles[4].chunks = 512;
+  assert(checkPerformance('stress', [report]).accepted);
+  cycles[4].chunks++;
+  const result = checkPerformance('stress', [report]);
+  assert(!result.accepted);
+  assert.equal(result.runs[2].chunks, 513);
+  assert.deepEqual(result.runs[2].violations, ['Resident chunks']);
+  assert.equal(result.runs.filter((r) => !r.passed).length, 1);
+  cycles[4].orbitFrames--;
+  assert.throws(() => checkPerformance('stress', [report]), /Orbit samples too short/);
+});
+
 test('a single bad context fails even if the group median passes', () => {
   const report = sample('stress');
   const { metrics, cycles } = report.results[1];
