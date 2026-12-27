@@ -1,6 +1,14 @@
 name: Stress fixture
 on:
   workflow_dispatch:
+    inputs:
+      fixture:
+        description: Isolated test installation
+        type: choice
+        default: stress
+        options:
+          - stress
+          - stress-million
   schedule:
     - cron: '21 4 * * 1'
 
@@ -12,7 +20,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      KOOWAYY_FIXTURE: stress
+      KOOWAYY_FIXTURE: ${{ inputs.fixture == 'stress-million' && 'stress-million' || 'stress' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -20,7 +28,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.15.1'
-      - name: Start an isolated 100,000-part installation
+      - name: Start an isolated installation
         run: |
           password=$(openssl rand -hex 24)
           echo "::add-mask::$password"
@@ -29,18 +37,30 @@ jobs:
       - name: Check revision stability and every published chunk
         run: |
           docker compose run --rm --no-deps initialize
-          BENCH_FIXTURE=stress node scripts/scene-benchmark.mjs http://127.0.0.1:8080 > stress.json
+          if [ "$KOOWAYY_FIXTURE" = stress-million ]; then
+            export BENCH_WARMUP=0 BENCH_RUNS=1
+          fi
+          BENCH_FIXTURE="$KOOWAYY_FIXTURE" node --max-old-space-size=64 \
+            scripts/scene-benchmark.mjs http://127.0.0.1:8080 > stress.json
           node - <<'JS'
+          const assert = require('node:assert/strict');
           const { results } = require('./stress.json');
-          if (results.length !== 1 || results[0].verifiedParts !== 100000 ||
-              results[0].revision !== 1 || !Object.values(results[0].withinBudget).every(Boolean)) {
-            throw Error('Stress fixture failed coverage, revision or transfer budgets');
+          const million = process.env.KOOWAYY_FIXTURE === 'stress-million';
+          assert.equal(results.length, 1);
+          const [scene] = results;
+          assert.equal(scene.revision, 1);
+          assert.equal(scene.verifiedParts, million ? 1000000 : 100000);
+          assert.equal(scene.roots, million ? 100 : 10);
+          assert.equal(scene.chunksPerRun, million ? 5100 : 510);
+          if (million) assert.equal(scene.verifiedWashers, 400000);
+          for (const key of ['manifestMax500KiB', 'manifestAndRootsMax500KiB',
+                             'detailMedian250KiB', 'detailP95Within200ms']) {
+            assert.equal(scene.withinBudget[key], true, key);
           }
           JS
       - name: Compare catalogue and scene responses across authenticated sessions
-        env:
-          BENCH_FIXTURE: stress
         run: |
+          export BENCH_FIXTURE="$KOOWAYY_FIXTURE"
           BENCH_VIEWERS=1 BENCH_WARMUP=12 BENCH_RUNS=40 \
             node scripts/navigation-benchmark.mjs http://127.0.0.1:8080 > single.json
           BENCH_VIEWERS=20 BENCH_WARMUP=2 BENCH_RUNS=10 \
@@ -49,6 +69,12 @@ jobs:
           const assert = require('node:assert/strict');
           const single = require('./single.json');
           const concurrent = require('./concurrent.json');
+          for (const report of [single, concurrent]) {
+            assert.equal(report.fixture, process.env.KOOWAYY_FIXTURE);
+            assert.equal(report.revision, 1);
+          }
+          assert.equal(single.viewers, 1);
+          assert.equal(concurrent.viewers, 20);
           assert.equal(single.requests, 440);
           assert.equal(concurrent.requests, 2200);
           assert.match(single.firstCycleSha256, /^[0-9a-f]{64}$/);

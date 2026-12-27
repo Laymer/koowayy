@@ -118,7 +118,8 @@ class StationInstallationTest {
           java.util.List.<Runnable>of(
               () -> StationWriter.install(jdbc),
               () -> StationWriter.installDemo(jdbc, false, sample),
-              () -> StationWriter.installStress(jdbc))) {
+              () -> StationWriter.installStress(jdbc, StationWriter.Hall.STRESS),
+              () -> StationWriter.installStress(jdbc, StationWriter.Hall.MILLION))) {
         assertThatIllegalStateException()
             .isThrownBy(() -> transaction.executeWithoutResult(tx -> incompatible.run()))
             .withMessageContaining("incompatible fixtures");

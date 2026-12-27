@@ -103,11 +103,12 @@
     </label>
     <label class="response"
       ><input
+        #response
         type="checkbox"
         role="switch"
         aria-label="Demand response"
         [checked]="profile.response"
-        (change)="adjust({ response: !profile.response })"
+        (change)="adjust({ response: response.checked })"
       />
       Demand response</label
     >

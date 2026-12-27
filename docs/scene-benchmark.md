@@ -4,7 +4,7 @@ Use Node.js 24 and the [local Compose setup](../README.md) from the repository r
 This measures authenticated HTTP reads of published scene data. Run the hardware
 browser benchmark in plan §14 separately for interaction and rendering metrics.
 
-## Run both fixtures
+## Run the fixtures
 
 Use separate project names to keep each fixture's database and credentials
 together. Enter a local viewer password of at least 12 characters in Bash.
@@ -15,21 +15,40 @@ also has a local `.env` file.
 read -rs KOOWAYY_VIEWER_PASSWORD
 export KOOWAYY_VIEWER_PASSWORD
 KOOWAYY_FIXTURE=station KOOWAYY_PORT=8080 docker compose -p bench-station up --build --wait
-node scripts/scene-benchmark.mjs http://127.0.0.1:8080 > station.json
+BENCH_FIXTURE=station node scripts/scene-benchmark.mjs http://127.0.0.1:8080 > station.json
 KOOWAYY_FIXTURE=stress KOOWAYY_PORT=8081 docker compose -p bench-stress up --build --wait
-node scripts/scene-benchmark.mjs http://127.0.0.1:8081 > stress.json
+BENCH_FIXTURE=stress node scripts/scene-benchmark.mjs http://127.0.0.1:8081 > stress.json
+KOOWAYY_FIXTURE=stress-million KOOWAYY_PORT=8082 docker compose -p bench-million up --build --wait --wait-timeout 480
+KOOWAYY_FIXTURE=stress-million docker compose -p bench-million run --rm --no-deps initialize
+BENCH_FIXTURE=stress-million BENCH_RUNS=1 BENCH_WARMUP=0 \
+  node --max-old-space-size=64 scripts/scene-benchmark.mjs http://127.0.0.1:8082 > million.json
 unset KOOWAYY_VIEWER_PASSWORD
 ```
 
 Use `BENCH_FIXTURE=demo` on the default three-facility installation. The script
 checks the identity and inventory of Kőris, Mátra and Harbor City before traversal.
-For a single fixture, choose `joint`, `station`, `nuclear` or `stress`.
+For a single fixture, choose `joint`, `station`, `nuclear`, `stress` or `stress-million`.
 
 ```bash
 BENCH_FIXTURE=demo node scripts/scene-benchmark.mjs http://127.0.0.1:8080 > demo.json
 BENCH_FIXTURE=demo node scripts/scene-benchmark.mjs http://127.0.0.1:8080 MNP-001 > matra.json
 BENCH_FIXTURE=demo node scripts/scene-benchmark.mjs http://127.0.0.1:8080 HBC-001 > harbor.json
 ```
+
+The joint and both stress fixtures reuse the Kőris UUID. Keep the fixture setting
+on every initializer run and use distinct Compose projects.
+
+The million-part command is one verification pass. It checks the identities
+of all 100 tiles, all 1,000,000 part codes and their deterministic UUIDs,
+400,000 washers, 5,100 chunks and revision consistency. A fresh installation
+should remain at revision 1 after the second initializer. For plants above
+100,000 parts, the client stores the UUID index in a private temporary SQLite
+database with a 4 MiB page cache. It closes the file on success or error.
+The Node option limits old space only. Allow additional memory for buffers
+and disk space for the index. The manual **Stress fixture** workflow accepts
+`stress-million`. Weekly runs retain `stress`.
+
+See the [installation measurements and limitations](evidence/p11-million/README.md).
 
 Supply an optional second argument after the origin to select a single plant
 by exact code or UUID. The default is all accessible plants. Use HTTPS
@@ -39,7 +58,7 @@ tokens for login and logout, and signs out after the run. No npm install is need
 
 Set `BENCH_WARMUP` (default 1) and `BENCH_RUNS` (default 5) to change the number
 of full traversals per plant. Keep at least five measured passes for comparisons.
-Save both JSON reports outside version control along with the commit, machine,
+Save the JSON reports outside version control along with the commit, machine,
 Docker CPU and memory limits, date and server configuration.
 
 ## Read the report
@@ -74,10 +93,12 @@ against a stable revision.
 
 ## Measure authenticated navigation
 
-Use the same exported password and a stable station or stress installation.
+Export the same viewer password again if you unset it after traversal.
+Use a stable station or stress installation.
 Run these commands once per candidate and repeat in reverse candidate order.
 Use the same client version for every build. The following example uses
-the stress deployment above.
+the stress deployment above. For the larger installation substitute
+`BENCH_FIXTURE=stress-million` and port 8082 on both commands.
 
 ```bash
 BENCH_FIXTURE=stress BENCH_VIEWERS=1 BENCH_WARMUP=12 BENCH_RUNS=40 \
@@ -183,10 +204,12 @@ stress fixture it used the unique index on plant, revision and chunk ID.
 
 ## Repeat the stress check in CI
 
-The **Stress fixture** workflow runs weekly or from Actions on demand.
-It initializes a new database twice, expects revision 1 after the second
-initialization, and checks all 100,000 parts and the three HTTP budgets.
-It also compares the first navigation cycle across one and twenty sessions.
+The **Stress fixture** workflow runs the 100,000-part check weekly. In
+Actions, choose `stress` or `stress-million` for a manual run. Both paths
+initialize a fresh database twice, expect revision 1, check every part
+and require all four HTTP budget checks to pass. The million-part option
+also verifies all 100 tile identities and the washer count. Each run
+compares the first navigation cycle across one and twenty sessions.
 Download the `stress-traversal` artifact within 30 days for all three reports.
 A failed run may have only a partial report. Runner timings show server
 regressions. Use a hardware-enabled browser for rendering measurements.

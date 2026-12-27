@@ -1,0 +1,341 @@
+{
+  "node": "v24.19.0",
+  "fixture": "stress-million",
+  "viewers": 1,
+  "runs": 40,
+  "warmup": 12,
+  "revision": 1,
+  "firstCycleSha256": "5a1d84298ffe2987394f6bb749fc3acb1b1ac8bd76b87f652899086616750545",
+  "warmupWallMs": {
+    "mean": 595.062,
+    "median": 581.53,
+    "p95": 711.209,
+    "max": 711.209
+  },
+  "cycles": 40,
+  "requests": 440,
+  "elapsedMs": 24320.22338,
+  "requestsPerSecond": 18.09193908810224,
+  "wallMs": {
+    "mean": 607.998,
+    "median": 577.225,
+    "p95": 772.22,
+    "max": 809.363
+  },
+  "decodeMs": {
+    "mean": 1.764,
+    "median": 1.709,
+    "p95": 2.351,
+    "max": 2.472
+  },
+  "endpoints": {
+    "plants": {
+      "requests": 40,
+      "gzipResponses": 0,
+      "ms": {
+        "mean": 80.682,
+        "median": 78.207,
+        "p95": 102.299,
+        "max": 108.68
+      },
+      "decodeMs": {
+        "mean": 0.021,
+        "median": 0.02,
+        "p95": 0.03,
+        "max": 0.038
+      },
+      "wireBytes": {
+        "mean": 287,
+        "median": 287,
+        "p95": 287,
+        "max": 287
+      },
+      "decodedBytes": {
+        "mean": 287,
+        "median": 287,
+        "p95": 287,
+        "max": 287
+      }
+    },
+    "assemblies": {
+      "requests": 40,
+      "gzipResponses": 40,
+      "ms": {
+        "mean": 457.083,
+        "median": 433.068,
+        "p95": 580.636,
+        "max": 607.695
+      },
+      "decodeMs": {
+        "mean": 0.319,
+        "median": 0.292,
+        "p95": 0.455,
+        "max": 0.648
+      },
+      "wireBytes": {
+        "mean": 4998,
+        "median": 4998,
+        "p95": 4998,
+        "max": 4998
+      },
+      "decodedBytes": {
+        "mean": 47982,
+        "median": 47982,
+        "p95": 47982,
+        "max": 47982
+      }
+    },
+    "manifest": {
+      "requests": 40,
+      "gzipResponses": 40,
+      "ms": {
+        "mean": 3.363,
+        "median": 3.166,
+        "p95": 4.597,
+        "max": 5.397
+      },
+      "decodeMs": {
+        "mean": 0.469,
+        "median": 0.45,
+        "p95": 0.676,
+        "max": 0.681
+      },
+      "wireBytes": {
+        "mean": 10489,
+        "median": 10489,
+        "p95": 10489,
+        "max": 10489
+      },
+      "decodedBytes": {
+        "mean": 91451,
+        "median": 91451,
+        "p95": 91451,
+        "max": 91451
+      }
+    },
+    "root": {
+      "requests": 40,
+      "gzipResponses": 40,
+      "ms": {
+        "mean": 2.034,
+        "median": 1.915,
+        "p95": 2.977,
+        "max": 3.07
+      },
+      "decodeMs": {
+        "mean": 0.186,
+        "median": 0.167,
+        "p95": 0.284,
+        "max": 0.355
+      },
+      "wireBytes": {
+        "mean": 2785,
+        "median": 2785,
+        "p95": 2785,
+        "max": 2785
+      },
+      "decodedBytes": {
+        "mean": 23209,
+        "median": 23209,
+        "p95": 23209,
+        "max": 23209
+      }
+    },
+    "detail": {
+      "requests": 40,
+      "gzipResponses": 40,
+      "ms": {
+        "mean": 2.646,
+        "median": 2.44,
+        "p95": 3.689,
+        "max": 5.431
+      },
+      "decodeMs": {
+        "mean": 0.351,
+        "median": 0.324,
+        "p95": 0.529,
+        "max": 0.655
+      },
+      "wireBytes": {
+        "mean": 8336,
+        "median": 8336,
+        "p95": 8336,
+        "max": 8336
+      },
+      "decodedBytes": {
+        "mean": 67937,
+        "median": 67937,
+        "p95": 67937,
+        "max": 67937
+      }
+    },
+    "search": {
+      "requests": 40,
+      "gzipResponses": 0,
+      "ms": {
+        "mean": 2.054,
+        "median": 1.866,
+        "p95": 2.956,
+        "max": 6.373
+      },
+      "decodeMs": {
+        "mean": 0.022,
+        "median": 0.02,
+        "p95": 0.034,
+        "max": 0.044
+      },
+      "wireBytes": {
+        "mean": 644,
+        "median": 644,
+        "p95": 644,
+        "max": 644
+      },
+      "decodedBytes": {
+        "mean": 644,
+        "median": 644,
+        "p95": 644,
+        "max": 644
+      }
+    },
+    "firstPage": {
+      "requests": 40,
+      "gzipResponses": 40,
+      "ms": {
+        "mean": 1.95,
+        "median": 1.798,
+        "p95": 2.628,
+        "max": 5.408
+      },
+      "decodeMs": {
+        "mean": 0.093,
+        "median": 0.086,
+        "p95": 0.144,
+        "max": 0.153
+      },
+      "wireBytes": {
+        "mean": 1153,
+        "median": 1153,
+        "p95": 1153,
+        "max": 1153
+      },
+      "decodedBytes": {
+        "mean": 12572,
+        "median": 12572,
+        "p95": 12572,
+        "max": 12572
+      }
+    },
+    "middlePage": {
+      "requests": 40,
+      "gzipResponses": 40,
+      "ms": {
+        "mean": 48.471,
+        "median": 44.972,
+        "p95": 65.133,
+        "max": 73.239
+      },
+      "decodeMs": {
+        "mean": 0.11,
+        "median": 0.099,
+        "p95": 0.164,
+        "max": 0.189
+      },
+      "wireBytes": {
+        "mean": 1120,
+        "median": 1120,
+        "p95": 1120,
+        "max": 1120
+      },
+      "decodedBytes": {
+        "mean": 12583,
+        "median": 12583,
+        "p95": 12583,
+        "max": 12583
+      }
+    },
+    "lastPage": {
+      "requests": 40,
+      "gzipResponses": 40,
+      "ms": {
+        "mean": 2.228,
+        "median": 2.099,
+        "p95": 3.061,
+        "max": 3.617
+      },
+      "decodeMs": {
+        "mean": 0.09,
+        "median": 0.083,
+        "p95": 0.131,
+        "max": 0.181
+      },
+      "wireBytes": {
+        "mean": 1130,
+        "median": 1130,
+        "p95": 1130,
+        "max": 1130
+      },
+      "decodedBytes": {
+        "mean": 12605,
+        "median": 12605,
+        "p95": 12605,
+        "max": 12605
+      }
+    },
+    "part": {
+      "requests": 40,
+      "gzipResponses": 40,
+      "ms": {
+        "mean": 3.26,
+        "median": 3.118,
+        "p95": 4.828,
+        "max": 5.53
+      },
+      "decodeMs": {
+        "mean": 0.084,
+        "median": 0.072,
+        "p95": 0.138,
+        "max": 0.214
+      },
+      "wireBytes": {
+        "mean": 617,
+        "median": 617,
+        "p95": 617,
+        "max": 617
+      },
+      "decodedBytes": {
+        "mean": 1027,
+        "median": 1027,
+        "p95": 1027,
+        "max": 1027
+      }
+    },
+    "location": {
+      "requests": 40,
+      "gzipResponses": 0,
+      "ms": {
+        "mean": 1.836,
+        "median": 1.78,
+        "p95": 2.606,
+        "max": 2.92
+      },
+      "decodeMs": {
+        "mean": 0.019,
+        "median": 0.017,
+        "p95": 0.028,
+        "max": 0.041
+      },
+      "wireBytes": {
+        "mean": 810,
+        "median": 810,
+        "p95": 810,
+        "max": 810
+      },
+      "decodedBytes": {
+        "mean": 810,
+        "median": 810,
+        "p95": 810,
+        "max": 810
+      }
+    }
+  }
+}

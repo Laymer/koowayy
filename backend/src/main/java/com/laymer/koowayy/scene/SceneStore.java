@@ -16,7 +16,19 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.json.JsonMapper;
 
 /** The builder holds the plant row lock until the entire replacement commits. */
-record SceneStore(JdbcClient jdbc, JsonMapper json) {
+final class SceneStore {
+  private final JdbcClient jdbc;
+  private final JsonMapper json;
+  private final List<Descriptor> stagedRoots = new ArrayList<>();
+  private UUID stagedPlant;
+  private long stagedRevision;
+  private int memberBatches;
+
+  SceneStore(JdbcClient jdbc, JsonMapper json) {
+    this.jdbc = jdbc;
+    this.json = json;
+  }
+
   private record Pending(UUID parent, Descriptor descriptor) {}
 
   private record Node(UUID id, UUID parent, Chunk payload) {}
@@ -25,18 +37,75 @@ record SceneStore(JdbcClient jdbc, JsonMapper json) {
 
   void publish(
       Manifest manifest, List<Chunk> chunks, List<Assembly> assemblies, Map<UUID, Bounds> boxes) {
+    begin();
+    stage(
+        manifest.plantId(),
+        manifest.sceneRevision(),
+        manifest.rootChunks(),
+        chunks,
+        assemblies,
+        boxes);
+    finish(manifest);
+  }
+
+  private static void requireTransaction() {
     if (!TransactionSynchronizationManager.isActualTransactionActive())
       throw new IllegalStateException("Scene publication requires a transaction");
-    var nodes = validate(manifest, chunks, boxes);
-    var plant = manifest.plantId();
-    var revision = manifest.sceneRevision();
-    var payload = json.writeValueAsString(manifest);
+  }
+
+  void begin() {
+    requireTransaction();
     // The migrator owns the schema but has no database TEMP privilege. Serialize the
     // transaction-local lifetime of these shared names, including across different plants.
     jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended('koowayy.scene.publication',0))")
         .query((row, index) -> true)
         .single();
-    stage(nodes, assemblies, boxes);
+    jdbc.sql("CREATE UNLOGGED TABLE next_nodes(id uuid PRIMARY KEY,parent uuid,payload jsonb)")
+        .update();
+    jdbc.sql(
+            "CREATE UNLOGGED TABLE next_members(chunk uuid,part uuid,ordinal integer,bounds jsonb,batch integer)")
+        .update();
+    jdbc.sql(
+            """
+            CREATE UNLOGGED TABLE next_summaries(id uuid PRIMARY KEY,children integer,assemblies integer,
+              parts integer,matrix jsonb,bounds jsonb)
+            """)
+        .update();
+    stagedRoots.clear();
+    stagedPlant = null;
+    memberBatches = 0;
+  }
+
+  /** Stage a complete forest, retaining only its root descriptors between calls. */
+  void stage(
+      UUID plant,
+      long revision,
+      List<Descriptor> roots,
+      List<Chunk> chunks,
+      List<Assembly> assemblies,
+      Map<UUID, Bounds> boxes) {
+    requireTransaction();
+    if (stagedPlant != null && (!stagedPlant.equals(plant) || stagedRevision != revision))
+      throw new IllegalStateException("Mixed plants or revisions in staged scene");
+    var nodes = validate(plant, revision, roots, chunks, boxes);
+    write(nodes, assemblies, boxes);
+    stagedPlant = plant;
+    stagedRevision = revision;
+    stagedRoots.addAll(roots);
+  }
+
+  void finish(Manifest manifest) {
+    requireTransaction();
+    var plant = manifest.plantId();
+    var revision = manifest.sceneRevision();
+    if (!plant.equals(stagedPlant)
+        || revision != stagedRevision
+        || !stagedRoots.equals(manifest.rootChunks()))
+      throw new IllegalStateException("Manifest does not match staged scene");
+    // A bulk index build checks membership across roots without retaining every ID in Java.
+    jdbc.sql("CREATE UNIQUE INDEX ON next_members(part)").update();
+    jdbc.sql("ANALYZE next_members").update();
+    var payload = json.writeValueAsString(manifest);
     if (!complete(plant))
       throw new IllegalStateException("Incomplete scene projection for " + plant);
     if (!unchanged(plant, revision, payload)) replace(manifest, payload);
@@ -46,12 +115,16 @@ record SceneStore(JdbcClient jdbc, JsonMapper json) {
 
   /** Consume each advertised descriptor exactly once, in parent-first order. */
   private static List<Node> validate(
-      Manifest manifest, List<Chunk> chunks, Map<UUID, Bounds> boxes) {
+      UUID plant,
+      long revision,
+      List<Descriptor> roots,
+      List<Chunk> chunks,
+      Map<UUID, Bounds> boxes) {
     var pending = new HashMap<UUID, Pending>();
     var nodes = new ArrayList<Node>(chunks.size());
     var seen = new HashSet<UUID>();
-    var members = HashSet.<UUID>newHashSet(boxes.size());
-    for (var root : manifest.rootChunks()) {
+    int members = 0;
+    for (var root : roots) {
       if (pending.put(root.id(), new Pending(null, root)) != null)
         throw new IllegalStateException("Duplicate root chunk " + root.id());
     }
@@ -62,8 +135,8 @@ record SceneStore(JdbcClient jdbc, JsonMapper json) {
       if (expected == null
           || !expected.descriptor().equals(descriptor)
           || !seen.add(id)
-          || !manifest.plantId().equals(chunk.plantId())
-          || manifest.sceneRevision() != chunk.sceneRevision()
+          || !plant.equals(chunk.plantId())
+          || revision != chunk.sceneRevision()
           || descriptor.instanceCount() != chunk.instances().size())
         throw new IllegalStateException("Invalid scene chunk " + id);
       nodes.add(new Node(id, expected.parent(), chunk));
@@ -72,11 +145,12 @@ record SceneStore(JdbcClient jdbc, JsonMapper json) {
           throw new IllegalStateException("Duplicate child chunk " + child.id());
       }
       for (var part : chunk.instances()) {
-        if (!members.add(part.id()) || boxes.get(part.id()) == null)
-          throw new IllegalStateException("Duplicate or unbounded member " + part.id());
+        members++;
+        if (boxes.get(part.id()) == null)
+          throw new IllegalStateException("Unbounded member " + part.id());
       }
     }
-    if (nodes.isEmpty() || !pending.isEmpty() || members.size() != boxes.size())
+    if (nodes.isEmpty() || !pending.isEmpty() || members != boxes.size())
       throw new IllegalStateException("Missing chunks or scene members");
     return nodes;
   }
@@ -84,17 +158,7 @@ record SceneStore(JdbcClient jdbc, JsonMapper json) {
   /**
    * Bounded JSON batches avoid one round trip per instance and a single plant-sized JSON object.
    */
-  private void stage(List<Node> nodes, List<Assembly> assemblies, Map<UUID, Bounds> boxes) {
-    jdbc.sql("CREATE UNLOGGED TABLE next_nodes(id uuid,parent uuid,payload jsonb)").update();
-    jdbc.sql(
-            "CREATE UNLOGGED TABLE next_members(chunk uuid,part uuid,ordinal integer,bounds jsonb)")
-        .update();
-    jdbc.sql(
-            """
-            CREATE UNLOGGED TABLE next_summaries(id uuid PRIMARY KEY,children integer,assemblies integer,
-              parts integer,matrix jsonb,bounds jsonb)
-            """)
-        .update();
+  private void write(List<Node> nodes, List<Assembly> assemblies, Map<UUID, Bounds> boxes) {
     for (int i = 0; i < assemblies.size(); i += 1024) {
       jdbc.sql(
               """
@@ -125,10 +189,10 @@ record SceneStore(JdbcClient jdbc, JsonMapper json) {
       if (!members.isEmpty())
         jdbc.sql(
                 """
-                INSERT INTO next_members SELECT * FROM jsonb_to_recordset(?::jsonb)
+                INSERT INTO next_members SELECT m.*,? FROM jsonb_to_recordset(?::jsonb)
                 AS m(chunk uuid,part uuid,ordinal integer,bounds jsonb)
                 """)
-            .param(json.writeValueAsString(members))
+            .params(memberBatches++, json.writeValueAsString(members))
             .update();
     }
   }
@@ -224,13 +288,17 @@ record SceneStore(JdbcClient jdbc, JsonMapper json) {
             """)
         .params(plant, revision, revision)
         .update();
-    jdbc.sql(
-            """
-            INSERT INTO scene_chunk_member(plant_id,chunk_id,part_instance_id,sort_order,bounds)
-            SELECT ?,chunk,part,ordinal,bounds FROM next_members
-            """)
-        .param(plant)
-        .update();
+    // Bound the pending foreign key checks in each INSERT to one staged member batch.
+    jdbc.sql("CREATE INDEX ON next_members(batch)").update();
+    for (int batch = 0; batch < memberBatches; batch++) {
+      jdbc.sql(
+              """
+              INSERT INTO scene_chunk_member(plant_id,chunk_id,part_instance_id,sort_order,bounds)
+              SELECT ?,chunk,part,ordinal,bounds FROM next_members WHERE batch=?
+              """)
+          .params(plant, batch)
+          .update();
+    }
     jdbc.sql(
             """
             INSERT INTO assembly_summary(assembly_id,scene_revision,direct_child_count,

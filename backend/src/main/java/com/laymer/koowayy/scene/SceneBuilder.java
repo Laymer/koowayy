@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -114,6 +115,12 @@ public final class SceneBuilder {
         rs.getDouble("rotation_z"));
   }
 
+  private enum Layout {
+    STANDARD,
+    CAMPUS,
+    CITY
+  }
+
   public void rebuild(UUID plant) {
     if (!TransactionSynchronizationManager.isActualTransactionActive()) {
       throw new IllegalStateException("Scene preparation requires a transaction");
@@ -133,18 +140,95 @@ public final class SceneBuilder {
     var materials =
         catalogue.materials().stream().filter(m -> materialIds.contains(m.id())).toList();
 
+    var store = new SceneStore(jdbc, json);
+    // A single grid marker (possibly on the last root) selects the layout
+    // for every subtree. Read both markers before staging any chunks.
+    record RootInfo(UUID id, boolean energyFlow, boolean cityGrid) {}
+    var rootInfo =
+        jdbc.sql(
+                """
+                SELECT id, jsonb_exists(properties, 'energyFlow') AS energy_flow,
+                  jsonb_exists(properties, 'cityGrid') AS city_grid
+                FROM assembly WHERE plant_id=? AND parent_assembly_id IS NULL ORDER BY sort_order,id
+                """)
+            .param(plant)
+            .query((rs, row) ->
+                new RootInfo(
+                    rs.getObject("id", UUID.class),
+                    rs.getBoolean("energy_flow"),
+                    rs.getBoolean("city_grid")))
+            .list();
+    var layout =
+        rootInfo.stream().anyMatch(RootInfo::cityGrid)
+            ? Layout.CITY
+            : rootInfo.stream().anyMatch(RootInfo::energyFlow) ? Layout.CAMPUS : Layout.STANDARD;
+    var roots = new ArrayList<Assembly>();
+    var proxies = new ArrayList<Proxy>();
+    var descriptors = new ArrayList<Descriptor>();
+    store.begin();
+    for (var info : rootInfo) {
+      // Only overview records survive the iteration. Stage each detailed subtree
+      // in the caller's transaction before constructing the next one.
+      var root =
+          prepareRoot(
+              plant,
+              revision,
+              info.id(),
+              rootInfo.size() == 1,
+              layout,
+              definitions,
+              materials,
+              store);
+      roots.add(root.assembly());
+      proxies.addAll(root.proxies());
+      descriptors.addAll(root.descriptors());
+    }
+    var bounds = roots.stream().map(Assembly::bounds).reduce(Bounds::union).orElseThrow();
+    var used = proxies.stream().map(Proxy::materialId).collect(java.util.stream.Collectors.toSet());
+    var overview = materials.stream().filter(m -> used.contains(m.id())).toList();
+    store.finish(
+        new Manifest(
+            plant,
+            revision,
+            bounds,
+            switch (layout) {
+              case CITY -> cityView(bounds);
+              case CAMPUS -> panorama(bounds);
+              case STANDARD -> frame(bounds);
+            },
+            roots,
+            proxies,
+            descriptors,
+            overview));
+  }
+
+  private record Root(Assembly assembly, List<Proxy> proxies, List<Descriptor> descriptors) {}
+
+  private Root prepareRoot(
+      UUID plant,
+      long revision,
+      UUID rootId,
+      boolean singleRoot,
+      Layout layout,
+      Map<UUID, Definition> definitions,
+      List<Material> materials,
+      SceneStore store) {
     // Parents precede children. The reverse order then aggregates every subtree once.
     var tree = new LinkedHashMap<UUID, Summary>();
     jdbc.sql(
             """
             WITH RECURSIVE hierarchy AS (
-              SELECT a.*, 0 AS depth FROM assembly a WHERE plant_id=? AND parent_assembly_id IS NULL
+              SELECT a.id,a.plant_id,a.parent_assembly_id,a.position_x,a.position_y,a.position_z,
+                     a.rotation_x,a.rotation_y,a.rotation_z,0 AS depth
+              FROM assembly a WHERE plant_id=? AND id=?
               UNION ALL
-              SELECT a.*, h.depth+1 FROM assembly a JOIN hierarchy h
+              SELECT a.id,a.plant_id,a.parent_assembly_id,a.position_x,a.position_y,a.position_z,
+                     a.rotation_x,a.rotation_y,a.rotation_z,h.depth+1
+              FROM assembly a JOIN hierarchy h
                 ON a.plant_id=h.plant_id AND a.parent_assembly_id=h.id
-            ) SELECT * FROM hierarchy ORDER BY depth, sort_order, id
+            ) SELECT * FROM hierarchy ORDER BY depth,id
             """)
-        .param(plant)
+        .params(plant, rootId)
         .query(rs -> {
           UUID parent = rs.getObject("parent_assembly_id", UUID.class);
           double[] matrix = local(rs);
@@ -152,10 +236,16 @@ public final class SceneBuilder {
           tree.put(rs.getObject("id", UUID.class), new Summary(parent, matrix));
         });
 
+    // Bind as one PostgreSQL array. Assembly IDs are unique across the installation.
+    var ids = tree.keySet().toArray();
     Map<UUID, Bounds> boxes = new HashMap<>();
     List<Instance> parts =
-        jdbc.sql("SELECT * FROM part_instance WHERE plant_id=? ORDER BY instance_code,id")
-            .param(plant)
+        jdbc.sql(
+                """
+                SELECT * FROM part_instance
+                WHERE plant_id=? AND parent_assembly_id=ANY(?) ORDER BY instance_code,id
+                """)
+            .params(plant, new SqlArrayValue("uuid", ids))
             .query((rs, row) -> {
               UUID id = rs.getObject("id", UUID.class);
               UUID parent = rs.getObject("parent_assembly_id", UUID.class);
@@ -193,8 +283,8 @@ public final class SceneBuilder {
     }
 
     List<Assembly> assemblies =
-        jdbc.sql("SELECT * FROM assembly WHERE plant_id=? ORDER BY sort_order,id")
-            .param(plant)
+        jdbc.sql("SELECT * FROM assembly WHERE plant_id=? AND id=ANY(?) ORDER BY sort_order,id")
+            .params(plant, new SqlArrayValue("uuid", ids))
             .query((rs, row) -> {
               UUID id = rs.getObject("id", UUID.class);
               Summary s = tree.get(id);
@@ -213,23 +303,19 @@ public final class SceneBuilder {
                   json.readTree(rs.getString("properties")));
             })
             .list();
-    var roots = assemblies.stream().filter(a -> tree.get(a.id()).parent == null).toList();
-    var bounds = roots.stream().map(Assembly::bounds).reduce(Bounds::union).orElseThrow();
+    var root = assemblies.stream().filter(a -> a.id().equals(rootId)).findFirst().orElseThrow();
     var parents = new HashMap<UUID, UUID>();
     tree.forEach((key, summary) -> parents.put(key, summary.parent));
     var partition =
         new ScenePartition(
             plant, revision, assemblies, parents, definitions, parts, materials, boxes);
-    var manifest =
-        partition.manifest(
-            roots,
-            bounds,
-            roots.stream().anyMatch(a -> a.properties().has("cityGrid"))
-                ? cityView(bounds)
-                : roots.stream().anyMatch(a -> a.properties().has("energyFlow"))
-                    ? panorama(bounds)
-                    : frame(bounds));
-    new SceneStore(jdbc, json).publish(manifest, partition.chunks(), assemblies, boxes);
+    boolean standard = layout == Layout.STANDARD;
+    var descriptors =
+        standard
+            ? partition.rootChunks(root, singleRoot)
+            : partition.landmarks(root, layout == Layout.CITY);
+    store.stage(plant, revision, descriptors, partition.chunks(), assemblies, boxes);
+    return new Root(root, standard ? List.of(partition.proxy(root)) : List.of(), descriptors);
   }
 
   private static Camera cityView(Bounds bounds) {

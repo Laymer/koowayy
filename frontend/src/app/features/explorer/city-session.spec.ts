@@ -19,6 +19,18 @@ describe('a linked city and generating station', () => {
     expect(session.meters).not.toBe(previous);
   });
 
+  it('keeps city settings and the direct link when reopening the same plant', () => {
+    const session = new NetworkSession();
+    session.enter('plant');
+    session.connect('city');
+    const before = session.meters;
+    before.conditions.update((current) => ({ ...current, hour: 3, weather: 'Cold snap' }));
+    session.enter('plant');
+    expect(session.meters).toBe(before);
+    session.enter('city');
+    expect(session.meters.conditions()).toMatchObject({ hour: 3, weather: 'Cold snap' });
+  });
+
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
@@ -40,6 +52,7 @@ describe('a linked city and generating station', () => {
     ];
     const flows: NetworkFlow[] = [];
     const showSite = vi.fn();
+    const showOverview = vi.fn();
     const setEnergyFlow = vi.fn();
     const viewers = {
       show(id: string, _host: HTMLElement, listener: SceneListener) {
@@ -50,6 +63,7 @@ describe('a linked city and generating station', () => {
           select: vi.fn(),
           preview: vi.fn(),
           showSite,
+          showOverview,
           setEnergyFlow,
           setNetworkFlow: (flow: NetworkFlow) => flows.push(flow),
         };
@@ -79,16 +93,32 @@ describe('a linked city and generating station', () => {
     };
     const read = (id: string) =>
       parseFloat(host.querySelector('[data-testid="' + id + '"]')?.textContent ?? '');
-    const change = (name: string, value: string) => {
+    const input = (name: string, value: string) => {
       const el = host.querySelector<HTMLInputElement | HTMLSelectElement>(
         '[aria-label="' + name + '"]',
       );
       if (!el) throw new Error('Missing ' + name);
       el.value = value;
       el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input'));
+    };
+    const change = (name: string, value: string) => {
+      input(name, value);
       tick(100);
     };
-    return { fixture, host, open, tick, click, read, change, flows, showSite, setEnergyFlow };
+    return {
+      fixture,
+      host,
+      open,
+      tick,
+      click,
+      read,
+      input,
+      change,
+      flows,
+      showSite,
+      showOverview,
+      setEnergyFlow,
+    };
   }
 
   it('carries the clock through both direct links and discards it at an unrelated facility', () => {
@@ -209,6 +239,44 @@ describe('a linked city and generating station', () => {
     expect(read('session-energy')).toBe(read('plant-energy'));
     expect(flows.at(-1)).toMatchObject({ exported: 0, reserve: 0, city: 0 });
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('leaves Home to the time slider and resets the camera from the scene', () => {
+    const { host, open, click, showOverview } = setup();
+    open('plant');
+    click('City demand');
+    const hour = host.querySelector('[aria-label="Time of day"]');
+    const scene = host.querySelector('[role="img"]');
+    if (!hour || !scene) throw new Error('Missing time slider or 3D view');
+    const home = () =>
+      new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true });
+    expect(hour.dispatchEvent(home())).toBe(true);
+    expect(showOverview).not.toHaveBeenCalled();
+    expect(scene.dispatchEvent(home())).toBe(false);
+    expect(showOverview).toHaveBeenCalledOnce();
+  });
+
+  it('keeps rapid changes to the hour and weather between renders', () => {
+    const { open, tick, click, read, input, change, host } = setup();
+    open('plant');
+    click('City demand');
+    const mild = read('city-demand');
+    change('Time of day', '0');
+    input('Time of day', '16');
+    input('Weather', 'Heatwave');
+    tick();
+    expect(host.querySelector('[aria-label="Time of day"]')?.getAttribute('aria-valuetext')).toBe(
+      '16:00',
+    );
+    expect(read('city-demand')).toBeGreaterThan(mild);
+    input('Electrification', '100');
+    const response = host.querySelector<HTMLInputElement>('[aria-label="Demand response"]');
+    if (!response) throw new Error('Missing demand response control');
+    response.click();
+    response.click();
+    tick();
+    expect(read('city-demand')).toBeCloseTo(13.42, 2);
+    expect(host.querySelector('[data-testid="city-deferred"]')).toBeNull();
   });
 
   it('shows shortages, defers flexible load and preserves the controls across views', () => {
