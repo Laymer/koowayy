@@ -34,7 +34,7 @@ function layer(file) {
   if (file.startsWith('app/core/contracts/') || file === 'app/shared/to-error.ts')
     return 'portable';
   if (file === 'main.ts' || /^app\/[^/]+\.ts$/.test(file)) return 'shell';
-  if (file.startsWith('app/')) return file.split('/')[1];
+  if (/^app\/(core|shared|features|rendering)\//.test(file)) return file.split('/')[1];
 }
 
 const dependencies = {
@@ -66,6 +66,10 @@ function check(source, content, options = project.options) {
   assert(Object.hasOwn(dependencies, from), 'Unassigned module ' + source);
   const violations = [];
   let imports = 0;
+  for (const reference of [...tree.referencedFiles, ...tree.typeReferenceDirectives]) {
+    const line = tree.getLineAndCharacterOfPosition(reference.pos).line + 1;
+    violations.push(`${source}:${line} → ${reference.fileName} (use an explicit import)`);
+  }
 
   function inspect(specifier) {
     imports++;
@@ -98,8 +102,12 @@ function check(source, content, options = project.options) {
       inspect(node.argument.literal);
     } else if (ts.isExternalModuleReference(node)) {
       inspect(node.expression);
-    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-      inspect(node.arguments[0]);
+    } else if (ts.isCallExpression(node)) {
+      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) inspect(node.arguments[0]);
+      if (ts.isIdentifier(node.expression) && node.expression.text === 'require') {
+        const line = tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1;
+        violations.push(`${source}:${line} → require (use an explicit import)`);
+      }
     }
     ts.forEachChild(node, visit);
   }
@@ -181,4 +189,20 @@ test('a missing module or computed import cannot silently bypass inspection', ()
   assert.deepEqual(check(source, 'import(name);').violations, [
     'app/rendering/probe.ts:1 → name (expected a literal module name)',
   ]);
+});
+
+test('ambient references and CommonJS calls cannot bypass the production import rules', () => {
+  const source = 'app/rendering/probe.ts';
+  const content = [
+    '/// <reference types="@angular/core" />',
+    '/// <reference path="../app.ts" />',
+    'declare function require(module: string): unknown;',
+    "require('@angular/core');",
+  ].join('\n');
+  assert.deepEqual(check(source, content).violations.sort(), [
+    `${source}:1 → @angular/core (use an explicit import)`,
+    `${source}:2 → ../app.ts (use an explicit import)`,
+    `${source}:4 → require (use an explicit import)`,
+  ]);
+  assert.throws(() => check('app/portable/probe.ts', ''), /Unassigned module/);
 });
