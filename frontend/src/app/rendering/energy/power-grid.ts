@@ -122,10 +122,6 @@ export class PowerGrid {
     this.outgoing.update(elapsedMs);
   }
 
-  get litWindows(): number {
-    return this.windows.lit;
-  }
-
   get bytes(): number {
     const { structures, windows, incoming, outgoing } = this;
     return [structures, windows, incoming, outgoing].reduce((sum, { bytes }) => sum + bytes, 0);

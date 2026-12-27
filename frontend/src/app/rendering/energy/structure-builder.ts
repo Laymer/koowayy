@@ -2,7 +2,6 @@ import {
   BoxGeometry,
   BufferGeometry,
   CylinderGeometry,
-  Euler,
   Group,
   InstancedMesh,
   Material,
@@ -27,13 +26,13 @@ export class StructureBuilder {
   private readonly bodies = new Map<Material, Map<keyof StructureBuilder['shapes'], Matrix4[]>>();
   private readonly meshes: InstancedMesh[] = [];
 
-  box(material: Material, [x, y, z]: Point, [w, h, d]: Point, turn = 0): void {
-    this.add('box', material, new Vector3(x, y, z), new Vector3(w, h, d), turn);
+  box(material: Material, [x, y, z]: Point, [w, h, d]: Point): void {
+    this.add('box', material, new Vector3(x, y, z), new Vector3(w, h, d));
   }
 
   cylinder(material: Material, [x, y, z]: Point, diameter: number, height: number): void {
     const scale = new Vector3(diameter, height, diameter);
-    this.add('cylinder', material, new Vector3(x, y, z), scale, 0);
+    this.add('cylinder', material, new Vector3(x, y, z), scale);
   }
 
   /** A straight bar between two points. */
@@ -83,10 +82,8 @@ export class StructureBuilder {
     material: Material,
     position: Vector3,
     scale: Vector3,
-    turn: number,
   ): void {
-    const rotation = new Quaternion().setFromEuler(new Euler(0, turn, 0));
-    this.push(shape, material, new Matrix4().compose(position, rotation, scale));
+    this.push(shape, material, new Matrix4().compose(position, new Quaternion(), scale));
   }
 
   private push(shape: keyof StructureBuilder['shapes'], material: Material, matrix: Matrix4): void {

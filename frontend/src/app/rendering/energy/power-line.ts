@@ -91,8 +91,7 @@ export class PowerLine {
 
   get bytes(): number {
     return (
-      this.positions.array.byteLength +
-      (this.line.geometry.getAttribute('position').array.byteLength || 0)
+      this.positions.array.byteLength + this.line.geometry.getAttribute('position').array.byteLength
     );
   }
 

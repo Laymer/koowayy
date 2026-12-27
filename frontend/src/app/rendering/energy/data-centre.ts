@@ -29,7 +29,6 @@ const FAN_SPEED = 1.6;
 
 /** Ten computer halls with their own substation. Shares its origin with the power grid. */
 export class DataCentre {
-  readonly halls = HALLS_PER_ROW * 2;
   readonly bounds = new Box3(new Vector3(YARD_END, 0, -68), new Vector3(470, 30, 84));
   private readonly structures = new StructureBuilder();
   private readonly feeders: PowerLine;
@@ -135,10 +134,6 @@ export class DataCentre {
     if (!this.load) return;
     this.angle += (Math.min(100, elapsedMs) / 1000) * FAN_SPEED * this.load * Math.PI * 2;
     this.turnFans();
-  }
-
-  get litRacks(): number {
-    return this.racks.lit;
   }
 
   get bytes(): number {

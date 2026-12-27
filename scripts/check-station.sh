@@ -12,7 +12,7 @@ case "$fixture" in
   station) ;;
   demo)
     journeys+=(tests/integrated/navigation.spec.ts tests/integrated/nuclear.spec.ts)
-    minimum=16
+    minimum=17
     ;;
   *) echo 'Usage: scripts/check-station.sh [station|demo]' >&2; exit 2 ;;
 esac

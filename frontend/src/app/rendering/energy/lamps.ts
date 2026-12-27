@@ -44,10 +44,6 @@ export class Lamps {
     this.mesh.visible = this.mesh.count > 0;
   }
 
-  get lit(): number {
-    return this.mesh.count;
-  }
-
   get bytes(): number {
     return this.mesh.instanceMatrix.array.byteLength;
   }
