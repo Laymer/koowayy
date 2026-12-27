@@ -5,6 +5,6 @@ metadata:
   namespace: koowayy
 data:
   SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/koowayy
-  KOOWAYY_FIXTURE: station
+  KOOWAYY_FIXTURE: demo
   KOOWAYY_SESSION_TIMEOUT: 30m
   SERVER_ADDRESS: 0.0.0.0

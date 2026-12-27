@@ -12,7 +12,7 @@ final class SteamEquipment {
       String code = "SG-" + (301 + i);
       s.assembly(
           STEAM, code, "Steam generator " + (i + 1), "STEAM_GENERATOR", at(sign * 5250, 0, -1600));
-      s.part(code, "BASE", slab(3400, 400, 3400), Pose.ORIGIN);
+      s.part(code, "BASE", slab(3800, 400, 3800), Pose.ORIGIN);
       s.part(
           code,
           "SKIRT",
@@ -43,7 +43,7 @@ final class SteamEquipment {
       for (int j = 0; j < 12; j++) {
         String foot = code + "-CLIP-" + j;
         s.assembly(code, foot, "Pedestal anchor", "MOUNT", new Pose(0, 400, 0, 0, 30 * j, 0));
-        Equipment.mountingPlate(s, foot, "PLATE", 0, 0, 1540, 250, 260, 30, 190, 200, 170);
+        Equipment.mountingPlate(s, foot, "PLATE", 0, 0, 1700, 250, 260, 30, 190, 200, 170);
       }
       // Paired insulated transfer lines between exterior equipment shells.
       for (int j = 0; j < 2; j++) {

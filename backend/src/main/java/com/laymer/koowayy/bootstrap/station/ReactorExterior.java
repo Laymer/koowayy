@@ -9,11 +9,7 @@ final class ReactorExterior {
   static void install(Station s) {
     String code = "RV-201";
     s.assembly(VESSEL, code, "Reactor vessel exterior", "VESSEL", Pose.ORIGIN);
-    s.part(
-        code,
-        "PLINTH",
-        cover("PLINTH", "Vessel support plinth", "CONCRETE", 6200, 600),
-        Pose.ORIGIN);
+    s.part(code, "PLINTH", slab(6200, 600, 6200), Pose.ORIGIN);
     s.part(
         code,
         "SKIRT",
