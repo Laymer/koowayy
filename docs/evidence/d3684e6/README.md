@@ -47,11 +47,12 @@ const post = await page.evaluate(() => ({
 post.memory = await cdp.send('Runtime.getHeapUsage');
 ```
 
-With the same environment as the standard benchmark, run this once
-against each deployment, saving the output separately.
+Set the base URL and viewer credential for each deployment before running
+its command from `e2e/`.
 
 ```sh
-BENCH_RUNS=1 BENCH_REPEATS=30 BENCH_ORBIT_SECONDS=3 node repeat.mjs memory.json
+BENCH_FIXTURE=station BENCH_RUNS=1 BENCH_REPEATS=30 BENCH_ORBIT_SECONDS=3 node repeat.mjs memory-station.json
+BENCH_FIXTURE=stress BENCH_RUNS=1 BENCH_REPEATS=30 BENCH_ORBIT_SECONDS=3 node repeat.mjs memory-stress.json
 ```
 
 The `post.memory` values use bytes. The per-cycle heap and backing
