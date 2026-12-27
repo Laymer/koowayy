@@ -7,6 +7,12 @@ const baseURL = externalBaseUrl ?? `http://127.0.0.1:${port}`;
 const hasPassword = Boolean(process.env['E2E_PASSWORD']);
 const dependencies = hasPassword ? ['session'] : [];
 const isCi = Boolean(process.env['CI']);
+const stressTest = '**/integrated/stress.spec.ts';
+const chromium = {
+  ...devices['Desktop Chrome'],
+  // Headless machines have no GPU, so WebGL 2 runs on SwiftShader.
+  launchOptions: { args: ['--enable-unsafe-swiftshader'] },
+};
 
 export default defineConfig({
   testDir: './tests',
@@ -27,13 +33,15 @@ export default defineConfig({
     ...(hasPassword ? [{ name: 'session', testMatch: '**/session.setup.ts' }] : []),
     {
       name: 'chromium',
-      testIgnore: '**/visual/**',
+      testIgnore: ['**/visual/**', stressTest],
       dependencies,
-      use: {
-        ...devices['Desktop Chrome'],
-        // Headless machines have no GPU, so WebGL 2 runs on SwiftShader.
-        launchOptions: { args: ['--enable-unsafe-swiftshader'] },
-      },
+      use: chromium,
+    },
+    {
+      name: 'stress',
+      testMatch: stressTest,
+      dependencies,
+      use: chromium,
     },
     // Fonts, drivers and versions change pictures, so run this only through visual.sh.
     {
@@ -41,10 +49,7 @@ export default defineConfig({
       dependencies,
       testMatch: '**/visual/*.spec.ts',
       snapshotPathTemplate: '{testDir}/visual/approved/{arg}{ext}',
-      use: {
-        ...devices['Desktop Chrome'],
-        launchOptions: { args: ['--enable-unsafe-swiftshader'] },
-      },
+      use: chromium,
     },
     // Signing in and the catalogue, also against a deployment. The 3D view is tested in Chromium.
     ...(['firefox', 'webkit'] as const).map((name) => ({

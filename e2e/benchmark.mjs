@@ -4,7 +4,7 @@
 import { writeFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { launchHardwareBrowser } from './support/hardware-browser.mjs';
-import { seedUuid, verifyBrowserBenchmark } from '../scripts/fixture.mjs';
+import { seedUuid, stressRoute, verifyBrowserBenchmark } from '../scripts/fixture.mjs';
 import { readOrigin } from './support/origin.mjs';
 
 const VIEWPORT = { width: 1920, height: 1080 };
@@ -24,7 +24,7 @@ const baseURL = readOrigin(environment);
 const settings = {
   runs: readInteger('BENCH_RUNS', 5, 20),
   orbitSeconds: readInteger('BENCH_ORBIT_SECONDS', 15, 60),
-  repeats: readInteger('BENCH_REPEATS', 10, 50),
+  repeats: readInteger('BENCH_REPEATS', 10, 100),
 };
 
 function readInteger(name, standard, maximum) {
@@ -51,7 +51,7 @@ function observe() {
     /** Only a tooltip with this code counts as a hover. */
     hoverTarget: null,
     last: { calls: 0, triangles: 0 },
-    peak: { calls: 0, triangles: 0 },
+    frames: [],
     alive: { Buffer: 0, Texture: 0, Program: 0, VertexArray: 0, Framebuffer: 0 },
   };
   window.__benchmark = state;
@@ -106,11 +106,12 @@ function observe() {
       callback(time);
       if (calls === 0) return;
       if (samples.draws.at(-1) !== time) samples.draws.push(time);
-      state.last = { calls, triangles };
-      state.peak = {
-        calls: Math.max(state.peak.calls, calls),
-        triangles: Math.max(state.peak.triangles, triangles),
-      };
+      if (state.last.time !== time) {
+        state.last = { time, calls: 0, triangles: 0 };
+        state.frames.push(state.last);
+      }
+      state.last.calls += calls;
+      state.last.triangles += triangles;
     });
 
   const listen = (type, listener) => addEventListener(type, listener, true);
@@ -184,6 +185,17 @@ async function prepare(browser) {
   const plant = verifyBrowserBenchmark(plants, environment.BENCH_FIXTURE, environment.BENCH_PLANT);
   const api = `/plants/${plant.id}`;
   const roots = await get(`${api}/assemblies`);
+  const fixture = environment.BENCH_FIXTURE;
+  const route =
+    fixture === 'stress' || fixture === 'stress-million'
+      ? stressRoute(fixture, roots)
+      : await facilityRoute(get, api, plant, roots);
+  const storageState = await context.storageState();
+  await context.close();
+  return { storageState, renderer, plant, route };
+}
+
+async function facilityRoute(get, api, plant, roots) {
   // Use directly addressable bolts for the large scenes.
   const targets = {
     'HBC-001': { system: 'D09', bolt: 'D09-SUB-MOUNT-4-BOLT' },
@@ -197,9 +209,7 @@ async function prepare(browser) {
   const bolt = target
     ? await get(`${api}/parts/${seedUuid('instance', target.bolt, plant.code)}`)
     : await findBolt(get, api);
-  const storageState = await context.storageState();
-  await context.close();
-  return { storageState, renderer, plant, root, children, bolt };
+  return children.map((child) => ({ root, child, bolt }));
 }
 
 async function findBolt(get, api) {
@@ -247,9 +257,21 @@ async function watchRequests(page, cdp) {
      */
     mostSceneAtOnce: ({ withCancelled }) => {
       const all = [...scene.values()].filter(({ cancelled }) => withCancelled || !cancelled);
-      return Math.max(
-        ...all.map(({ start }) => all.filter((r) => r.start <= start && !(r.end <= start)).length),
+      // A long run can contain tens of thousands of requests. Sweep the
+      // endpoints once, closing at the same timestamp before opening.
+      const events = all.flatMap(({ start, end }) =>
+        end === undefined
+          ? [[start, 1]]
+          : [
+              [start, 1],
+              [end, -1],
+            ],
       );
+      events.sort(([a, x], [b, y]) => a - b || x - y);
+      let active = 0;
+      let peak = -Infinity;
+      for (const [, delta] of events) peak = Math.max(peak, (active += delta));
+      return peak;
     },
   };
 }
@@ -425,7 +447,7 @@ async function readMemory(page, cdp) {
 }
 
 /** One run in a new browser context, so without anything cached. */
-async function measure(browser, { storageState, plant, root, children, bolt }) {
+async function measure(browser, { storageState, plant, route }) {
   const context = await browser.newContext({ baseURL, storageState, viewport: VIEWPORT });
   await context.addInitScript(observe);
   const page = await context.newPage();
@@ -446,13 +468,17 @@ async function measure(browser, { storageState, plant, root, children, bolt }) {
   const zoomFrames = [];
   const latencies = [];
   const closeViews = [];
+  const calls = [];
+  const triangles = [];
   const cycles = [];
   let hoverRequests = 0;
   for (let i = 0; i < settings.repeats; i++) {
+    const { root, child, bolt } = route[i % route.length];
     const orbited = await orbit(page);
-    const zoomed = await zoomInto(page, root, children[i % children.length]);
+    const zoomed = await zoomInto(page, root, child);
     // The orbit ends at a variable angle, which can hide the bolt behind its flange.
-    if (plant.code === 'MNP-001' || plant.code === 'HBC-001') await showOverview(page);
+    if (plant.code !== 'KDH-001' || environment.BENCH_FIXTURE.startsWith('stress'))
+      await showOverview(page);
     await openBolt(page, bolt);
     const hovered = await hoverBolt(page, bolt, requests);
     await showOverview(page);
@@ -461,7 +487,16 @@ async function measure(browser, { storageState, plant, root, children, bolt }) {
     latencies.push(...hovered.latencies);
     closeViews.push(zoomed.closeView);
     hoverRequests += hovered.requests;
+    // Drain the samples before collecting garbage. Keeping every frame in the
+    // page would make the benchmark itself look like a growing viewer heap.
+    const frames = await page.evaluate(() => window.__benchmark.frames.splice(0));
+    for (const frame of frames) {
+      calls.push(frame.calls);
+      triangles.push(frame.triangles);
+    }
     cycles.push({
+      drawnFrames: frames.length,
+      bolt: bolt.instanceCode,
       orbitMoves: orbited.moves,
       orbitFrames: orbited.frames.length,
       wheelsPerSecond: zoomed.wheelsPerSecond,
@@ -472,7 +507,6 @@ async function measure(browser, { storageState, plant, root, children, bolt }) {
   }
   // Again, because the browser can replace a graphics process that failed.
   await hardwareRenderer(viewCanvas(page));
-  const peak = await page.evaluate(() => window.__benchmark.peak);
   await context.close();
 
   const metrics = {
@@ -487,8 +521,10 @@ async function measure(browser, { storageState, plant, root, children, bolt }) {
     'Scene requests at once, completed only': requests.mostSceneAtOnce({ withCancelled: false }),
     'Draw calls, close view': Math.max(...closeViews.map(({ calls }) => calls)),
     'Triangles, close view': Math.max(...closeViews.map(({ triangles }) => triangles)),
-    'Draw calls, single frame with shadows': peak.calls,
-    'Triangles, single frame with shadows': peak.triangles,
+    'Draw calls, p95 with shadows': rank(calls, 0.95),
+    'Triangles, p95 with shadows': rank(triangles, 0.95),
+    'Draw calls, single frame with shadows': rank(calls, 1),
+    'Triangles, single frame with shadows': rank(triangles, 1),
     'Graphics memory estimate, MiB': Math.max(...cycles.map(({ gpuMiB }) => gpuMiB)),
   };
   const missing = Object.keys(metrics).filter((name) => !Number.isFinite(metrics[name]));
@@ -544,7 +580,10 @@ try {
     fixture: environment.BENCH_FIXTURE,
     partCount: session.plant.partCount,
     revision: session.plant.sceneRevision,
-    bolt: session.bolt.instanceCode,
+    // Keep the original single-bolt field on routes which inspect just one bolt.
+    ...(session.route.every(({ bolt }) => bolt.id === session.route[0].bolt.id)
+      ? { bolt: session.route[0].bolt.instanceCode }
+      : {}),
     viewport: VIEWPORT,
     load,
     settings,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  cityParts, demoNuclearParts, identifyFixture, navigationWashers, nuclearParts, seedUuid,
+  cityParts, demoNuclearParts, identifyFixture, navigationWashers, nuclearParts, seedUuid, stressRoute,
   verifyBrowserBenchmark, verifyFixture, verifyMillionTiles,
 } from './fixture.mjs';
 
@@ -82,7 +82,9 @@ test('the million-part deployment requires its own seed marker and inventory', (
     assert.throws(() => verifyFixture([{ ...million, ...change }], 'stress-million'));
   }
   assert.throws(() => verifyFixture([million], 'stress'), /Expected stress/);
-  assert.throws(() => verifyBrowserBenchmark([million], 'stress-million'), /BENCH_FIXTURE/);
+  assert.equal(verifyBrowserBenchmark([million], 'stress-million'), million);
+  assert.throws(() => verifyBrowserBenchmark([million], 'stress'), /Expected stress/);
+  assert.throws(() => verifyBrowserBenchmark([station], 'stress-million'), /Expected stress-million/);
   assert.equal(navigationWashers('station'), 3632);
   assert.equal(navigationWashers('stress'), 40000);
   assert.equal(navigationWashers('stress-million'), 400000);
@@ -110,4 +112,27 @@ test('targeted inspection uses the plant-scoped IDs from the migrator', () => {
   assert.equal(seedUuid('instance', bolt, 'MNP-001'), 'df8c1a28-4370-3966-ae81-f5e9ff947ac4');
   assert.equal(seedUuid('assembly', 'UNIT-01', 'MNP-001'), '310c57e3-102f-3cc7-b3b1-01728f29accd');
   assert.notEqual(seedUuid('instance', bolt, 'MNP-001'), seedUuid('instance', bolt));
+});
+
+test('stress navigation visits distant fasteners without scanning the scene', () => {
+  for (const [fixture, prefix, count] of [['stress', 'ROW-', 10], ['stress-million', 'TILE-', 100]]) {
+    const roots = Array.from({ length: count }, (_, i) => {
+      const code = prefix + String(i + 1).padStart(3, '0');
+      return { id: seedUuid('assembly', code), code, descendantPartCount: 10000 };
+    });
+    const route = stressRoute(fixture, roots);
+    assert.deepEqual(stressRoute(fixture, roots.toReversed()), route);
+    assert.equal(route.length, 10);
+    assert.equal(new Set(route.map(r => r.root.id)).size, 10);
+    assert.equal(route[0].root.id, roots[0].id);
+    assert.equal(route[1].root.id, roots.at(-1).id);
+    for (const { root, child, bolt } of route) {
+      assert.equal(child.id, seedUuid('assembly', root.code + '-BAY-013'));
+      assert.equal(bolt.instanceCode, child.code + '-L3-V-J-IN-B2');
+      assert.equal(bolt.id, seedUuid('instance', bolt.instanceCode));
+    }
+    assert.throws(() => stressRoute(fixture, roots.slice(1)));
+    assert.throws(() => stressRoute(fixture, [roots[1], ...roots.slice(1)]));
+  }
+  assert.throws(() => stressRoute('station', []));
 });

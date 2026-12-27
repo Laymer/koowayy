@@ -47,6 +47,23 @@ The last command replaces the approved pictures. Look at every changed picture b
 - Software draws the pictures. They say nothing about speed or about faults of a graphics driver.
 - Pictures of a failed comparison are in `test-results`. The session is stored in `.auth`, as above.
 
+## Stress navigation in Chromium
+
+Use a separate [stress installation](../docs/scene-benchmark.md) for each size. With
+`E2E_BASE_URL` and `E2E_PASSWORD` set for that installation, run from `e2e`
+
+```bash
+BENCH_FIXTURE=stress-million ../scripts/browser-check.sh 2 npx playwright test \
+  --project=stress --trace=off --workers=1 --timeout=180000
+```
+
+For 100,000 parts use `BENCH_FIXTURE=stress`. The two checks sign in and navigate the
+installed scene. Chromium visits opposite ends of the hall, checks individual bolt
+probabilities and zero API requests during resident hover, samples the 25,000-part
+limit, follows a catalogue link and confirms WebGL disposal after logout. The stress
+workflow runs this separately from API traversal. These software-rendered checks
+measure correctness. Use the hardware procedure for timing.
+
 ## Benchmark on graphics hardware
 
 `benchmark.mjs` follows section 14.2 of the plan. It opens a visible Chromium window, so it needs a
@@ -58,14 +75,26 @@ BENCH_FIXTURE=demo BENCH_PLANT=HBC-001 node benchmark.mjs harbor.json
 BENCH_FIXTURE=demo BENCH_PLANT=KDH-001 node benchmark.mjs station.json
 ```
 
-Repeat with `BENCH_FIXTURE=stress node benchmark.mjs stress.json` on the stress deployment.
+On each isolated stress deployment, select the matching command and origin.
+
+```bash
+BENCH_FIXTURE=stress node benchmark.mjs stress.json
+BENCH_FIXTURE=stress-million node benchmark.mjs million.json
+```
+
+Both routes alternate between distant rows or tiles and inspect ten distinct bolts in ten
+cycles. The harness derives the bay and bolt UUIDs from the seed codes so preparation
+doesn't fetch detail chunks. Each cycle records its bolt code. For memory checks set
+`BENCH_RUNS=1 BENCH_REPEATS=100` and compare the same destination after each ten-cycle
+loop. Check the resident counts before comparing heap and graphics resources.
+
 Both hardware tools require `BENCH_FIXTURE`. They check the UUID, code, seed description and
 exact part count before measuring. The optional report file is overwritten if it exists.
 
 | Variable              | Default | Allowed | Meaning                             |
 | --------------------- | ------- | ------- | ----------------------------------- |
 | `BENCH_RUNS`          | 5       | 1–20    | Runs, each in a new browser context |
-| `BENCH_REPEATS`       | 10      | 1–50    | Cycles in each run                  |
+| `BENCH_REPEATS`       | 10      | 1–100   | Cycles in each run                  |
 | `BENCH_ORBIT_SECONDS` | 15      | 1–60    | Length of the orbit in each cycle   |
 
 Smaller values are for trying it out. Only the defaults or more satisfy the plan. They take more than
@@ -83,8 +112,9 @@ the overview.
 - **Requests while hovering** are the API requests that the page sent during these hovers.
 - **Scene requests at once** includes cancelled requests until the browser has closed them, which can
   briefly exceed the viewer's limit of four. The second number leaves out all cancelled ones.
-- **Close view** is the last frame after zooming. The values "with shadows" are the highest of any
-  frame in the run.
+- **Close view** is the last frame after zooming. The p95 and peak values include
+  shadow passes and count draws in the same animation frame together. The harness removes
+  frame samples from the page before the memory check.
 - **Graphics memory** is the viewer's own estimate, not a value of the driver. The summary uses the
   highest value of any cycle in the run. The estimate adds up these parts:
   - the buffers of all loaded geometry and instances, even if they are not drawn now
