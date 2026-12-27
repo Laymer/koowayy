@@ -1,7 +1,10 @@
 :host {
   position: relative;
   container-type: inline-size;
-  display: block;
+  /* The energy diagram scrolls in the space above the network controls. */
+  display: flex;
+  flex-direction: column;
+  gap: var(--kw-space-2);
   min-width: 0;
   min-height: 0;
   overflow: hidden;

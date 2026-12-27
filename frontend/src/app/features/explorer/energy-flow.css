@@ -1,9 +1,9 @@
 :host {
-  position: absolute;
-  top: var(--kw-space-3);
-  right: var(--kw-space-3);
+  position: relative;
+  align-self: flex-end;
+  margin: var(--kw-space-3) var(--kw-space-3) 0 0;
   width: min(20rem, 100% - 1.5rem);
-  max-height: calc(100% - 1.5rem);
+  min-height: 2.625rem;
   overflow: auto;
   border: 1px solid var(--kw-color-border);
   border-radius: var(--kw-radius);
@@ -139,8 +139,6 @@ small {
 }
 @container (width < 41rem) {
   :host {
-    top: 3.25rem;
-    /* Leaves room for the network below. */
-    max-height: calc(100% - 15rem);
+    margin-top: 3.25rem;
   }
 }

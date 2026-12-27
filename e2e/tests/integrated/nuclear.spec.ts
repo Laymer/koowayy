@@ -326,6 +326,12 @@ test('energy flows from the plant through the grid to the data centre', async ({
   await expect.poll(() => power('data-centre-power')).toBeGreaterThan(4);
   await expect(network.getByTestId('grid-losses')).toContainText('0.60');
 
+  const workload = network.getByRole('slider', { name: /Workload/ });
+  await expect(workload).toBeVisible();
+  await workload.press('Home');
+  await expect(network.getByTestId('data-centre-power')).toContainText('1.50');
+  await expect(network.getByTestId('region-power')).toContainText('17.90');
+
   await control('Data centre').click();
   await expect(network.getByTestId('data-centre-power')).toContainText('0.00', { timeout: 15_000 });
   await expect(network.getByTestId('region-power')).toContainText('19.40');
