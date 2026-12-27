@@ -102,24 +102,33 @@ Set `KOOWAYY_SEED_ENABLED=true` on the initializer and choose
 | `joint` | 35 parts in one DN100 joint for integration tests |
 | `station` | Seven systems covering the heating circuits, heat transfer, pressure management, structure, instruments and maintenance |
 | `stress` | 100,000 parts (10 rows × 25 bays × 5 valve lines × 80 parts) for [scene benchmarks](scene-benchmark.md) |
+| `stress-million` | 100 tiles × 25 bays × 5 valve lines × 80 parts in a 10 × 10 grid |
 
 The [builders](../backend/src/main/java/com/laymer/koowayy/bootstrap)
 derive UUIDs from the entity kind and stable code. Assembly and instance
 keys include the plant code. Upgrading the joint to the station preserves
 links such as `J-101-B01` while moving the joint to the maintenance bench.
-Use an isolated database for the stress fixture.
+Give each stress fixture its own database. They share the plant ID with
+the station and joint. The installer checks the fixture marker while holding
+the plant table lock.
 
 `StationInventory` checks the station hierarchy, stock references,
 geometry, counts and connection alignment. It hashes sorted inventory
 records for comparison across runs. `StationWriter` writes parents and
-places parts in batches of 1,000. The stress generator builds one row at a
-time. The seed transaction includes scene publication.
+places parts in batches of 1,000. The stress generator builds one row or
+one 20 m tile at a time. Both have 10,000 parts. Each million-part tile
+contains a 5 × 5 grid of bays. The seed transaction includes scene publication.
 
 ## Scene publication and retrieval
 
 [SceneBuilder](../backend/src/main/java/com/laymer/koowayy/scene/SceneBuilder.java)
 composes transforms from roots to leaves, then accumulates counts and
 world bounds back up the tree. `assembly_summary` stores those results.
+Only the catalogue, root IDs and overview survive between roots. Memory
+for detailed scene preparation scales with the largest root. The fixture
+layout supplies that limit. An arbitrary imported hierarchy could have a
+larger root.
+
 The scene tree groups assemblies and splits oversized groups along their
 widest world axis.
 
@@ -133,8 +142,16 @@ widest world axis.
    visible when adding child detail such as L4 fasteners. Each physical
    part belongs to exactly one chunk. Leaves have zero geometric error.
 
-`SceneStore` stages the projections, checks complete coverage and publishes
-them atomically. An unchanged rebuild preserves the revision. Changes or
+`SceneStore` validates the descriptor tree and stages one root at a time in
+unlogged tables. A transaction-scoped advisory lock protects their shared
+names. A unique index on part IDs rejects duplicates across roots. Full joins
+against the source inventory detect missing or foreign parts and assemblies.
+The writer replaces the projections in the same transaction, inserting
+membership in batches and checking the plant revision before commit.
+Readers keep seeing the prior committed scene until publication succeeds.
+The database still needs space for staging, index builds and transaction logs.
+
+An unchanged rebuild preserves the revision. Changes or
 repairs advance it, even if all scene tables lost their rows and the plant
 still carries its published bounds. A failed rebuild rolls back. On HTTP
 409 `SCENE_REVISION_CHANGED`, discard stale chunks and fetch a new manifest.

@@ -4,7 +4,7 @@ Use Node.js 24 and the [local Compose setup](../README.md) from the repository r
 This measures authenticated HTTP reads of published scene data. Run the hardware
 browser benchmark in plan §14 separately for interaction and rendering metrics.
 
-## Run both fixtures
+## Run the fixtures
 
 Use separate project names to keep each fixture's database and credentials
 together. Enter a local viewer password of at least 12 characters in Bash.
@@ -15,14 +15,32 @@ also has a local `.env` file.
 read -rs KOOWAYY_VIEWER_PASSWORD
 export KOOWAYY_VIEWER_PASSWORD
 KOOWAYY_FIXTURE=station KOOWAYY_PORT=8080 docker compose -p bench-station up --build --wait
-node scripts/scene-benchmark.mjs http://127.0.0.1:8080 > station.json
+BENCH_FIXTURE=station node scripts/scene-benchmark.mjs http://127.0.0.1:8080 > station.json
 KOOWAYY_FIXTURE=stress KOOWAYY_PORT=8081 docker compose -p bench-stress up --build --wait
-node scripts/scene-benchmark.mjs http://127.0.0.1:8081 > stress.json
+BENCH_FIXTURE=stress node scripts/scene-benchmark.mjs http://127.0.0.1:8081 > stress.json
+KOOWAYY_FIXTURE=stress-million KOOWAYY_PORT=8082 docker compose -p bench-million up --build --wait --wait-timeout 480
+KOOWAYY_FIXTURE=stress-million docker compose -p bench-million run --rm --no-deps initialize
+BENCH_FIXTURE=stress-million BENCH_RUNS=1 BENCH_WARMUP=0 \
+  node --max-old-space-size=64 scripts/scene-benchmark.mjs http://127.0.0.1:8082 > million.json
 unset KOOWAYY_VIEWER_PASSWORD
 ```
 
-Set `BENCH_FIXTURE` to `joint`, `station` or `stress` to require one installation
-with the expected UUID, code, seed description and exact part count.
+Set `BENCH_FIXTURE` to `joint`, `station`, `stress` or `stress-million` to require
+one installation with the expected UUID, code, seed description and exact
+part count. Keep the fixture setting on every initializer run. All four
+installations use the same plant UUID. Use distinct Compose projects.
+
+The million-part command is one verification pass. It checks the identities
+of all 100 tiles, all 1,000,000 part codes and their deterministic UUIDs,
+400,000 washers, 5,100 chunks and revision consistency. A fresh installation
+should remain at revision 1 after the second initializer. For plants above
+100,000 parts, the client stores the UUID index in a private temporary SQLite
+database with a 4 MiB page cache. It closes the file on success or error.
+The Node option limits old space only. Allow additional memory for buffers
+and disk space for the index. The manual **Stress fixture** workflow accepts
+`stress-million`. Weekly runs retain `stress`.
+
+See the [installation measurements and limitations](evidence/p11-million/README.md).
 
 Supply an optional second argument after the origin to select a single plant
 by exact code or UUID. The default is all accessible plants. Use HTTPS
@@ -32,7 +50,7 @@ tokens for login and logout, and signs out after the run. No npm install is need
 
 Set `BENCH_WARMUP` (default 1) and `BENCH_RUNS` (default 5) to change the number
 of full traversals per plant. Keep at least five measured passes for comparisons.
-Save both JSON reports outside version control along with the commit, machine,
+Save the JSON reports outside version control along with the commit, machine,
 Docker CPU and memory limits, date and server configuration.
 
 ## Read the report
@@ -70,7 +88,8 @@ against a stable revision.
 Use the same exported password and a stable station or stress installation.
 Run these commands once per candidate and repeat in reverse candidate order.
 Use the same client version for every build. The following example uses
-the stress deployment above.
+the stress deployment above. For the larger installation substitute
+`BENCH_FIXTURE=stress-million` and port 8082 on both commands.
 
 ```bash
 BENCH_FIXTURE=stress BENCH_VIEWERS=1 BENCH_WARMUP=12 BENCH_RUNS=40 \
