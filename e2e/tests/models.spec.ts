@@ -41,7 +41,12 @@ async function installImpeller(page: Page): Promise<MockApi> {
     },
   ];
   const [assembly] = api.catalogue.manifest.rootAssemblies;
-  if (assembly) assembly.descendantPartCount = chunk.instances.length;
+  const [detail] = chunk.assemblies;
+  const [descriptor] = api.catalogue.manifest.rootChunks;
+  if (!assembly || !detail || !descriptor) throw new Error('Missing joint metadata');
+  const count = chunk.instances.length;
+  assembly.descendantPartCount = detail.descendantPartCount = count;
+  descriptor.instanceCount = chunk.chunk.instanceCount = count;
   return api;
 }
 
