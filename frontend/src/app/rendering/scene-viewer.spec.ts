@@ -655,6 +655,22 @@ describe('SceneViewer', () => {
     viewer.destroy();
   });
 
+  it('reports detail limits even when the displayed part count stays constant', async () => {
+    const { viewer, statuses, draw } = setup();
+    await viewer.load();
+    const { streamer, engine } = internals(viewer);
+    const limited = vi.spyOn(streamer, 'limited', 'get').mockReturnValue(true);
+    engine.requestRender();
+    draw();
+    expect(statuses.at(-1)).toMatchObject({ phase: 'ready', loadedParts: 35, limited: true });
+    limited.mockRestore();
+    engine.requestRender();
+    draw();
+    expect(statuses.at(-1)?.limited).toBeUndefined();
+    expect(statuses.at(-1)?.loadedParts).toBe(35);
+    viewer.destroy();
+  });
+
   it('reports what is loaded and how long finding objects takes', async () => {
     const { viewer, send } = setup();
     await viewer.load();

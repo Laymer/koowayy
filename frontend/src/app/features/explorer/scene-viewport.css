@@ -114,6 +114,7 @@
 }
 
 .status {
+  display: grid;
   position: absolute;
   bottom: var(--kw-space-3);
   left: var(--kw-space-3);

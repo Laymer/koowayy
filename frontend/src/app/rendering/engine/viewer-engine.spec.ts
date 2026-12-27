@@ -29,12 +29,13 @@ function setup(expectedSize?: Size) {
   });
 
   const flush = vi.fn();
+  const getParameter = vi.fn(() => 4);
   const renderer = {
     shadowMap: {},
     info: { reset: vi.fn(), render: { calls: 0, triangles: 0 } },
     render: vi.fn(),
     compile: vi.fn(),
-    getContext: () => ({ flush }),
+    getContext: () => ({ flush, getParameter, SAMPLES: 1 }),
     setRenderTarget: vi.fn(),
     setDrawingBufferSize: vi.fn(),
     dispose: vi.fn(),
@@ -128,6 +129,25 @@ describe('ViewerEngine', () => {
     // The last frame, when the picture stands still, has the full resolution again.
     const ratios = renderer.setDrawingBufferSize.mock.calls.map((call: unknown[]) => call[2]);
     expect(ratios).toEqual(example.expected);
+    engine.destroy();
+  });
+
+  it('budgets full resolution and reads the sample count only once per context', () => {
+    const { engine, canvas, renderer, resizeTo } = setup();
+    const { getParameter } = renderer.getContext();
+    const initial = engine.fullTargetBytes;
+    expect(initial).toBe(800 * 600 * 40 + 2048 * 2048 * 8);
+    canvas.width = 400;
+    canvas.height = 300;
+    expect(engine.diagnostics.targetBytes).toBeLessThan(initial);
+    expect(engine.fullTargetBytes).toBe(initial);
+    resizeTo(1000, 500);
+    expect(engine.fullTargetBytes).toBeGreaterThan(initial);
+    expect(getParameter).toHaveBeenCalledOnce();
+    canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+    canvas.dispatchEvent(new Event('webglcontextrestored'));
+    expect(engine.fullTargetBytes).toBeGreaterThan(initial);
+    expect(getParameter).toHaveBeenCalledTimes(2);
     engine.destroy();
   });
 
