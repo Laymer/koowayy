@@ -35,6 +35,7 @@ export class SceneView {
       hover: new Highlight(colors.hover, 'tint'),
       selection: new Highlight(colors.selection, 'coat'),
     };
+    this.boxes.onBeforeShadow = this.shadowCasters.beforeShadow;
     this.objects.add(this.boxes);
     parent.add(this.objects, this.highlights.selection.object, this.highlights.hover.object);
   }
@@ -74,6 +75,7 @@ export class SceneView {
       if (this.chunks.has(chunk)) continue;
       this.chunks.add(chunk);
       this.failures += chunk.failedParts;
+      object.onBeforeShadow = this.shadowCasters.beforeShadow;
       this.objects.add(object);
       this.addProxies(proxies);
       let group: ShadowGroup | null = object.castShadow
@@ -109,6 +111,8 @@ export class SceneView {
       const { batches, proxies } = chunk;
       if (!this.chunks.delete(chunk)) continue;
       this.failures -= chunk.failedParts;
+      // Restore the inherited Three callback and release the scene's reference.
+      Reflect.deleteProperty(chunk.object, 'onBeforeShadow');
       this.objects.remove(chunk.object);
       const group = this.shadowCasters.get(chunk.object);
       if (group) {

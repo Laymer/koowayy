@@ -206,6 +206,7 @@ export class ViewerEngine {
       this.rig.camera,
       casters,
       shadowMap.needsUpdate,
+      this.renderer,
     );
   }
 

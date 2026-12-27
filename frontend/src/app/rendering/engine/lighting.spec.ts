@@ -9,6 +9,7 @@ import {
   OrthographicCamera,
   Scene,
   Vector3,
+  Vector4,
   WebGLRenderTarget,
   WebGLRenderer,
 } from 'three';
@@ -53,11 +54,11 @@ function setup() {
     casters.set(chunk, result);
     return chunk;
   };
-  const draw = (x: number, dirty = false) => {
+  const draw = (x: number, dirty = false, renderer?: WebGLRenderer) => {
     camera.position.set(x, 15, 0);
     camera.lookAt(x, 0, 0);
     camera.updateMatrixWorld();
-    return lighting.updateCasters(camera, casters, dirty);
+    return lighting.updateCasters(camera, casters, dirty, renderer);
   };
   const change = (object: Object3D) => {
     const bounds = casters.get(object)?.bounds;
@@ -238,6 +239,85 @@ describe('Lighting', () => {
     expect(draw(0, true)).toBe(true);
     expect(near.castShadow).toBe(true);
     expect(other.castShadow).toBe(true);
+    lighting.dispose();
+  });
+
+  it('preserves the gap between distant changes and restores the target before drawing', () => {
+    const { lighting, add, draw, casters, allocate, change, group } = setup();
+    const west = add(-0.9, 0, 0);
+    const east = add(0.9, 0, 0);
+    const middle = add(0, 0, 0);
+    const lower = add(-0.9, 0, 0);
+    const right = add(0.9, 0, 0);
+    const gap = add(0, 0, 0);
+    const combined = group(lower, right, gap);
+    const { map, matrix } = allocate();
+    const cleared: Vector4[] = [];
+    const scissor = new Vector4();
+    const previous = new WebGLRenderTarget(1, 1);
+    const setRenderTarget = vi.fn();
+    const setScissorTest = vi.fn();
+    const renderer = {
+      getRenderTarget: () => previous,
+      setRenderTarget,
+      state: {
+        scissor: (rect: Vector4) => scissor.copy(rect),
+        setScissorTest,
+      },
+      clearDepth: () => cleared.push(scissor.clone()),
+    } as unknown as WebGLRenderer;
+    expect(draw(0, true, renderer)).toBe(true);
+    const first = change(west);
+    const last = change(east);
+    casters.changes.add(first.clone());
+    casters.delete(west);
+    casters.delete(east);
+    expect(draw(0, true, renderer)).toBe(true);
+    expect(setRenderTarget.mock.calls).toEqual([[map], [previous]]);
+    expect(cleared).toHaveLength(1);
+    for (const [bounds, rect] of [
+      [first, map.scissor],
+      [last, scissor],
+    ] as const) {
+      const centre = bounds.getCenter(new Vector3()).applyMatrix4(matrix).multiplyScalar(map.width);
+      expect(centre.x).toBeGreaterThan(rect.x);
+      expect(centre.y).toBeGreaterThan(rect.y);
+      expect(centre.x).toBeLessThan(rect.x + rect.width);
+      expect(centre.y).toBeLessThan(rect.y + rect.height);
+    }
+    expect(setScissorTest).not.toHaveBeenCalled();
+    casters.beforeShadow(renderer);
+    casters.beforeShadow(renderer);
+    expect(setScissorTest.mock.calls).toEqual([[false]]);
+    expect(combined.castShadow).toBe(true);
+    expect(lower.castShadow).toBe(true);
+    expect(right.castShadow).toBe(true);
+    expect(gap.castShadow).toBe(false);
+    expect(middle.castShadow).toBe(false);
+    expect(draw(0)).toBe(false);
+    previous.dispose();
+    lighting.dispose();
+  });
+
+  it('bounds extra clears even when the last casters leave in many separate regions', () => {
+    const { lighting, add, draw, allocate, change, casters } = setup();
+    const objects = Array.from({ length: 40 }, (_, i) => add(0.2 * i - 4, 0, 0));
+    allocate();
+    draw(0, true);
+    for (const object of objects) change(object);
+    casters.clear();
+    const clearDepth = vi.fn();
+    const renderer = {
+      getRenderTarget: () => null,
+      setRenderTarget: vi.fn(),
+      state: { scissor: vi.fn() },
+      clearDepth,
+    } as unknown as WebGLRenderer;
+    expect(draw(0, true, renderer)).toBe(true);
+    expect(clearDepth).toHaveBeenCalledTimes(23);
+    // No caster callback ran. The next update must start with a clean state.
+    expect(draw(0, true, renderer)).toBe(true);
+    expect(casters.separateRegions).toBe(false);
     lighting.dispose();
   });
 

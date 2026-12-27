@@ -844,6 +844,11 @@ describe('SceneViewer', () => {
     const flange = joint.batches[0]?.meshes[0];
     if (!distant || !flange) throw new Error('Missing meshes');
     draw();
+    const boxes = internals(viewer)
+      .engine.content.children.flatMap((group) => group.children)
+      .find((child) => child instanceof BoxMesh);
+    expect(boxes).toMatchObject({ onBeforeShadow: view.shadowCasters.beforeShadow });
+    expect(joint.object).toMatchObject({ onBeforeShadow: view.shadowCasters.beforeShadow });
     expect(joint.object.castShadow).toBe(true);
     expect(flange.castShadow).toBe(true);
     expect(distant.castShadow).toBe(false);
@@ -856,6 +861,7 @@ describe('SceneViewer', () => {
     expect(changes.size).toBe(0);
     view.removeChunks([joint]);
     expect([...changes]).toEqual([bounds]);
+    expect(Object.hasOwn(joint.object, 'onBeforeShadow')).toBe(false);
     changes.clear();
     expect(distant.castShadow).toBe(true);
     // A non-caster must stay that way across removal and reuse.
