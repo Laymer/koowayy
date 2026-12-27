@@ -17,10 +17,13 @@ git worktree add -b codex/P02-C01-contracts ../koowayy-contracts main
 Name branches by owner, bundle and purpose. Keep build outputs, development
 ports and Compose project names distinct across concurrent worktrees.
 
+The [27 December handoff](CLAUDE.md) assigns tasks individually, including
+those within a partially started bundle. It supersedes earlier area assignments.
+
 | Owner | Scope | Reviewer |
 | --- | --- | --- |
-| Codex | Backend, contracts, infrastructure, scripts, CI and root documentation | Claude Code |
-| Claude Code | Frontend and its documentation, assets and browser journeys | Codex |
+| Codex | Existing Codex areas and all tasks unstarted at handoff | Independent reviewer who did not implement the change |
+| Claude Code | Work already started, including PR #57 and combined drawing | Codex |
 
 Coordinate changes across ownership boundaries in a separate PR. Agree on
 [shared contracts](contracts/) before dependent work. Never ship fixtures
