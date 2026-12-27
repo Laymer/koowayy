@@ -3,6 +3,7 @@ import { Material, SceneAssembly, SceneProxy } from '../../core/contracts/api';
 import { Lease } from '../lease-cache';
 import { MaterialRegistry, materialDescriptor } from '../materials/material-registry';
 import { toBox } from './bounds';
+import { SurfaceMesh } from './combined-mesh';
 
 interface Proxy {
   readonly assembly: SceneAssembly;
@@ -11,15 +12,20 @@ interface Proxy {
 }
 
 interface Batch {
-  readonly mesh: InstancedMesh;
+  readonly mesh: SurfaceMesh;
   readonly proxies: readonly Proxy[];
   /** The proxies that are drawn now, in the order of their instance indexes. */
   shown: readonly Proxy[];
   readonly material: Lease<unknown>;
 }
 
-/** Simple boxes for the assemblies of one manifest or chunk. Each can be hidden by itself. */
+/**
+ * Simple boxes for the assemblies of one manifest or chunk. Each can be hidden by itself. A `BoxMesh`
+ * draws the boxes of all layers.
+ */
 export class ProxyLayer {
+  /** Called after a box was shown or hidden. */
+  onChange: (() => void) | null = null;
   private readonly geometry = new BoxGeometry();
   private readonly batches: readonly Batch[];
   private readonly byAssembly = new Map<string, Proxy>();
@@ -59,14 +65,13 @@ export class ProxyLayer {
       );
       const mesh = new InstancedMesh(this.geometry, material.value, proxies.length);
       mesh.castShadow = true;
-      mesh.receiveShadow = true;
       const batch: Batch = { mesh, proxies, shown: [], material };
       this.refresh(batch);
       return batch;
     });
   }
 
-  get meshes(): readonly InstancedMesh[] {
+  get meshes(): readonly SurfaceMesh[] {
     return this.batches.map(({ mesh }) => mesh);
   }
 
@@ -80,7 +85,9 @@ export class ProxyLayer {
     if (visible) this.hidden.delete(assemblyId);
     else this.hidden.add(assemblyId);
     const batch = this.batches.find(({ proxies }) => proxies.includes(proxy));
-    if (batch) this.refresh(batch);
+    if (!batch) return;
+    this.refresh(batch);
+    this.onChange?.();
   }
 
   assemblyAt(mesh: Object3D, index: number): SceneAssembly | null {
@@ -95,9 +102,7 @@ export class ProxyLayer {
   }
 
   dispose(): void {
-    this.batches.forEach(({ mesh, material }) => {
-      mesh.removeFromParent();
-      mesh.dispose();
+    this.batches.forEach(({ material }) => {
       material.release();
     });
     this.geometry.dispose();
@@ -112,7 +117,6 @@ export class ProxyLayer {
     });
     mesh.count = batch.shown.length;
     mesh.visible = mesh.count > 0;
-    mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingBox();
     mesh.computeBoundingSphere();
   }

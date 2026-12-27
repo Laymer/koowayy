@@ -2,6 +2,7 @@ import { SceneChunk, SceneInstance } from '../../core/contracts/api';
 import { GeometryCache } from '../geometry/geometry-cache';
 import { DetailLevel } from '../geometry/geometry-provider';
 import { MaterialRegistry, materialDescriptor } from '../materials/material-registry';
+import { CombinedMesh } from './combined-mesh';
 import { InstanceBatch, ScenePart } from './instance-batch';
 import { ProxyLayer } from './proxy-layer';
 
@@ -16,6 +17,9 @@ export interface SceneResources {
 
 /** Drawable content of one chunk. */
 export class ChunkView {
+  /** Draws all batches. */
+  readonly object: CombinedMesh;
+
   private constructor(
     readonly chunk: SceneChunk,
     readonly batches: readonly InstanceBatch[],
@@ -23,7 +27,9 @@ export class ChunkView {
     readonly proxies: ProxyLayer,
     /** Parts that cannot be drawn because their geometry failed. */
     readonly failedParts: number,
-  ) {}
+  ) {
+    this.object = new CombinedMesh(batches.flatMap(({ shapes }) => shapes));
+  }
 
   /** A definition that cannot be resolved is skipped, so that it does not hide the others. */
   static async create(
@@ -88,6 +94,7 @@ export class ChunkView {
   }
 
   dispose(): void {
+    this.object.dispose();
     this.proxies.dispose();
     this.batches.forEach((batch) => {
       batch.dispose();
