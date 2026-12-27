@@ -17,6 +17,7 @@ import {
 } from '../testing/station-scene';
 import { StaleSceneError } from './scene-source';
 import { SceneStreamer } from './scene-streamer';
+import { Visibility } from './visibility';
 
 const HEIGHT = 800;
 const SIZE = { systems: 3, jointsPerSystem: 4 };
@@ -113,7 +114,7 @@ function setup({ size = SIZE, maxLoadedParts = 100_000, ignoreAbort = false } = 
   };
   streamer.open(station.manifest());
   return {
-    ...{ streamer, station, view, open, requested, update, look, settle, visible },
+    ...{ streamer, station, view, camera, open, requested, update, look, settle, visible },
     ...{ geometries, materials, mostOpen: () => mostOpen },
   };
 }
@@ -150,6 +151,75 @@ describe('SceneStreamer', () => {
     expect(open).toHaveLength(0);
     expect(streamer.busy).toBe(false);
     expect(visible()).toEqual({ boxes: 3, parts: 0 });
+  });
+
+  it('skips unchanged frames and visits only the finished subtree at a fixed camera', async () => {
+    const { look, camera, view, open, streamer, update, settle } = setup();
+    const visibility = vi.spyOn(Visibility.prototype, 'isInView');
+    const detail = vi.spyOn(view, 'updateDetail');
+    try {
+      await look(joint(1, 0), 0.6);
+      expect(visibility).toHaveBeenCalledTimes(SIZE.systems);
+      expect(detail).toHaveBeenCalledOnce();
+      camera.near = 0.05;
+      camera.far = 5000;
+      camera.updateProjectionMatrix();
+      expect(update()).toBe(false);
+      expect(visibility).toHaveBeenCalledTimes(SIZE.systems);
+      expect(detail).toHaveBeenCalledOnce();
+
+      visibility.mockClear();
+      await open[0]?.answer();
+      expect(visibility).toHaveBeenCalledTimes(1 + SIZE.jointsPerSystem);
+      expect(detail.mock.lastCall?.[1]).toEqual(streamer.loadedChunks);
+      visibility.mockClear();
+      await open[0]?.answer();
+      expect(visibility).toHaveBeenCalledTimes(2);
+      expect(detail.mock.lastCall?.[1]).toEqual(streamer.loadedChunks.slice(1));
+      await settle();
+      expect(view.partCount).toBe(JOINT_PARTS + FASTENERS);
+      visibility.mockClear();
+      detail.mockClear();
+      expect(update()).toBe(false);
+      expect(visibility).not.toHaveBeenCalled();
+      expect(detail).not.toHaveBeenCalled();
+
+      camera.rotateZ(0.1);
+      update();
+      camera.aspect = 1.1;
+      update();
+      camera.fov = 46;
+      update();
+      streamer.update(camera, HEIGHT + 1);
+      expect(detail).toHaveBeenCalledTimes(4);
+      expect(detail.mock.lastCall?.[1]).toBeUndefined();
+      expect(streamer.busy).toBe(false);
+    } finally {
+      visibility.mockRestore();
+      streamer.close();
+    }
+  });
+
+  it('counts geometry failures only while their chunks are shown', async () => {
+    const { look, open, view, streamer } = setup();
+    const report = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      await look(joint(1, 0), 0.6);
+      await open[0]?.answer();
+      await open[0]?.answer((chunk) => ({ ...chunk, definitions: {} }));
+      expect(view.failedParts).toBe(JOINT_PARTS);
+      view.addChunks(streamer.loadedChunks);
+      expect(view.failedParts).toBe(JOINT_PARTS);
+      await look(joint(1, 0), 400);
+      view.removeChunks(streamer.loadedChunks);
+      expect(view.failedParts).toBe(0);
+      await look(joint(1, 0), 0.6);
+      expect(view.failedParts).toBe(JOINT_PARTS);
+    } finally {
+      report.mockRestore();
+      streamer.close();
+    }
+    expect(view.failedParts).toBe(0);
   });
 
   it('refines step by step from a system to its fasteners', async () => {
@@ -461,6 +531,24 @@ describe('SceneStreamer', () => {
     expect(open).toHaveLength(0);
     expect(geometries.size).toBe(0);
     expect(materials.size).toBe(0);
+  });
+
+  it('keeps a group that finishes in the margin cached until it enters the view', async () => {
+    const { look, open, requested, visible, streamer } = setup({
+      size: { systems: 1, jointsPerSystem: 1 },
+    });
+    const target = new Vector3(0, 1, 0);
+    await look(target, 1);
+    await look(new Vector3(0.57, 1, 0), 1);
+    expect(open.map(({ id }) => id)).toEqual([systemChunkId(0)]);
+    await open[0]?.answer();
+    expect(streamer.busy).toBe(false);
+    expect(streamer.loadedChunks).toHaveLength(1);
+    expect(visible()).toEqual({ boxes: 1, parts: 0 });
+
+    await look(target, 1);
+    expect(requested).toEqual([systemChunkId(0), jointChunkId(0, 0)]);
+    streamer.close();
   });
 
   it('settles when eviction cancels the last visible request', async () => {

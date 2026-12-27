@@ -24,6 +24,7 @@ export class SceneView {
   private readonly boxes = new BoxMesh();
   private readonly proxies = new Set<ProxyLayer>();
   private readonly chunks = new Set<ChunkView>();
+  private failures = 0;
   private readonly batchByMesh = new Map<InstancedMesh, InstanceBatch>();
   private readonly proxiesByMesh = new Map<InstancedMesh, ProxyLayer>();
   private readonly positions = new Map<string, { batch: InstanceBatch; index: number }>();
@@ -44,7 +45,7 @@ export class SceneView {
 
   /** Shown parts whose geometry cannot be drawn. */
   get failedParts(): number {
-    return [...this.chunks].reduce((sum, chunk) => sum + chunk.failedParts, 0);
+    return this.failures;
   }
 
   /** Objects with every material that highlight() and outline() use. */
@@ -68,7 +69,9 @@ export class SceneView {
   addChunks(chunks: readonly ChunkView[]): void {
     for (const chunk of chunks) {
       const { batches, proxies, object, chunk: data } = chunk;
+      if (this.chunks.has(chunk)) continue;
       this.chunks.add(chunk);
+      this.failures += chunk.failedParts;
       this.objects.add(object);
       this.addProxies(proxies);
       const bounds = object.castShadow && data.chunk.level === 'L2' ? new Box3() : null;
@@ -89,7 +92,8 @@ export class SceneView {
   removeChunks(chunks: readonly ChunkView[]): void {
     for (const chunk of chunks) {
       const { batches, proxies } = chunk;
-      this.chunks.delete(chunk);
+      if (!this.chunks.delete(chunk)) continue;
+      this.failures -= chunk.failedParts;
       this.objects.remove(chunk.object);
       if (this.shadowCasters.delete(chunk.object)) chunk.object.castShadow = true;
       this.removeProxies(proxies);
@@ -101,8 +105,8 @@ export class SceneView {
   }
 
   /** Adapts the geometry of small parts to their size on the screen. */
-  updateDetail(screenSize: ScreenSize): void {
-    for (const { batches } of this.chunks) {
+  updateDetail(screenSize: ScreenSize, chunks: Iterable<ChunkView> = this.chunks): void {
+    for (const { batches } of chunks) {
       for (const batch of batches) batch.updateDetail(screenSize);
     }
   }
