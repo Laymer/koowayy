@@ -1,13 +1,21 @@
 # Koowayy agent instructions
 
-Read [the full plan](FULL_IMPLEMENTATION_PLAN.md) and [contributor guide](CONTRIBUTING.md).
-Inspect the worktrees, GitHub PRs and checks before choosing the earliest ready
-bundle for your role. Follow the wave order in section 19 and startup instructions in section 23.
+Read [the plan](FULL_IMPLEMENTATION_PLAN.md), [contributor guide](CONTRIBUTING.md)
+and [handoff](STATUS.md). Inspect worktrees, PRs and checks before choosing
+the earliest ready bundle. Follow the wave order in section 19 and startup
+instructions in section 23 with the current ownership below.
 
-- Codex owns the backend, contracts, database, seed data, infrastructure and integration.
-- Claude Code owns the frontend, 3D rendering, model preparation and browser tests.
-  Verify rendering quality and resource cleanup when changing the viewer.
+As of 27 December 2026, Codex owns the backend, contracts, database,
+seed data, infrastructure and integration, plus **every Claude Code task
+that was still unstarted at the handoff**. This includes frontend, browser,
+model and rendering tasks within partially started bundles.
 
-Use a dedicated branch and worktree. Respect the other role's ownership.
-Test the bundle against the approved contracts and run the relevant phase demonstration.
+Claude retains work it already started, including PR #57 and the combined
+drawing branch. See [Claude’s instructions](CLAUDE.md). Preserve its
+worktrees, installations and active changes. Do not launch Claude Code.
+Use independent Codex agents for parallel tasks and cross-review. Document
+findings against exact commits. No author approves their own work.
+
+Use a dedicated branch and worktree. Verify contracts and the relevant
+phase demo. Check rendering quality and resource cleanup on viewer changes.
 Report task IDs, verification evidence, remaining risks and dependencies.
