@@ -91,7 +91,10 @@ export class AssemblyInspector {
       { label: 'Assemblies inside', value: formatNumber(directChildCount) },
       { label: 'Parts in total', value: formatNumber(descendantPartCount) },
       { label: 'Size (X × Y × Z)', value: `${size.join(' × ')} m` },
-      ...describeProperties(details),
+      ...describeProperties(details, {
+        demandMw: { label: 'Mean demand', unit: 'MW' },
+        netPowerMw: { label: 'Net capacity', unit: 'MW' },
+      }),
       ...networkProperties(generation),
     ];
   });

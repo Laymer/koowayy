@@ -39,6 +39,46 @@ describe('modular reserve', () => {
     checkBalance(boosted);
   });
 
+  it('covers every city scenario and computing workload at steady supply', () => {
+    // At each workload use the upper bound of both computer activity waves.
+    const computing = [
+      0,
+      ...Array.from({ length: 101 }, (_, percent) => {
+        const work = percent / 100;
+        return 5 * (0.3 + 0.7 * work) * (1 + 0.03 * work);
+      }),
+    ];
+    let worstShortfall = 0;
+    let maximumOutput = 0;
+    let smallestTownMargin = Infinity;
+    for (const weather of ['Mild', 'Heatwave', 'Cold snap'] as const) {
+      for (let hour = 0; hour < 24; hour++) {
+        for (let electrification = 0; electrification <= 100; electrification += 5) {
+          for (const response of [false, true]) {
+            const { requested } = cityDemand({ hour, weather, electrification, response });
+            for (const draw of computing) {
+              const reserve = reserveTarget(20, 4.8, draw, requested);
+              const power = balance(20, 1, draw, requested, reserve);
+              worstShortfall = Math.max(
+                worstShortfall,
+                requested - power.city,
+                draw - power.dataCentre,
+              );
+              maximumOutput = Math.max(maximumOutput, power.exported);
+              smallestTownMargin = Math.min(
+                smallestTownMargin,
+                power.region - (power.delivered - draw) / 4,
+              );
+            }
+          }
+        }
+      }
+    }
+    expect(worstShortfall).toBe(0);
+    expect(maximumOutput).toBeCloseTo(23.907, 6);
+    expect(smallestTownMargin).toBeGreaterThanOrEqual(-1e-10);
+  });
+
   it('keeps the original base and caps dispatch when a request exceeds the reserve', () => {
     expect(reserveTarget(20, 4.8, 5.15, cityDemand(STANDARD_CITY).requested)).toBe(0);
     expect(reserveTarget(20, 0, 5.15, peak)).toBe(0);
@@ -111,6 +151,8 @@ describe('reserve manifest metadata', () => {
         descendantPartCount: 1,
         bounds: { min: { x: 0, y: 0, z: 0 }, max: { x: 1, y: 1, z: 1 } },
         properties: {
+          netPowerMw: 300,
+          demandMw: 590,
           [name]: {
             ...generation,
             ...(name === 'cityGrid' ? { plantId: 'plant' } : { cityId: 'harbor' }),
@@ -120,6 +162,8 @@ describe('reserve manifest metadata', () => {
         },
       });
       fixture.detectChanges();
+      expect(host.textContent).toMatch(/Net capacity\s*300 MW/);
+      expect(host.textContent).toMatch(/Mean demand\s*590 MW/);
       expect(host.textContent).toContain('20 GW');
       expect(host.textContent).toContain('16 × 300 MW');
       expect(host.textContent).toContain('24.80 GW');
