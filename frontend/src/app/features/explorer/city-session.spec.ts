@@ -28,8 +28,12 @@ describe('a linked city and generating station', () => {
     vi.unstubAllGlobals();
   });
 
-  function setup() {
-    const generation = { unitCount: 10, netPowerPerUnitGw: 2 };
+  function setup(reserve = false) {
+    const generation = {
+      unitCount: 10,
+      netPowerPerUnitGw: 2,
+      ...(reserve && { reserveUnits: 16, reserveUnitMw: 300 }),
+    };
     const feeders = [
       { id: 'one', name: 'Maple Heights', sector: 'residential', feeder: 1, demandMw: 200 },
       { id: 'two', name: 'College Hill', sector: 'education', feeder: 2, demandMw: 280 },
@@ -127,6 +131,63 @@ describe('a linked city and generating station', () => {
     expect(read('city-energy')).toBe(0);
     click('Power generation');
     fixture.destroy();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('dispatches reserve once, carries it between sites and powers down the entire grid', () => {
+    const { open, tick, click, read, change, flows } = setup(true);
+    open('plant');
+    expect(read('plant-capacity')).toBe(24.8);
+    click('Power generation');
+    tick(5000);
+    expect(read('plant-power')).toBe(20);
+    expect(read('reserve-power')).toBe(0);
+    expect(flows.at(-1)?.reserve).toBe(0);
+
+    change('Workload', '100');
+    click('City demand');
+    change('Weather', 'Heatwave');
+    change('Electrification', '100');
+    expect(read('city-shortfall')).toBeGreaterThan(1);
+    tick(3000);
+    const boosted = read('plant-power');
+    expect(boosted).toBeGreaterThan(23);
+    expect(boosted).toBeLessThan(24.8);
+    expect(read('city-shortfall')).toBe(0);
+    expect(read('city-power')).toBe(read('city-demand'));
+    expect(read('net-output')).toBe(boosted);
+    expect(read('reserve-power')).toBeCloseTo(boosted - 20, 2);
+    expect(flows.at(-1)?.reserve).toBeCloseTo((boosted - 20) / 4.8, 2);
+    expect(flows.at(-1)?.exported).toBeCloseTo(boosted / 24.8, 2);
+    const energy = read('plant-energy');
+    expect(read('session-energy')).toBe(energy);
+    click('Close city demand');
+    click('Collapse energy flow');
+    expect(read('compact-output')).toBe(boosted);
+
+    open('harbor');
+    expect(read('plant-power')).toBe(boosted);
+    expect(read('session-energy')).toBe(energy);
+    click('Automatic reserve');
+    tick(2500);
+    expect(read('plant-power')).toBe(20);
+    expect(read('plant-energy')).toBeGreaterThan(energy);
+    click('City demand');
+    expect(read('city-shortfall')).toBeGreaterThan(2);
+    click('Close city demand');
+    open('plant');
+    tick(1000);
+    expect(read('reserve-power')).toBe(0);
+    click('Automatic reserve');
+    tick(3000);
+    expect(read('plant-power')).toBeGreaterThan(23);
+
+    click('Power grid');
+    tick(4000);
+    expect(read('net-output')).toBe(0);
+    expect(read('reserve-power')).toBe(0);
+    expect(read('session-energy')).toBe(read('plant-energy'));
+    expect(flows.at(-1)).toMatchObject({ exported: 0, reserve: 0, city: 0 });
     expect(vi.getTimerCount()).toBe(0);
   });
 
