@@ -141,7 +141,7 @@ describe('App', () => {
 
     await router.navigateByUrl('/plants/a?assembly=other');
     await settle();
-    expect(hide).toHaveBeenCalledWith('b', show.mock.results[0]?.value);
+    expect(hide).toHaveBeenCalledWith('b', show.mock.results[0]?.value, false);
     expect(show.mock.calls.map(([plant]) => plant.id)).toEqual(['b']);
     expect(text('kw-assembly-inspector h2')).toBeUndefined();
     expect(text('[role=tooltip]')).toBeUndefined();

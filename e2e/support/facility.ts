@@ -41,6 +41,10 @@ export async function openDeployment(page: Page, fixture: FixtureName, { require
   const code = fixture === 'nuclear' ? 'MNP-001' : fixture === 'city' ? 'HBC-001' : 'KDH-001';
   const plant = plants.find((item) => item.code === code);
   if (!plant) throw new Error(`Missing facility ${code}`);
+  const network =
+    actual === 'demo' && (code === 'HBC-001' || code === 'MNP-001')
+      ? plants.filter(({ code }) => code === 'HBC-001' || code === 'MNP-001')
+      : [];
   const api = `/api/v1/plants/${plant.id}`;
   const manifest = await getJson<Schemas['SceneManifest']>(page, `${api}/scene`);
   const parts = manifest.rootAssemblies.reduce((sum, root) => sum + root.descendantPartCount, 0);
@@ -50,6 +54,8 @@ export async function openDeployment(page: Page, fixture: FixtureName, { require
   return {
     plant,
     fixture: actual,
+    network,
+    displayParts: network.length ? network.reduce((sum, p) => sum + p.partCount, 0) : parts,
     api,
     manifest,
     parts,
@@ -88,15 +94,29 @@ export async function openDeployment(page: Page, fixture: FixtureName, { require
 
 type Deployment = Awaited<ReturnType<typeof openDeployment>>;
 
-export async function openCard(page: Page, { plant, path }: Deployment) {
+export async function openCard(page: Page, { plant, path, network, displayParts }: Deployment) {
   const card = page.getByRole('listitem').filter({ hasText: plant.code });
-  await expect(card).toContainText(plant.description);
+  const name = network.length ? 'Mátra & Harbor City' : plant.name;
+  if (network.length) {
+    await expect(card).toContainText('MNP-001');
+    await expect(card).toContainText('HBC-001');
+    await expect(card.getByRole('link')).toHaveCount(1);
+  } else await expect(card).toContainText(plant.description);
+  const assemblies = network.length
+    ? network.reduce((sum, p) => sum + p.assemblyCount, 0)
+    : plant.assemblyCount;
   await expect(card.locator('dd')).toHaveText(
-    [plant.assemblyCount, plant.partCount].map((value) => value.toLocaleString('en')),
+    [assemblies, displayParts].map((value) => value.toLocaleString('en')),
   );
-  await card.getByRole('link', { name: `Open facility ${plant.name}`, exact: true }).click();
+  await card.getByRole('link', { name: `Open facility ${name}`, exact: true }).click();
+  if (network.length && plant.code === 'HBC-001') {
+    await page
+      .getByRole('group', { name: 'Assembly site' })
+      .getByRole('button', { name: 'Harbor City' })
+      .click();
+  }
   await expect(page).toHaveURL(path);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(plant.name);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
   await expect(canvas(page)).toBeVisible();
 }
 

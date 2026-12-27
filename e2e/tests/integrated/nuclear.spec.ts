@@ -33,7 +33,8 @@ test('open Mátra and inspect the cutaway, turbine, towers and cooling water pum
   await expect(settled(page)).toBeVisible(sceneWait);
   const shown = Number((await settled(page).innerText()).split(' ')[0]?.replaceAll(',', ''));
   expect(shown).toBeGreaterThan(0);
-  expect(shown).toBeLessThan(nuclear.parts);
+  expect(shown).toBeLessThan(nuclear.displayParts);
+  await expect(settled(page)).toContainText(nuclear.displayParts.toLocaleString('en'));
   const tree = page.getByRole('tree');
   const panel = page.getByRole('complementary', { name: 'Selected assembly' });
   await expect(tree.getByRole('treeitem', { level: 1 })).toHaveCount(11);
@@ -162,7 +163,7 @@ test('switching facilities releases old viewers and ignores a late Mátra chunk'
   );
   const facilities = page.getByRole('link', { name: 'Facilities' });
   await page.goto('/plants');
-  await expect(page.getByRole('link', { name: /^Open facility / })).toHaveCount(3);
+  await expect(page.getByRole('link', { name: /^Open facility / })).toHaveCount(2);
   await openCard(page, nuclear);
   try {
     await delayed.promise;
@@ -180,7 +181,7 @@ test('switching facilities releases old viewers and ignores a late Mátra chunk'
     await facilities.click();
     await openCard(page, target);
     await expect.poll(released).toBe(true);
-    await expect(settled(page)).toContainText(target.parts.toLocaleString('en'), sceneWait);
+    await expect(settled(page)).toContainText(target.displayParts.toLocaleString('en'), sceneWait);
     await expect(page.getByRole('treeitem', { level: 1 })).toHaveCount(
       target.manifest.rootAssemblies.length,
     );
@@ -207,7 +208,10 @@ test('recover the graphics context and release the Mátra scene on logout', asyn
     await expect(warning).toBeVisible();
     await extension.evaluate((lose) => lose?.restoreContext());
     await expect(warning).toBeHidden();
-    await expect(settled(guest)).toContainText(nuclear.parts.toLocaleString('en'), sceneWait);
+    await expect(settled(guest)).toContainText(
+      nuclear.displayParts.toLocaleString('en'),
+      sceneWait,
+    );
     const released = await watchRelease(guest);
     await guest.getByRole('button', { name: 'Sign out' }).click();
     await expect(guest).toHaveURL(/\/login$/);

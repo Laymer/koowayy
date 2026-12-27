@@ -10,11 +10,14 @@ import {
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { catchError, forkJoin, of, throwError } from 'rxjs';
+import { catchError, forkJoin, map, of, switchMap, tap, throwError } from 'rxjs';
 import { WebglSupport } from '../../core/configuration/webgl-support';
-import { Assembly } from '../../core/contracts/api';
+import { Assembly, Bounds, Plant } from '../../core/contracts/api';
 import { ApiClient } from '../../core/http/api-client';
 import { ApiError } from '../../core/http/api-error';
+import { cityBounds, isCityHit } from '../../rendering/streaming/combined-source';
+import { COMBINED_NAME, FacilitySite, facilityPair, isNetworkSite } from '../../shared/facilities';
+import { SiteSelector } from './site-selector';
 import { ScenePart } from '../../rendering/scene/instance-batch';
 import { SceneHit } from '../../rendering/scene/scene-view';
 import { SceneStatus, Selection } from '../../rendering/scene-viewer';
@@ -36,6 +39,7 @@ import { SceneViewport } from './scene-viewport';
     RequestError,
     RouterLink,
     SceneViewport,
+    SiteSelector,
   ],
   providers: [AssemblyDirectory],
   templateUrl: './explorer-page.html',
@@ -66,10 +70,53 @@ export class ExplorerPage {
   });
   private readonly sceneStatus = signal<SceneStatus | null>(null);
 
-  protected readonly plant = rxResource({
-    params: () => this.plantId(),
-    stream: ({ params: id }) => this.viewers.plant(id),
+  // Switching the addressed inventory inside a facility keeps its viewer, clock and requests.
+  private readonly linkedIds = signal<readonly string[]>([]);
+  protected readonly facility = rxResource({
+    params: () => {
+      const id = this.plantId().toLowerCase();
+      const [entry, other] = this.linkedIds();
+      return id === other ? entry : id;
+    },
+    stream: ({ params: id }) =>
+      this.viewers.plant(id).pipe(
+        switchMap((plant) => this.discover(plant)),
+        tap(({ city, plant }) => {
+          this.linkedIds.set(city ? [id, city.id === id ? plant.id : city.id] : []);
+        }),
+      ),
   });
+  protected readonly display = computed(() =>
+    this.facility.hasValue() ? this.facility.value() : undefined,
+  );
+  protected readonly title = computed(() => {
+    const display = this.display();
+    return display?.city ? COMBINED_NAME : display?.plant.name;
+  });
+  protected readonly site = computed((): FacilitySite =>
+    this.display()?.city?.id === this.plantId().toLowerCase() ? 'city' : 'plant',
+  );
+
+  private discover(plant: Plant) {
+    const single: { plant: Plant; city?: Plant } = { plant };
+    if (!isNetworkSite(plant)) return of(single);
+    return this.api.get('/plants').pipe(
+      map((plants) => {
+        const pair = facilityPair(plants);
+        if (!pair || (pair.plant.id !== plant.id && pair.city.id !== plant.id)) return single;
+        return pair;
+      }),
+    );
+  }
+
+  /** API bounds are local to the inventory. Only the renderer uses the combined coordinates. */
+  private worldBounds(bounds?: Bounds): Bounds | null {
+    if (!bounds) return null;
+    return this.site() === 'city' ? cityBounds(bounds) : bounds;
+  }
+
+  protected readonly preview = computed(() => this.worldBounds(this.previewed()?.bounds));
+
   private readonly categoryResource = rxResource({
     stream: () => this.api.get('/catalogue/categories'),
   });
@@ -117,10 +164,12 @@ export class ExplorerPage {
     const partId = this.part();
     if (partId !== undefined) {
       const found = this.pinnedPart.hasValue() ? this.pinnedPart.value() : null;
-      return { kind: 'part', id: partId, bounds: found?.location.bounds ?? null };
+      return { kind: 'part', id: partId, bounds: this.worldBounds(found?.location.bounds) };
     }
     const assembly = this.pinnedAssembly();
-    return assembly && { kind: 'assembly', id: assembly.id, bounds: assembly.bounds };
+    return (
+      assembly && { kind: 'assembly', id: assembly.id, bounds: this.worldBounds(assembly.bounds) }
+    );
   });
 
   /** Data for the inspector. The scene has it at once, otherwise the API delivers it. */
@@ -129,7 +178,12 @@ export class ExplorerPage {
     if (partId === undefined) return null;
     this.sceneStatus(); // Look again whenever more parts are loaded.
     const loaded = this.viewport()?.findPart(partId);
-    if (loaded) return loaded;
+    if (
+      loaded &&
+      (!this.display()?.city ||
+        isCityHit({ kind: 'part', id: partId, part: loaded }) === (this.site() === 'city'))
+    )
+      return loaded;
     const found = this.pinnedPart.hasValue() ? this.pinnedPart.value() : null;
     if (!found) return null;
     const { definition, ...instance } = found.part;
@@ -147,6 +201,20 @@ export class ExplorerPage {
   });
 
   constructor() {
+    // The card opens the entire network. Direct city links and in-page switches frame a site.
+    let previous: FacilitySite | undefined;
+    effect(() => {
+      if (!this.display()?.city) {
+        previous = undefined;
+        return;
+      }
+      const site = this.site();
+      const ready = this.sceneStatus()?.totalParts;
+      if (!ready || previous === site) return;
+      const frame = previous !== undefined || site === 'city';
+      previous = site;
+      if (frame && !this.part() && !this.assembly()) this.viewport()?.showSite(site);
+    });
     effect((onCleanup) => {
       const plantId = this.plantId();
       const assemblyId = this.assemblyId();
@@ -183,9 +251,20 @@ export class ExplorerPage {
   }
 
   protected onPinned(hit: SceneHit | null): void {
-    if (!hit) this.clear();
-    else if (hit.kind === 'part') this.selectPart(hit.id);
-    else this.selectAssembly(hit.id);
+    if (!hit) {
+      this.clear();
+      return;
+    }
+    const site = isCityHit(hit) ? 'city' : 'plant';
+    this.navigate(
+      hit.kind === 'part' ? { part: hit.id, assembly: null } : { part: null, assembly: hit.id },
+      site,
+    );
+  }
+
+  protected selectSite(site: FacilitySite): void {
+    if (site === this.site()) this.viewport()?.showSite(site);
+    this.navigate({ part: null, assembly: null }, site);
   }
 
   protected selectPart(id: string): void {
@@ -200,12 +279,17 @@ export class ExplorerPage {
     this.navigate({ part: null, assembly: null });
   }
 
-  private navigate(queryParams: { part: string | null; assembly: string | null }): void {
+  private navigate(
+    queryParams: { part: string | null; assembly: string | null },
+    site = this.site(),
+  ): void {
     if (queryParams.part !== null || queryParams.assembly !== null) this.inspectorOpen.set(true);
-    void this.router.navigate([], {
+    const destination = this.display()?.[site];
+    const switching = destination && site !== this.site();
+    void this.router.navigate(switching ? ['/plants', destination.id] : [], {
       queryParams,
       queryParamsHandling: 'merge',
-      replaceUrl: true,
+      replaceUrl: !switching,
     });
   }
 }

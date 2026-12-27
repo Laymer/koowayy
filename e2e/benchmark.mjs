@@ -455,10 +455,16 @@ async function measure(browser, { storageState, plant, route }) {
   const requests = await watchRequests(page, cdp);
 
   await page.goto('/plants');
-  const link = page.getByRole('link', { name: `Open facility ${plant.name}` });
+  const link = page.getByRole('listitem').filter({ hasText: plant.code }).getByRole('link');
   await link.waitFor();
   const start = performance.now();
   await link.click();
+  if (plant.code === 'HBC-001') {
+    await page
+      .getByRole('group', { name: 'Assembly site' })
+      .getByRole('button', { name: 'Harbor City' })
+      .click();
+  }
   await settled(page);
   const overviewMs = performance.now() - start;
   await hardwareRenderer(viewCanvas(page));

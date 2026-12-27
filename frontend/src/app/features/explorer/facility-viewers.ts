@@ -8,6 +8,8 @@ import { WebglSupport } from '../../core/configuration/webgl-support';
 import { ApiClient } from '../../core/http/api-client';
 import { Size } from '../../rendering/engine/viewer-engine';
 import { SceneListener, SceneViewer } from '../../rendering/scene-viewer';
+import type { FacilityPair } from '../../shared/facilities';
+import { combinedSource } from '../../rendering/streaming/combined-source';
 import { apiSceneSource } from './api-scene-source';
 
 /** A view that nobody opens returns its graphics memory after this time. */
@@ -112,11 +114,12 @@ export class FacilityViewers {
   }
 
   /** Use only the exact plant response that checked this scene. */
-  show(plant: Plant, container: HTMLElement, listener: SceneListener): SceneViewer {
+  show(plant: Plant, container: HTMLElement, listener: SceneListener, city?: Plant): SceneViewer {
     const { kept } = this;
     const owner = this.session.user();
     if (!owner) throw new Error('No active session');
     if (
+      city ||
       kept?.plantId !== plant.id ||
       kept.viewer.phase === 'failed' ||
       Date.now() >= kept.expiresAt ||
@@ -125,7 +128,7 @@ export class FacilityViewers {
     ) {
       this.release();
       const { clientWidth: width, clientHeight: height } = container;
-      const viewer = this.create(plant.id, listener, { width, height });
+      const viewer = this.create(plant.id, listener, { width, height }, city && { plant, city });
       viewer.attach(container, plant.sceneRevision);
       this.showing = owner;
       void viewer.load();
@@ -142,10 +145,11 @@ export class FacilityViewers {
   }
 
   /** Drop incomplete scenes so no chunk requests keep running off the page. */
-  hide(plantId: string, viewer: SceneViewer): void {
+  hide(plantId: string, viewer: SceneViewer, paired = false): void {
     const owner = this.showing;
     this.showing = null;
-    if (!viewer.canPause || !owner || this.session.user() !== owner) {
+    // A cached single-site revision cannot validate a second publication.
+    if (paired || !viewer.canPause || !owner || this.session.user() !== owner) {
       viewer.destroy();
       return;
     }
@@ -185,13 +189,21 @@ export class FacilityViewers {
   }
 
   /** Replaced in tests, which have no graphics device. */
-  protected create(plantId: string, listener: SceneListener, size: Size): SceneViewer {
+  protected create(
+    plantId: string,
+    listener: SceneListener,
+    size: Size,
+    pair?: FacilityPair,
+  ): SceneViewer {
     const style = getComputedStyle(this.root);
     const color = (name: string) => style.getPropertyValue(`--kw-color-${name}`).trim();
     try {
+      const source = apiSceneSource(this.api, plantId);
       const viewer = new SceneViewer(
         {
-          source: apiSceneSource(this.api, plantId),
+          source: pair
+            ? combinedSource(source, apiSceneSource(this.api, pair.city.id), pair.plant, pair.city)
+            : source,
           backgroundColor: color('canvas'),
           highlightColors: { hover: color('primary'), selection: color('selection') },
           animate: !matchMedia('(prefers-reduced-motion: reduce)').matches,

@@ -1,7 +1,7 @@
-@if (plant.error(); as error) {
+@if (facility.error(); as error) {
   <div class="kw-page">
     <h1>Facility</h1>
-    <kw-request-error [error]="error" (retry)="plant.reload()" />
+    <kw-request-error [error]="error" (retry)="facility.reload()" />
   </div>
 } @else {
   <div class="bar">
@@ -13,7 +13,7 @@
     >
       Assemblies
     </button>
-    <h1>{{ plant.hasValue() ? plant.value().name : 'Loading facility…' }}</h1>
+    <h1>{{ title() ?? 'Loading facility…' }}</h1>
     @if (path().length > 0) {
       <nav aria-label="Selected assembly">
         <ol>
@@ -40,6 +40,9 @@
   <div class="workspace" [class.with-tree]="treeOpen()">
     @if (treeOpen()) {
       <aside class="tree" aria-label="Assemblies">
+        @if (display()?.city) {
+          <kw-site-selector [active]="site()" (selected)="selectSite($event)" />
+        }
         <kw-assembly-tree
           [plantId]="plantId()"
           [path]="pathIds()"
@@ -51,9 +54,11 @@
 
     @if (webgl() !== false) {
       <kw-scene-viewport
-        [plant]="plant.value()"
+        [plant]="display()?.plant"
+        [city]="display()?.city"
+        (siteSelected)="selectSite($event)"
         [selection]="selection()"
-        [preview]="previewed()?.bounds ?? null"
+        [preview]="preview()"
         (pinned)="onPinned($event)"
         (statusChange)="onStatus($event)"
       />

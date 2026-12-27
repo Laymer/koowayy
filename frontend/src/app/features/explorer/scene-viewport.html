@@ -64,7 +64,7 @@
     [plantPhase]="plant.phase()"
     (plantToggle)="plant.toggle()"
     (flowChange)="viewer()?.setNetworkFlow($event)"
-    (siteShown)="viewer()?.showSite($event)"
+    (siteShown)="onSiteShown($event)"
   />
 }
 
