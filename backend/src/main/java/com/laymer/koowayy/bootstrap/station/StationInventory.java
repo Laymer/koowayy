@@ -66,7 +66,7 @@ record StationInventory(
       systems.put(a.code(), root ? a.code() : systems.get(a.parent()));
       double[] world = transform(worlds.get(a.parent()), a.pose());
       worlds.put(a.code(), world);
-      entities.put(a.code(), List.of(a.uuid(), a));
+      entities.put(a.code(), List.of(station.assemblyId(a.code()), a));
       if (a.type().equals("JOINT")) connections.joints.put(a.code(), world);
     }
     var used = new HashSet<String>();
@@ -212,7 +212,7 @@ record StationInventory(
       if (joints.containsKey(p.parent())) {
         // Preserve the vertical slice's zero-padded engineering identifiers.
         String key =
-            p.parent().equals("J-101")
+            p.plantCode().equals(Station.CODE) && p.parent().equals("J-101")
                 ? code.replace("-G01", "-G").replaceFirst("0([1-8])$", "$1")
                 : code;
         require(hardware.put(key, p) == null, "Duplicate connection hardware " + code);

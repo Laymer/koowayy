@@ -17,7 +17,8 @@ class StationInventoryTest {
     assertThat(report.bySystem()).hasSize(7);
     assertThat(report.bySystem().values().stream().mapToInt(Integer::intValue).sum())
         .isEqualTo(report.instances());
-    assertThat(report.sha256()).matches("[0-9a-f]{64}");
+    assertThat(report.sha256())
+        .isEqualTo("1fae117b89a66826b92017918a2ea038c6c91979e5ebda0598155229b319271e");
     station.part(Layout.MAINTENANCE, "EXTRA", Pipework.WASHER, Pose.at(16000, 0, 500));
     assertThat(StationInventory.inspect(station).sha256()).isNotEqualTo(report.sha256());
   }
