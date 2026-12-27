@@ -67,7 +67,7 @@ async function openView(page: Page, path: string): Promise<void> {
     const name = path.includes('?part=') ? 'Selected part' : 'Selected assembly';
     await expect(
       page.getByRole('complementary', { name }).getByRole('heading', { level: 2 }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 60_000 });
   }
   // Software rendering on CI can need far longer than the usual limit to load the station.
   await expect(page.getByText(/^[\d,]+( of [\d,]+)? parts shown$/)).toBeVisible({
