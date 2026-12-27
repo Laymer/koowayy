@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { identifyFixture, seedUuid } from '../../scripts/fixture.mjs';
 import type { Schemas } from './examples';
+import { canvas } from './scene';
 
 /** Password of the account on a running deployment. Integrated tests are skipped without it. */
 export const password = process.env['E2E_PASSWORD'] ?? '';
@@ -14,7 +15,7 @@ export function useDeployment(): void {
   test.use({ storageState: password === '' ? undefined : SESSION_FILE });
 }
 
-export type FixtureName = 'joint' | 'station' | 'nuclear';
+export type FixtureName = 'joint' | 'station' | 'nuclear' | 'city';
 type Chunk = Schemas['SceneChunk'];
 type Part = Chunk['instances'][number] & { readonly definition: Schemas['Definition'] };
 
@@ -36,7 +37,9 @@ export async function openDeployment(page: Page, fixture: FixtureName, { require
     throw new Error(`Expected ${fixture}, found ${actual}`);
   }
   test.skip(!installed, `The ${fixture} is not installed`);
-  const code = fixture === 'nuclear' ? 'MNP-001' : 'KDH-001';
+  const code = { joint: 'KDH-001', station: 'KDH-001', nuclear: 'MNP-001', city: 'HBC-001' }[
+    fixture
+  ];
   const plant = plants.find((item) => item.code === code);
   if (!plant) throw new Error(`Missing facility ${code}`);
   const api = `/api/v1/plants/${plant.id}`;
@@ -80,6 +83,20 @@ export async function openDeployment(page: Page, fixture: FixtureName, { require
       return all;
     },
   };
+}
+
+type Deployment = Awaited<ReturnType<typeof openDeployment>>;
+
+export async function openCard(page: Page, { plant, path }: Deployment) {
+  const card = page.getByRole('listitem').filter({ hasText: plant.code });
+  await expect(card).toContainText(plant.description);
+  await expect(card.locator('dd')).toHaveText(
+    [plant.assemblyCount, plant.partCount].map((value) => value.toLocaleString('en')),
+  );
+  await card.getByRole('link', { name: `Open facility ${plant.name}`, exact: true }).click();
+  await expect(page).toHaveURL(path);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(plant.name);
+  await expect(canvas(page)).toBeVisible();
 }
 
 /** Two identical neighbours on the same flange, one with an individual override. */
