@@ -48,7 +48,7 @@
           [attr.aria-checked]="plantOn()"
           (click)="togglePlant()"
         >
-          {{ plantOn() ? 'On' : 'Off' }}<span class="track"></span>
+          {{ plantOn() ? 'On' : 'Off' }}<span class="kw-switch-track"></span>
         </button>
       </header>
       <p class="value" data-testid="plant-power">
@@ -68,7 +68,7 @@
             [attr.aria-checked]="automaticReserve()"
             (click)="automaticReserve.set(!automaticReserve())"
           >
-            {{ automaticReserve() ? 'On' : 'Off' }}<span class="track"></span>
+            {{ automaticReserve() ? 'On' : 'Off' }}<span class="kw-switch-track"></span>
           </button>
         </div>
         <p class="reserve margin">
@@ -95,7 +95,7 @@
           [attr.aria-checked]="gridOn()"
           (click)="toggleGrid()"
         >
-          {{ gridOn() ? 'On' : 'Off' }}<span class="track"></span>
+          {{ gridOn() ? 'On' : 'Off' }}<span class="kw-switch-track"></span>
         </button>
       </header>
       <p class="value" data-testid="region-power">
@@ -122,7 +122,7 @@
           [attr.aria-checked]="dataCentreOn()"
           (click)="toggleDataCentre()"
         >
-          {{ dataCentreOn() ? 'On' : 'Off' }}<span class="track"></span>
+          {{ dataCentreOn() ? 'On' : 'Off' }}<span class="kw-switch-track"></span>
         </button>
       </header>
       <p class="value" data-testid="data-centre-power">
@@ -161,7 +161,7 @@
             [attr.aria-checked]="cityOn()"
             (click)="toggleCity()"
           >
-            {{ cityOn() ? 'On' : 'Off' }}<span class="track"></span>
+            {{ cityOn() ? 'On' : 'Off' }}<span class="kw-switch-track"></span>
           </button>
         </header>
         <p class="value" data-testid="city-power">
