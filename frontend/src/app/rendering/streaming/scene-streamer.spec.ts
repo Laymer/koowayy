@@ -1,8 +1,10 @@
-import { Group, InstancedMesh, PerspectiveCamera, Vector3 } from 'three';
+import { Group, PerspectiveCamera, Vector3 } from 'three';
 import { SceneChunk } from '../../core/contracts/api';
 import { GeometryCache } from '../geometry/geometry-cache';
 import { ProceduralGeometryProvider } from '../geometry/generators';
 import { MaterialRegistry } from '../materials/material-registry';
+import { BoxMesh } from '../scene/box-mesh';
+import { CombinedMesh } from '../scene/combined-mesh';
 import { SceneView } from '../scene/scene-view';
 import {
   fastenerChunkId,
@@ -92,12 +94,17 @@ function setup({ size = SIZE, maxLoadedParts = 100_000 } = {}) {
   /** Visible boxes and part batches. */
   const visible = () => {
     let boxes = 0;
-    let parts = 0;
+    let chunks = 0;
+    view.beforeDrawing();
     parent.traverse((object) => {
-      if (!(object instanceof InstancedMesh) || !object.visible) return;
-      if ((object as InstancedMesh).geometry.type === 'BoxGeometry') boxes += object.count;
-      else parts += object.count;
+      if (object instanceof BoxMesh && object.visible) boxes += object.geometry.instanceCount;
+      if (object instanceof CombinedMesh) chunks++;
     });
+    const shown = streamer.loadedChunks.filter(({ object }) => object.parent !== null);
+    expect(chunks).toBe(shown.length);
+    const parts = shown
+      .flatMap(({ batches }) => batches)
+      .reduce((sum, batch) => sum + batch.parts.length, 0);
     return { boxes, parts };
   };
   streamer.open(station.manifest());

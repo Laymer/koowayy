@@ -3,6 +3,7 @@ import { ProceduralGeometryProvider } from '../geometry/generators';
 import { MaterialRegistry } from '../materials/material-registry';
 import { jointChunk } from '../testing/joint-scene';
 import { ChunkView } from './chunk-view';
+import { InstanceBatch } from './instance-batch';
 
 describe('ChunkView', () => {
   it.each([
@@ -88,13 +89,15 @@ describe('ChunkView', () => {
       { ...chunk, chunk: { ...chunk.chunk, level: 'L4' } },
       { geometries, materials: new MaterialRegistry() },
     );
-    const retained = new Set(view.batches.flatMap((batch) => batch.retainedGeometries));
+    const geometriesOf = (batch: InstanceBatch) =>
+      batch.shapes.flatMap(({ geometries: all }) => all);
+    const retained = new Set(view.batches.flatMap(geometriesOf));
     // Two geometries for each of the five definitions.
     expect(retained.size).toBe(10);
     for (const batch of view.batches) {
       // Picking and culling use the bounds of the detailed geometry for both.
       const bounds = batch.detailedGeometries[0]?.boundingBox?.clone().expandByScalar(1e-6);
-      for (const { boundingBox } of batch.retainedGeometries) {
+      for (const { boundingBox } of geometriesOf(batch)) {
         expect(boundingBox && bounds?.containsBox(boundingBox)).toBe(true);
       }
       batch.updateDetail(() => 100);
