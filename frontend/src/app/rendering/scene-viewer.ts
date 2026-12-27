@@ -1,3 +1,4 @@
+import { EnergyTrails } from './energy-trails';
 import { Box3, BoxGeometry, InstancedMesh, MeshStandardMaterial, Raycaster } from 'three';
 import { toError } from '../shared/to-error';
 import { Bounds } from '../core/contracts/api';
@@ -86,6 +87,20 @@ export class SceneViewer {
   private readonly view: SceneView;
   private readonly streamer: SceneStreamer;
   private readonly pointer: PointerInput;
+  private trails: EnergyTrails | null = null;
+  energyFlow: unknown = null;
+
+  setEnergyFlow(fraction: number): void {
+    this.trails?.setPower(fraction);
+    this.engine.requestRender();
+  }
+
+  private clearTrails(): void {
+    this.trails?.dispose();
+    this.trails = null;
+    this.energyFlow = null;
+  }
+
   private loading: AbortController | null = null;
   private hovered: SceneHit | null = null;
   private selected: Selection | null = null;
@@ -120,6 +135,7 @@ export class SceneViewer {
         onFrame: () => {
           this.stream();
           this.updateHover();
+          if (this.trails?.update(performance.now(), options.animate)) this.engine.requestRender();
         },
       },
       backend,
@@ -168,6 +184,7 @@ export class SceneViewer {
 
   /** Takes the view out of the page and returns to the overview, ready to be shown again. */
   detach(): void {
+    this.setEnergyFlow(0);
     this.engine.detach();
     this.engine.rig.stop();
     this.pointer.reset();
@@ -293,6 +310,7 @@ export class SceneViewer {
   destroy(): void {
     this.lifetime.abort();
     this.loading?.abort();
+    this.clearTrails();
     this.sceneBounds = null;
     this.pointer.dispose();
     this.streamer.close();
@@ -310,6 +328,11 @@ export class SceneViewer {
       0,
     );
     this.revision = manifest.sceneRevision;
+    this.energyFlow =
+      manifest.rootAssemblies.find((a) => a.properties?.['energyFlow'])?.properties?.[
+        'energyFlow'
+      ] ?? null;
+    if (this.energyFlow) this.trails = new EnergyTrails(this.engine.content, this.energyFlow);
     this.streamer.open(manifest);
     rig.setRecommendedView(manifest.camera);
     this.engine.contentChanged(this.sceneBounds);
@@ -350,6 +373,7 @@ export class SceneViewer {
   }
 
   private close(): void {
+    this.clearTrails();
     this.sceneBounds = null;
     this.totalParts = 0;
     this.settled.length = 0;
