@@ -1,12 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Schemas } from '../../support/examples';
-import {
-  neighbouringBolts,
-  openDeployment,
-  password,
-  useDeployment,
-  username,
-} from '../../support/facility';
+import { openDeployment, password, useDeployment, username } from '../../support/facility';
 import { signIn } from '../../support/login';
 import {
   canvas,
@@ -46,12 +40,17 @@ test('open Mátra and inspect the cutaway, turbine, towers and cooling water pum
   expect(shown).toBeLessThan(nuclear.parts);
   const tree = page.getByRole('tree');
   const panel = page.getByRole('complementary', { name: 'Selected assembly' });
-  await expect(tree.getByRole('treeitem', { level: 1 })).toHaveCount(10);
+  await expect(tree.getByRole('treeitem', { level: 1 })).toHaveCount(11);
+  const codes = nuclear.manifest.rootAssemblies.map(({ code }) => code);
+  const units = Array.from({ length: 10 }, (_, i) => `UNIT-${String(i + 1).padStart(2, '0')}`);
+  expect(codes.sort()).toEqual(['GRID', ...units]);
   for (const path of [
-    ['NPP-100', 'CTN-101'],
-    ['NPP-400', 'TG-401'],
-    ['NPP-600', 'CT-601'],
-    ['NPP-700', 'CW-701', 'CW-701-P1'],
+    ['UNIT-01', 'NPP-100', 'CTN-101'],
+    ['UNIT-01', 'NPP-400', 'TG-401'],
+    ['UNIT-01', 'NPP-600', 'CT-601'],
+    ['UNIT-01', 'NPP-700', 'CW-701', 'CW-701-P1'],
+    ['UNIT-10', 'U10-NPP-400', 'U10-TG-401'],
+    ['GRID', 'TR-10'],
   ]) {
     let level: readonly Pick<Schemas['Assembly'], 'code' | 'id' | 'name'>[] =
       nuclear.manifest.rootAssemblies;
@@ -65,7 +64,8 @@ test('open Mátra and inspect the cutaway, turbine, towers and cooling water pum
         await expect(panel).toContainText(current.name);
         await expect(settled(page)).toBeVisible();
       } else {
-        await row.locator('.toggle').click();
+        if ((await row.getAttribute('aria-expanded')) !== 'true')
+          await row.locator('.toggle').click();
         level = await nuclear.get<Schemas['Assembly'][]>(`/assemblies?parentId=${current.id}`);
       }
     }
@@ -75,9 +75,16 @@ test('open Mátra and inspect the cutaway, turbine, towers and cooling water pum
 });
 
 test('hover adjacent cooling water bolts without fetching their properties', async ({ page }) => {
-  const { path, allParts } = await openDeployment(page, 'nuclear');
-  const pair = neighbouringBolts(await allParts(), 'CW-701-P1-DISCHARGE-CHECK-OUT-');
-  for (const bolt of pair) {
+  const { path, part } = await openDeployment(page, 'nuclear');
+  const inherited = await part('CW-701-P1-DISCHARGE-CHECK-OUT-B1');
+  const override = await part('CW-701-P1-DISCHARGE-CHECK-OUT-B2');
+  expect(override.definition).toEqual(inherited.definition);
+  expect(override.parentAssemblyId).toBe(inherited.parentAssemblyId);
+  expect(override.id).not.toBe(inherited.id);
+  expect(inherited.definition.code).toBe('PW-HB-M16');
+  expect(override.failureProbability.source).toBe('INSTANCE_OVERRIDE');
+  expect(override.failureProbability.percent).not.toBe(inherited.failureProbability.percent);
+  for (const bolt of [inherited, override]) {
     await page.goto(`${path}?part=${bolt.id}`);
     await expect(inspector(page)).toContainText(bolt.instanceCode);
     await expect(inspector(page)).toContainText(bolt.definition.name);
@@ -98,10 +105,9 @@ test('hover adjacent cooling water bolts without fetching their properties', asy
 test('follow the shared impeller from Mátra to Kőris and reload its address', async ({ page }) => {
   const nuclear = await openDeployment(page, 'nuclear');
   const station = await openDeployment(page, 'station');
-  const spare = (await nuclear.allParts()).find(
-    (part) => part.instanceCode === 'NMA-1001-IMPELLER',
-  );
-  if (!spare) throw new Error('Missing workshop impeller');
+  const spare = await nuclear.part('NMA-1001-IMPELLER');
+  const heatingSpare = await station.part('MA-701-IMPELLER');
+  expect(spare.definition.id).toBe(heatingSpare.definition.id);
   expect(spare.definition.code).toBe('EQ-IMPELLER-200');
   await page.goto(`${nuclear.path}?part=${spare.id}`);
   await expect(inspector(page)).toContainText(spare.instanceCode);
@@ -111,17 +117,21 @@ test('follow the shared impeller from Mátra to Kőris and reload its address', 
   const occurrences = page.locator('kw-occurrence-list li');
   const here = occurrences.filter({ hasText: nuclear.plant.name });
   await expect(here.filter({ hasText: spare.instanceCode })).toHaveCount(1);
-  // The workshop spare is the final Mátra impeller on page one. The five
-  // Kőris impellers follow on page two in the shared catalogue.
-  await page
-    .getByRole('navigation', { name: 'Occurrence pages' })
-    .getByRole('button', { name: 'Next' })
-    .click();
+  // Each unit contributes 24 pumps and its workshop spare. Kőris follows the ten units.
+  const navigation = page.getByRole('navigation', { name: 'Occurrence pages' });
+  for (let first = 1; first <= 250; first += 25) {
+    await expect(navigation).toContainText(`${first}–${first + 24}`);
+    await navigation.getByRole('button', { name: 'Next' }).click();
+  }
+  await expect(navigation).toContainText('251–255');
   const there = occurrences.filter({ hasText: station.plant.name });
-  const link = there.getByRole('link', { name: 'Show MA-701-IMPELLER in 3D' });
-  const address = await link.getAttribute('href');
-  if (!address) throw new Error('Missing Kőris occurrence address');
-  expect(address).toMatch(new RegExp(`^${station.path}\\?part=[0-9a-f-]+$`));
+  await expect(there).toHaveCount(5);
+  const link = there.getByRole('link', {
+    name: `Show MA-701-IMPELLER in 3D at ${station.plant.name}`,
+    exact: true,
+  });
+  const address = `${station.path}?part=${heatingSpare.id}`;
+  await expect(link).toHaveAttribute('href', address);
   await link.click();
   await expect.poll(released).toBe(true);
   for (const reload of [false, true]) {
@@ -209,4 +219,74 @@ test('recover the graphics context and release the Mátra scene on logout', asyn
   } finally {
     await guest.close();
   }
+});
+
+test('generation drives the grid, ramps down and resets on a facility switch', async ({ page }) => {
+  const nuclear = await openDeployment(page, 'nuclear');
+  const station = await openDeployment(page, 'station');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto(nuclear.path);
+  await expect(settled(page)).toBeVisible();
+  const panel = page.getByRole('region', { name: 'Energy flow simulation' });
+  const power = panel.getByRole('switch', { name: 'Power generation' });
+  const output = panel.getByTestId('net-output');
+  const energy = panel.getByTestId('session-energy');
+  const expand = panel.getByRole('button', { name: 'Expand energy flow' });
+  await expect(power).not.toBeChecked();
+  await expand.click();
+  await expect(output).toHaveText('0.00 GW');
+  await expect(energy).toHaveText('0.0000 GWh');
+  await expect(panel.getByRole('img')).toHaveAccessibleName(
+    '10 units feed generators connected to the grid',
+  );
+  const pulses = panel.locator('.pulses');
+  await expect(pulses).toHaveCount(0);
+
+  // The scene must change independently of the meter and SVG overlaid on it.
+  const scene = () =>
+    canvas(page).screenshot({
+      style: 'kw-energy-flow,.tooltip,.status {visibility:hidden!important}',
+    });
+  await page.waitForLoadState('networkidle');
+  const offline = await scene();
+  await power.click();
+  await expect(power).toBeChecked();
+  await expect(output).toHaveText('20.00 GW', { timeout: 15_000 });
+  await expect(pulses.locator('path')).toHaveCount(11);
+  await expect
+    .poll(() =>
+      pulses.evaluate((g) =>
+        g.getAnimations().some((animation) => animation.playState === 'running'),
+      ),
+    )
+    .toBe(true);
+  await expect.poll(async () => (await scene()).equals(offline)).toBe(false);
+  const online = await scene();
+  await expect.poll(async () => (await scene()).equals(online)).toBe(false);
+  const initial = parseFloat(await energy.innerText());
+  expect(initial).toBeGreaterThan(0);
+  await expect.poll(async () => parseFloat(await energy.innerText())).toBeGreaterThan(initial);
+  await panel.getByRole('button', { name: 'Collapse energy flow' }).click();
+  await expect(output).toBeHidden();
+  await expect(power).toBeChecked();
+  await expand.click();
+  await power.click();
+  await expect(output).toHaveText('0.00 GW', { timeout: 15_000 });
+  await expect(power).not.toBeChecked();
+  await expect(pulses).toHaveCount(0);
+  await expect.poll(async () => (await scene()).equals(offline)).toBe(true);
+  expect(parseFloat(await energy.innerText())).toBeGreaterThan(initial);
+
+  await power.click();
+  await expect(pulses).toBeVisible();
+  const facilities = page.getByRole('link', { name: 'Facilities' });
+  await facilities.click();
+  await openCard(page, station);
+  await expect(settled(page)).toBeVisible();
+  await expect(panel).toBeHidden();
+  await facilities.click();
+  await openCard(page, nuclear);
+  await expect(power).not.toBeChecked();
+  await expand.click();
+  await expect(energy).toHaveText('0.0000 GWh');
 });

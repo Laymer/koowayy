@@ -6,3 +6,4 @@ export function identifyFixture(plants: readonly {
   partCount: number;
   assemblyCount: number;
 }[]): 'joint' | 'station' | 'nuclear' | 'demo' | 'stress';
+export function seedUuid(kind: 'instance' | 'assembly', code: string, plant?: string): string;

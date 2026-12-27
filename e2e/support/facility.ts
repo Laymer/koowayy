@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { identifyFixture } from '../../scripts/fixture.mjs';
+import { identifyFixture, seedUuid } from '../../scripts/fixture.mjs';
 import type { Schemas } from './examples';
 
 /** Password of the account on a running deployment. Integrated tests are skipped without it. */
@@ -52,7 +52,14 @@ export async function openDeployment(page: Page, fixture: FixtureName, { require
     parts,
     path: `/plants/${plant.id}`,
     get: <T>(url: string) => getJson<T>(page, `${api}${url}`),
-    /** All parts of the facility, read from the same chunks that the viewer uses. */
+    /** Direct lookups keep the full campus out of browser test memory. */
+    part: async (instanceCode: string) => {
+      const id = seedUuid('instance', instanceCode, plant.code);
+      const part = await getJson<Schemas['Part']>(page, `${api}/parts/${id}`);
+      expect(part).toMatchObject({ id, instanceCode, plantId: plant.id });
+      return part;
+    },
+    /** For small fixtures only. Read the same chunks that the viewer uses. */
     allParts: async (): Promise<Part[]> => {
       const all: Part[] = [];
       let level = manifest.rootChunks;
@@ -76,10 +83,8 @@ export async function openDeployment(page: Page, fixture: FixtureName, { require
 }
 
 /** Two identical neighbours on the same flange, one with an individual override. */
-export function neighbouringBolts(parts: readonly Part[], prefix = ''): [Part, Part] {
-  const bolts = parts.filter(
-    (part) => part.definition.code === 'PW-HB-M16' && part.instanceCode.startsWith(prefix),
-  );
+export function neighbouringBolts(parts: readonly Part[]): [Part, Part] {
+  const bolts = parts.filter((part) => part.definition.code === 'PW-HB-M16');
   for (const bolt of bolts) {
     if (bolt.failureProbability.source !== 'INSTANCE_OVERRIDE') continue;
     const neighbour = bolts.find(
@@ -91,5 +96,5 @@ export function neighbouringBolts(parts: readonly Part[], prefix = ''): [Part, P
     );
     if (neighbour) return [bolt, neighbour];
   }
-  throw new Error(`No neighbouring bolts with different probabilities under ${prefix}`);
+  throw new Error('No neighbouring bolts with different probabilities');
 }

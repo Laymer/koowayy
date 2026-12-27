@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { hash } from 'node:crypto';
 
 const identities = new Map([
   ['joint', ['DN100 joint fixture', 35]],
@@ -7,7 +8,7 @@ const identities = new Map([
 ]);
 
 // Freeze the published inventory independently of the seed implementation.
-export const nuclearParts = 18028;
+export const nuclearParts = 181524;
 
 function identifyPlant({ id, code, name, description, partCount, assemblyCount }) {
   if (code === 'MNP-001') {
@@ -15,7 +16,7 @@ function identifyPlant({ id, code, name, description, partCount, assemblyCount }
     assert.equal(name, 'Mátra Nuclear Power Station');
     assert.equal(description, 'Illustrative nuclear power station with a cutaway containment building');
     assert.equal(partCount, nuclearParts);
-    assert.equal(assemblyCount, 1107);
+    assert.equal(assemblyCount, 11113);
     return 'nuclear';
   }
   // These installations deliberately reuse the same plant ID. Match the seed
@@ -50,4 +51,14 @@ export function verifyBrowserBenchmark(plants, expected, code) {
   const plant = plants.find(p => p.code === code);
   assert(plant, 'Set BENCH_PLANT to an installed plant code');
   return plant;
+}
+
+// Match the Java SeedIds namespace so a browser can inspect one instance without
+// materializing the rest of the facility.
+export function seedUuid(kind, code, plant = 'KDH-001') {
+  const bytes = hash('md5', 'koowayy/' + kind + '/' + plant + '/' + code, 'buffer');
+  bytes[6] = (bytes[6] & 0x0f) | 0x30;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString('hex');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
 }
