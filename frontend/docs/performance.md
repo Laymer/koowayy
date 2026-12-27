@@ -1,15 +1,12 @@
 # Performance results
 
-The first part compares each step with the shortest time that is possible for it. The second part is
-the benchmark that the plan asks for.
+## Viewer timings and hardware references
 
-## How close each step is to its limit
-
-[`e2e/limits.mjs`](../../e2e/README.md#limits) measures a step and, in the same browser, its lower
-limit. All times are medians in milliseconds from 26 December 2026, station / stress facility, on the
+[`e2e/limits.mjs`](../../e2e/README.md#limits) compares each action with a reference on
+the same browser and machine. All times are medians in milliseconds from 26 December 2026, station / stress facility, on the
 computer described below. "Before" is version `3744812`.
 
-| Step                                    |    Before |       Now | Lower limit | What sets the limit                              |
+| Step                                    |    Before |       Now |   Reference | How the reference was measured                              |
 | --------------------------------------- | --------: | --------: | ----------: | ------------------------------------------------ |
 | Open a facility from the list           | 626 / 346 |   21 / 15 |           8 | A click waits half a frame for the next picture  |
 | Open it again                           | 318 / 282 |   14 / 14 |           8 | The same                                         |
@@ -70,8 +67,8 @@ facility. "Before" is version `3744812`.
 | Signed-in user, for comparing | 0.45 / 0.45 | 0.46 / 0.44 |        0.20 |
 
 - The last request is the smallest one that the server can answer. It checks
-  the session and needs no database. Every other request asks the database at least once whether the
-  data may be shown and is still current, which takes another 0.2 ms.
+  the session and needs no database. The measured plant, catalogue and model API calls check the database
+  for current data. A round trip took about 0.2 ms. Static files are served separately.
 - The first level of the stress tree improved from 31.0 to 0.78 ms (39.7×).
   Reaching 1,000× from the same baseline would require 0.031 ms. The loopback reference took
   0.20 ms for the same byte count, about 6.5 times that target. This comparison applies to the

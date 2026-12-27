@@ -8,8 +8,8 @@ Run `npm ci` in `frontend` and `e2e`, and `npx playwright install chromium` firs
 | `npm run test:browsers`   | Signing in and the catalogue in Firefox and WebKit              |
 | `npm run test:visual`     | Approved pictures of the 3D view, see below                     |
 | `node benchmark.mjs`      | Speed of the 3D view on graphics hardware, see below            |
-| `node limits.mjs`         | How far each step is from its shortest possible time, see below |
-| `node request-limits.mjs` | The same for each request to the server, see below              |
+| `node limits.mjs`         | Viewer actions compared with local reference timings            |
+| `node request-limits.mjs` | Application requests compared with loopback responses              |
 | `npm run typecheck`       | Types of the tests                                              |
 
 ## Against a deployment
@@ -116,14 +116,14 @@ contain the password.
 ## Limits
 
 `limits.mjs` takes about 40 seconds and needs the same variables and hardware as the benchmark. It
-measures how long opening, turning and pointing take, and the shortest time that is possible for each
-step in the same browser:
+compares opening, turning and pointing with reference timings in the same browser.
 
-- **Opening** ends when the graphics card has finished the first picture with the complete overview. Its
-  lower limit is an empty page with the same graphics context and shaders, or half a frame if the 3D view
-  is ready before the click.
-- **Turning and pointing** cannot be faster than the display. "Frame without display limit" switches
-  that limit off and compares the viewer with an empty picture. This value varies by a quarter.
+- **Opening** ends when the graphics card finishes the first picture of the complete overview.
+  The reference uses an empty page with the same graphics context and shaders, or half a frame
+  if the 3D view is ready before the click.
+- **Turning and pointing** depend on the refresh rate. With uniformly timed input, the average
+  wait for the next picture is half a frame. "Frame without display limit" switches off the
+  display cap and compares the viewer with an empty picture.
 
 `BENCH_PLANT=MNP-001 node request-limits.mjs` needs no graphics card. On deployments
 with multiple plants, specify the plant code. Use a disposable deployment since the

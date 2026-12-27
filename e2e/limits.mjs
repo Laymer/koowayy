@@ -1,4 +1,4 @@
-// Shows how far each action of the viewer is from the lowest time that is possible here.
+// Compare viewer actions with reference timings on the same browser and hardware.
 // Usage: BENCH_FIXTURE=demo BENCH_PLANT=MNP-001 E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD=... node limits.mjs
 // See frontend/docs/performance.md for the meaning of the results.
 import { launchHardwareBrowser } from './support/hardware-browser.mjs';
@@ -15,7 +15,7 @@ const OPENINGS = 9;
 const HOVERS = 80;
 /** Time for the list of facilities to prepare the 3D view, as while somebody reads it. */
 const READING_MS = 700;
-const GOAL = 100;
+const GOAL = 1000;
 
 const median = (values) => {
   if (values.length < 5) throw new Error(`Only ${values.length} samples`);
@@ -364,9 +364,9 @@ const ms = (value) => `${value.toFixed(value < 1 ? 3 : 1)} ms`;
 const row = (now, floor, limit) => ({
   now: ms(now),
   [`needed for ${GOAL}x`]: ms(now / GOAL),
-  'lowest possible': ms(floor),
-  'most possible': `${Math.max(1, now / floor).toFixed(1)}x`,
-  'limited by': limit,
+  reference: ms(floor),
+  'time / reference': `${(now / floor).toFixed(1)}x`,
+  'reference measurement': limit,
 });
 const frame = 1000 / measured.orbit.fps;
 // Input arrives at any time between two frames, so the average wait is half a frame.
@@ -387,7 +387,7 @@ console.table({
     measured.smallest + measured.bare,
     'one request, 3D context and shaders',
   ),
-  'Largest scene request': row(measured.chunk, measured.smallest, 'smallest possible request'),
+  'Largest scene request': row(measured.chunk, measured.smallest, 'favicon request'),
 });
 console.log(
   `Of a frame, the page works ${ms(median(measured.orbit.cpu))} and the graphics card ` +
