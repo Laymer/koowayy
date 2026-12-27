@@ -9,7 +9,12 @@ import {
   Vector3,
 } from 'three';
 
-type Segment = { start: Vector3; end: Vector3; length: number; count: number };
+interface Segment {
+  start: Vector3;
+  end: Vector3;
+  length: number;
+  count: number;
+}
 function validPoint(point: unknown): point is [number, number, number] {
   return Array.isArray(point) && point.length === 3 && point.every(Number.isFinite);
 }
@@ -25,7 +30,7 @@ export class EnergyTrails {
   private distance = 0;
   private lastTime = 0;
   constructor(container: Group, metadata: unknown) {
-    const paths = (metadata as { paths?: unknown })?.paths;
+    const paths = (metadata as { paths?: unknown } | null)?.paths;
     const vertices: Vector3[] = [];
     const edges = new Set<string>();
     let total = 0;
