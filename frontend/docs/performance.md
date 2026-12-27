@@ -1,28 +1,27 @@
 # Performance results
 
-The first part compares each step with the shortest time that is possible for it. The second part is
-the benchmark that the plan asks for.
+See the [linked Mátra delivery comparison](../../docs/evidence/p11-delivery/README.md)
+for the three-site deployment, the 1,000× target and per-request measurements.
 
-## How close each step is to its limit
+## Viewer timings and hardware references
 
-[`e2e/limits.mjs`](../../e2e/README.md#limits) measures a step and, in the same browser, its lower
-limit. All times are medians in milliseconds from 26 December 2026, station / stress facility, on the
+[`e2e/limits.mjs`](../../e2e/README.md#limits) compares each action with a reference on
+the same browser and machine. All times are medians in milliseconds from 26 December 2026, station / stress facility, on the
 computer described below. "Before" is version `3744812`.
 
-| Step                                    |    Before |       Now | Lower limit | What sets the limit                              |
-| --------------------------------------- | --------: | --------: | ----------: | ------------------------------------------------ |
-| Open a facility from the list           | 626 / 346 |   21 / 15 |           8 | A click waits half a frame for the next picture  |
-| Open it again                           | 318 / 282 |   14 / 14 |           8 | The same                                         |
-| Open it by its address                  | 439 / 416 | 222 / 205 |         110 | One request, a graphics context and two shaders  |
-| The same as first page of a new browser |   945 / – |   783 / – |         464 | The same, with the start of the graphics process |
-| Frame while turning                     |      16.7 |      16.7 |        16.6 | The display shows 60 pictures per second         |
-| Pointing until the tooltip              |       8.2 |       8.3 |         8.3 | The next picture                                 |
+| Step                                    |    Before |       Now | Reference | How the reference was measured                   |
+| --------------------------------------- | --------: | --------: | --------: | ------------------------------------------------ |
+| Open a facility from the list           | 626 / 346 |   21 / 15 |         8 | A click waits half a frame for the next picture  |
+| Open it again                           | 318 / 282 |   14 / 14 |         8 | The same                                         |
+| Open it by its address                  | 439 / 416 | 222 / 205 |       110 | One request, a graphics context and two shaders  |
+| The same as first page of a new browser |   945 / – |   783 / – |       464 | The same, with the start of the graphics process |
+| Frame while turning                     |      16.7 |      16.7 |      16.6 | The display shows 60 pictures per second         |
+| Pointing until the tooltip              |       8.2 |       8.3 |       8.3 | The next picture                                 |
 
-- **A factor of 100 is impossible for every step.** From the list it would need 6 ms, but the display
-  shows a picture only every 16.7 ms. Turning and pointing have reached this limit already.
-- **The lower limits are measured, not estimated.** For an address, the script opens an empty page that
-  creates the same graphics context, compiles the same two shaders and draws two triangles. Whatever
-  the program does, it cannot be faster than this page.
+- At 60 Hz a new picture can appear every 16.7 ms. A 1,000× increase in visible frame rate
+  would require a 60,000 Hz display. A single input can still arrive just before a refresh.
+- The reference page creates the same graphics context, compiles the same two shaders and draws
+  two triangles. Its timings describe this browser and hardware. Other rendering paths may differ.
 - **The rest of the time by address** is the work of the page on one processor core: reading 1.1 MB of
   program code, starting Angular, creating 116 shapes and the first frames. No single part of it takes
   more than about 40 ms.
@@ -49,6 +48,67 @@ The reflections add 14 KB to the compressed program.
 - Naming all 13 files and requests in the page: 9 ms slower with network delay, because a browser opens
   only six connections.
 - Compiling all shaders at once, or the reflections only when they are needed: no difference.
+
+## Requests to the server
+
+[`e2e/request-limits.mjs`](../../e2e/README.md#limits) compares every request with a bare server that
+sends the same number of bytes. Medians in milliseconds from 26 December 2026, station / stress
+facility. "Before" is version `3744812`.
+
+| Request                       |      Before |         Now | Loopback |
+| ----------------------------- | ----------: | ----------: | -------: |
+| Main program                  |   8.4 / 8.3 | 0.55 / 0.53 |     0.25 |
+| Three.js, 734 KB              |        16.0 | 0.57 / 0.57 |     0.24 |
+| Parts tree, first level       |  3.3 / 31.0 | 0.79 / 0.78 |     0.20 |
+| Parts tree, second level      |  2.5 / 14.5 | 0.79 / 0.89 |     0.20 |
+| Largest scene chunk           |   3.7 / 2.9 | 0.64 / 0.63 |     0.21 |
+| Facilities                    |   1.0 / 4.4 | 0.71 / 0.68 |     0.20 |
+| One part                      |   1.4 / 1.4 | 0.73 / 0.71 |     0.20 |
+| Occurrences of a component    |   1.8 / 3.6 | 0.86 / 1.08 |     0.20 |
+| Scene manifest                |   0.8 / 0.8 | 0.62 / 0.61 |     0.20 |
+| 3D model, 232 KB, now 52 KB   |         0.8 |        0.65 |     0.21 |
+| Signed-in user, for comparing | 0.45 / 0.45 | 0.46 / 0.44 |     0.20 |
+
+- The last request is the smallest one that the server can answer. It checks
+  the session and needs no database. The measured plant, catalogue and model API calls check the database
+  for current data. A round trip took about 0.2 ms. Static files are served separately.
+- The first level of the stress tree improved from 31.0 to 0.78 ms (39.7×).
+  Reaching 1,000× from the same baseline would require 0.031 ms. The loopback reference took
+  0.20 ms for the same byte count, about 6.5 times that target. This comparison applies to the
+  measured client and transport. The loopback timings are empirical and can vary with load.
+- These historical medians predate the change to isolate the loopback server from application
+  cookies. Current throughput includes outstanding requests through completion.
+- Searching the component list takes 1.4 / 1.0 ms, because it compares the text of every component.
+
+| Change                                                               | Effect                              |
+| -------------------------------------------------------------------- | ----------------------------------- |
+| Program files are compressed by the build, not for every request     | 8.4 → 0.55 ms, 12 % fewer bytes     |
+| Browsers keep program files, whose names change with their content   | 317 KB less for every further visit |
+| Compressed scene data stays in memory while its revision is current  | 3.7 → 0.64 ms                       |
+| Totals come from the published summary instead of counting all parts | 31 → 1.3 ms                         |
+| One query for each request of the tree instead of two or three       | 1.3 → 0.8 ms                        |
+| The database keeps the number of occurrences of every component      | 3.6 → 1.08 ms                       |
+| Models are sent compressed                                           | 232 → 52 KB                         |
+
+Not used: Brotli for scene data, for which Java has no compressor, and virtual threads, which only help
+with far more simultaneous requests.
+
+## Start of the server
+
+| Step                                             | Before |   Now |
+| ------------------------------------------------ | -----: | ----: |
+| Web application until its first answer           |  2.4 s | 1.1 s |
+| The same with two processors and 1 GiB of memory |  3.6 s | 1.9 s |
+| `docker compose up --wait`, existing station     | 13.5 s | 5.8 s |
+| `docker compose up --wait`, first installation   | 14.7 s | 7.3 s |
+
+- **Classes** are loaded and linked while the image is built (0.9 s). The image grows from 665 to 751 MB.
+- **Bean definitions** of Spring are prepared as well (0.3 s).
+- **Docker** checks a starting container every 200 ms instead of every 3 to 5 seconds.
+- **The rest** is creating the objects of the application, connecting to the database and starting the
+  web server. A Java program that only opens a port takes 30 ms.
+- **No measurable difference:** another garbage collector, less logging, and sending requests while the
+  image is prepared.
 
 ## Drawing a picture
 

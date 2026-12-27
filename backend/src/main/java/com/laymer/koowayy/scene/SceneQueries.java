@@ -1,6 +1,8 @@
 package com.laymer.koowayy.scene;
 
+import com.laymer.koowayy.delivery.CompressedAnswers;
 import com.laymer.koowayy.scene.SceneMath.Bounds;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -8,7 +10,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Repository
@@ -17,6 +18,15 @@ class SceneQueries {
 
   record Location(UUID plantId, UUID partId, List<AssemblyRef> assemblyPath, Bounds bounds) {}
 
+  /** A database that was set up again can repeat a revision, but not its time. */
+  private record Publication(long revision, OffsetDateTime time) {}
+
+  private record ManifestKey(UUID plant, Publication current) {}
+
+  private record ChunkKey(UUID plant, Publication current, UUID chunk, long revision) {}
+
+  // All facilities share a 32 MiB LRU cache for compressed manifests and chunks.
+  private final CompressedAnswers answers = new CompressedAnswers(32L << 20);
   private final JdbcClient jdbc;
   private final ObjectMapper json;
 
@@ -25,7 +35,30 @@ class SceneQueries {
     this.json = json;
   }
 
-  JsonNode manifest(UUID plant) {
+  /** The manifest as compressed JSON. */
+  byte[] manifest(UUID plant) {
+    return answers.get(new ManifestKey(plant, current(plant)), () -> readManifest(plant));
+  }
+
+  /** The chunk as compressed JSON. */
+  byte[] chunk(UUID plant, UUID chunk, long revision) {
+    return answers.get(
+        new ChunkKey(plant, current(plant), chunk, revision),
+        () -> readChunk(plant, chunk, revision));
+  }
+
+  /** Every request asks for this, so that a new publication takes effect at once. */
+  private Publication current(UUID plant) {
+    return jdbc.sql("SELECT scene_revision, updated_at FROM plant WHERE id = ?")
+        .param(plant)
+        .query((row, index) ->
+            new Publication(
+                row.getLong("scene_revision"), row.getObject("updated_at", OffsetDateTime.class)))
+        .optional()
+        .orElseThrow(SceneQueries::notFound);
+  }
+
+  private byte[] readManifest(UUID plant) {
     return jdbc.sql(
             """
             SELECT m.payload FROM plant p
@@ -33,12 +66,12 @@ class SceneQueries {
             WHERE p.id = ?
             """)
         .param(plant)
-        .query((row, index) -> json.readTree(row.getString("payload")))
+        .query((row, index) -> compact(row.getString("payload")))
         .optional()
         .orElseThrow(SceneQueries::notFound);
   }
 
-  JsonNode chunk(UUID plant, UUID chunk, long revision) {
+  private byte[] readChunk(UUID plant, UUID chunk, long revision) {
     // Check revision and fetch in one snapshot. A stale request still gets 409 if the
     // requested chunk was removed entirely during the rebuild.
     return jdbc.sql(
@@ -57,10 +90,15 @@ class SceneQueries {
           if (payload == null) {
             throw notFound();
           }
-          return json.readTree(payload);
+          return compact(payload);
         })
         .optional()
         .orElseThrow(SceneQueries::notFound);
+  }
+
+  /** PostgreSQL puts a space after every colon and comma. */
+  private byte[] compact(String payload) {
+    return json.writeValueAsBytes(json.readTree(payload));
   }
 
   Location location(UUID plant, UUID part) {

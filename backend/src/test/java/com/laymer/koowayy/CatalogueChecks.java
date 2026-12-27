@@ -24,6 +24,16 @@ record CatalogueChecks(URI api, ObjectMapper json, HttpClient browser) {
     var joint = get(path + "/assemblies?parentId=" + root.get("id").asString()).get(0);
     assertThat(joint.get("descendantPartCount").asInt()).isEqualTo(35);
     assertThat(get(path + "/assemblies/" + joint.get("id").asString())).isEqualTo(joint);
+    assertThat(get(path + "/assemblies?parentId=" + joint.get("id").asString()).size()).isZero();
+    for (String missing :
+        new String[] {
+          path + "/assemblies?parentId=" + UUID.randomUUID(),
+          path + "/assemblies/" + UUID.randomUUID(),
+          path + "/parts/" + UUID.randomUUID(),
+          "plants/" + UUID.randomUUID() + "/assemblies"
+        }) {
+      response(missing, 404);
+    }
     assertThat(get("catalogue/categories").size()).isPositive();
     var finishes = new HashSet<String>();
     for (var material : get("catalogue/materials")) {

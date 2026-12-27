@@ -26,6 +26,7 @@ class ArchitectureTest {
           "authorization",
           "bootstrap",
           "catalogue",
+          "delivery",
           "geometry",
           "plant",
           "reliability",
@@ -78,8 +79,10 @@ class ArchitectureTest {
               || source.equals("authorization.SecurityConfiguration")
                   && target.equals("bootstrap.ShellController");
       case "bootstrap" -> to.equals("geometry") || to.equals("scene");
-      case "plant", "scene" -> to.equals("catalogue") || to.equals("reliability");
+      case "plant" -> to.equals("catalogue") || to.equals("reliability");
+      case "scene" -> to.equals("catalogue") || to.equals("reliability") || to.equals("delivery");
       case "catalogue" -> to.equals("reliability");
+      case "asset" -> to.equals("delivery");
       default -> false;
     };
   }
