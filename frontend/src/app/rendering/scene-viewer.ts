@@ -334,7 +334,7 @@ export class SceneViewer {
       ] ?? null;
     if (this.energyFlow) this.trails = new EnergyTrails(this.engine.content, this.energyFlow);
     this.streamer.open(manifest);
-    rig.setRecommendedView(manifest.camera);
+    rig.setRecommendedView(manifest.camera, this.energyFlow ? 1.65 : 1);
     this.engine.contentChanged(this.sceneBounds);
     // Keep the camera when the scene is loaded again because it changed.
     if (!this.positioned) rig.showOverview(false);

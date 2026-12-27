@@ -38,6 +38,8 @@ export class CameraRig {
   private scene = new Sphere(new Vector3(), 1);
   private overview = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
   private recommended: RecommendedView | null = null;
+  private referenceAspect = 1;
+  private atOverview = false;
   private transition: Transition | null = null;
 
   /** @param onChange called whenever a new frame is needed */
@@ -69,11 +71,14 @@ export class CameraRig {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.updateMaxDistance();
+    // Keep a panorama framed as panels open, without undoing a user's focus, pan or orbit.
+    if (this.referenceAspect > 1 && this.atOverview) this.showOverview(false);
   }
 
-  /** Sets the view that showOverview() returns to. Without one it fits the scene bounds. */
-  setRecommendedView(view: RecommendedView): void {
+  /** The reference aspect is the narrowest view that fits the recommendation without backing up. */
+  setRecommendedView(view: RecommendedView, referenceAspect = 1): void {
     this.recommended = view;
+    this.referenceAspect = referenceAspect;
     this.camera.fov = view.verticalFovDegrees;
     this.camera.updateProjectionMatrix();
     this.updateMaxDistance();
@@ -85,11 +90,13 @@ export class CameraRig {
       return;
     }
     const target = toVector(this.recommended.target);
+    this.atOverview = true;
     this.moveTo(target.clone().add(this.recommendedOffset(this.recommended)), target, animate);
   }
 
   frame(bounds: Box3, { direction, animate = true }: FrameOptions = {}): void {
     if (bounds.isEmpty()) return;
+    this.atOverview = false;
     const sphere = boundingSphere(bounds);
     const viewDirection = (
       direction?.clone() ?? this.camera.position.clone().sub(this.controls.target)
@@ -151,7 +158,8 @@ export class CameraRig {
 
   /** The recommendation assumes a landscape view, so move back when the view is narrower. */
   private recommendedOffset({ position, target }: RecommendedView): Vector3 {
-    return toVector(position).sub(toVector(target)).divideScalar(Math.min(this.camera.aspect, 1));
+    const scale = Math.max(1, this.referenceAspect / this.camera.aspect);
+    return toVector(position).sub(toVector(target)).multiplyScalar(scale);
   }
 
   private moveTo(toPosition: Vector3, toTarget: Vector3, animate: boolean): void {
@@ -173,6 +181,7 @@ export class CameraRig {
   }
 
   private readonly cancelTransition = (): void => {
+    this.atOverview = false;
     this.transition = null;
   };
 }

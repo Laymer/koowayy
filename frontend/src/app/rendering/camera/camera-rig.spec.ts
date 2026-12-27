@@ -136,6 +136,37 @@ describe('CameraRig', () => {
     rig.dispose();
   });
 
+  it('refits panoramic overviews on resize without changing the user’s camera', () => {
+    const { rig } = setup();
+    const view = {
+      position: { x: 0, y: 5, z: 100 },
+      target: { x: 0, y: 5, z: 0 },
+      verticalFovDegrees: 55,
+    };
+    rig.setRecommendedView(view, 1.65);
+    rig.showOverview(false);
+    expect(rig.camera.position.z).toBeCloseTo(100);
+    rig.resize(600, 600);
+    expect(rig.camera.position.z).toBeCloseTo(165);
+    rig.resize(400, 800);
+    expect(rig.camera.position.z).toBeCloseTo(330);
+    rig.controls.dispatchEvent({ type: 'start' });
+    rig.camera.position.x = 23;
+    rig.resize(1600, 900);
+    expect(rig.camera.position.x).toBe(23);
+    rig.showOverview(false);
+    expect(rig.camera.position.z).toBeCloseTo(100);
+    rig.frame(box(new Vector3(1, 0, 0), 0.1), { animate: false });
+    const focused = rig.camera.position.clone();
+    rig.resize(600, 600);
+    expect(rig.camera.position).toEqual(focused);
+
+    rig.setRecommendedView(view);
+    rig.showOverview(false);
+    expect(rig.camera.position.z).toBeCloseTo(100);
+    rig.dispose();
+  });
+
   it('returns to the recommended view, further away in a narrow view', () => {
     const { rig } = setup();
     rig.setRecommendedView({

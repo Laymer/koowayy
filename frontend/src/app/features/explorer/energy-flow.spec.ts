@@ -96,6 +96,19 @@ describe('EnergyFlow', () => {
     expect(read('session-energy')).toBe('0.0278 GWh');
   });
 
+  it('keeps the switch available when a small window starts with the diagram collapsed', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const { power, collapse, tick, read } = setup();
+    expect(collapse.getAttribute('aria-expanded')).toBe('false');
+    power.click();
+    tick(2000);
+    expect(power.getAttribute('aria-checked')).toBe('true');
+    expect(read('net-output')).toBeUndefined();
+    collapse.click();
+    tick(0);
+    expect(read('net-output')).toBe('10.00 GW');
+  });
+
   it('keeps measuring while collapsed and stops on departure', () => {
     const { fixture, power, collapse, tick, read, fractions } = setup();
     power.click();

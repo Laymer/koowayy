@@ -53,6 +53,10 @@ size afterwards costs about 10 ms, so the page reserves the space of texts that 
 
 ## Loading by distance
 
+The panoramic overview for a generation site fits a 1.65 aspect ratio. A narrower canvas moves
+the camera back until the whole site fits. Once the user navigates or focuses an object, resizing
+preserves that camera until they press Home. Other facilities keep the square reference framing.
+
 Each assembly starts as a box. A chunk replaces the box when the assembly is in view and looks large
 enough: 120 CSS pixels for a system, 180 for an assembly inside it. Fasteners appear when they are
 larger than 8 pixels. The box stays until its replacement is complete, and it returns when the
