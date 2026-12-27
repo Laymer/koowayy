@@ -13,7 +13,7 @@ final class NuclearServices {
     Maintenance.frame(s, "NMA-1001", 1800, 800, 900);
     s.part("NMA-1001", "IMPELLER", Equipment.impeller(), at(-300, 900, 0));
     Pipework.joint(s, "NMA-1001", "NM-JOINT", at(300, 945, 0));
-    Maintenance.stand(s, WORKSHOP, "NMA-1002", -10100);
+    Maintenance.stand(s, WORKSHOP, "NMA-1002", -13400);
     Maintenance.rack(s, WORKSHOP, "NMA-1003", -14500);
     Maintenance.rack(s, WORKSHOP, "NMA-1004", -8250);
     for (int i = 0; i < 6; i++) {
