@@ -1,3 +1,4 @@
+import { map } from 'rxjs';
 import { SceneChunk } from '../../core/contracts/api';
 import { ApiClient } from '../../core/http/api-client';
 import { ApiError } from '../../core/http/api-error';
@@ -58,37 +59,34 @@ async function send(api: ApiClient, plantId: string, revision: number, members: 
     };
   });
   try {
-    const ids = active.map(({ id }) => id);
-    const chunks =
-      ids.length === 1
-        ? [
-            await sceneRequest(
-              () =>
-                api.get('/plants/{id}/scene/chunks/{chunkId}', {
-                  path: { id: plantId, chunkId: first.id },
-                  query: { revision },
-                }),
-              controller.signal,
-            ),
-          ]
-        : await sceneRequest(
-            () =>
-              api.get('/plants/{id}/scene/chunks', {
-                path: { id: plantId },
-                query: { revision, chunkId: ids },
-              }),
-            controller.signal,
-          );
-
+    // Slots are also shared with models and manifests. The camera may have
+    // changed while queued. Freeze the response order only at actual dispatch.
+    let sent = active;
+    const chunks = await sceneRequest(() => {
+      sent = active.filter(({ signal }) => !signal.aborted);
+      const only = sent[0];
+      if (sent.length === 1 && only) {
+        return api
+          .get('/plants/{id}/scene/chunks/{chunkId}', {
+            path: { id: plantId, chunkId: only.id },
+            query: { revision },
+          })
+          .pipe(map((chunk) => [chunk]));
+      }
+      return api.get('/plants/{id}/scene/chunks', {
+        path: { id: plantId },
+        query: { revision, chunkId: sent.map(({ id }) => id) },
+      });
+    }, controller.signal);
     if (chunks.some((chunk) => chunk.sceneRevision !== revision)) throw new StaleSceneError();
     if (
-      chunks.length !== ids.length ||
-      chunks.some((chunk, index) => chunk.plantId !== plantId || chunk.chunk.id !== ids[index])
+      chunks.length !== sent.length ||
+      chunks.some((chunk, index) => chunk.plantId !== plantId || chunk.chunk.id !== sent[index]?.id)
     ) {
       throw new Error('The server returned a different set of scene chunks.');
     }
     chunks.forEach((chunk, index) => {
-      active[index]?.resolve(chunk);
+      sent[index]?.resolve(chunk);
     });
   } catch (error) {
     const failure =

@@ -67,6 +67,24 @@ describe('scene chunk batches', () => {
     expect(await second).toEqual(data('b'));
   });
 
+  it('drops a discarded member before the transport pool hands over a slot', async () => {
+    const occupying = Promise.all(Array.from({ length: 4 }, () => load('x', 1, live)));
+    await Promise.resolve();
+    const requests = http.match(path + '/x?revision=1');
+    expect(requests).toHaveLength(4);
+    const controller = new AbortController();
+    const obsolete = load('a', 1, controller.signal);
+    const current = load('b', 1, live);
+    await Promise.resolve();
+    http.expectNone((request) => request.url.startsWith(path));
+    controller.abort();
+    await expect(obsolete).rejects.toMatchObject({ name: 'AbortError' });
+    for (const request of requests) request.flush(data('x'));
+    await occupying;
+    http.expectOne(path + '/b?revision=1').flush(data('b'));
+    expect(await current).toEqual(data('b'));
+  });
+
   it('cancels the transfer when the final member leaves', async () => {
     const controller = new AbortController();
     const result = Promise.allSettled(['a', 'b'].map((id) => load(id, 1, controller.signal)));
