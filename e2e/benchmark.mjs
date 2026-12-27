@@ -6,6 +6,7 @@ import { loadavg } from 'node:os';
 import { launchHardwareBrowser } from './support/hardware-browser.mjs';
 import { authenticate, isSceneRequest, peerCount, withPeers } from './support/benchmark-peers.mjs';
 import { seedUuid, stressRoute, verifyBrowserBenchmark } from '../scripts/fixture.mjs';
+import { residentDigest } from './support/resident-chunks.mjs';
 import { readOrigin } from './support/origin.mjs';
 
 const VIEWPORT = { width: 1920, height: 1080 };
@@ -423,9 +424,14 @@ async function readMemory(page, cdp) {
   };
   await cdp.send('HeapProfiler.collectGarbage');
   const { usedSize, backingStorageSize } = await cdp.send('Runtime.getHeapUsage');
+  const parts = read('Parts in memory');
+  const chunks = read('Chunks in memory');
   return {
-    parts: read('Parts in memory'),
-    chunks: read('Chunks in memory'),
+    parts,
+    chunks,
+    ...(settings.repeats === 100
+      ? { residentSha256: await residentDigest(cdp, parts, chunks) }
+      : {}),
     heapMiB: usedSize / 2 ** 20,
     // Array buffers and external strings, which the heap size excludes. Null in older browsers.
     backingStorageMiB: Number.isFinite(backingStorageSize) ? backingStorageSize / 2 ** 20 : null,
