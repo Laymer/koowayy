@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-27T08:04:15.928Z",
+  "date": "2026-12-27T08:07:00.161Z",
   "renderer": "ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 5090), OpenGL 4.6)",
   "browser": "161.0.8219.4",
   "facility": "MNP-001",
@@ -11,7 +11,7 @@
     "width": 1920,
     "height": 1080
   },
-  "load": 25.57,
+  "load": 36.87,
   "settings": {
     "runs": 5,
     "orbitSeconds": 3,
@@ -19,35 +19,35 @@
   },
   "summary": {
     "Overview, ms": {
-      "median": 446.74151399999937,
-      "p95": 611.9615180000001
+      "median": 562.5775130000002,
+      "p95": 644.9515070000002
     },
     "Orbit, frames per second": {
-      "median": 51.58838631527607,
-      "p95": 58.9639533698399
+      "median": 58.63082368978431,
+      "p95": 59.96248157577382
     },
     "Orbit, frame time p95, ms": {
       "median": 16.799999999999955,
       "p95": 16.800000000000182
     },
     "Zoom, frames per second": {
-      "median": 54.58179581795817,
-      "p95": 54.64895635673624
+      "median": 59.13217289914218,
+      "p95": 59.96115192973569
     },
     "Zoom, frame time p95, ms": {
-      "median": 33.399999999999636,
-      "p95": 33.400000000000546
+      "median": 16.800000000000182,
+      "p95": 16.800000000000182
     },
     "Hover latency p95, ms": {
       "median": 19.600000000093132,
-      "p95": 20.200000000186265
+      "p95": 25.399999999906868
     },
     "Requests while hovering": {
       "median": 0,
       "p95": 0
     },
     "Scene requests at once": {
-      "median": 4,
+      "median": 5,
       "p95": 5
     },
     "Scene requests at once, completed only": {
@@ -55,100 +55,61 @@
       "p95": 4
     },
     "Draw calls, close view": {
-      "median": 1069,
-      "p95": 1142
+      "median": 64,
+      "p95": 74
     },
     "Triangles, close view": {
-      "median": 3650488,
-      "p95": 4541168
+      "median": 2211808,
+      "p95": 3039808
     },
     "Draw calls, single frame with shadows": {
-      "median": 3464,
-      "p95": 4196
+      "median": 258,
+      "p95": 267
     },
     "Triangles, single frame with shadows": {
-      "median": 10917428,
-      "p95": 13751960
+      "median": 11986640,
+      "p95": 12097176
     },
     "Graphics memory estimate, MiB": {
-      "median": 102,
-      "p95": 102
+      "median": 146,
+      "p95": 148
     }
   },
   "results": [
     {
       "metrics": {
-        "Overview, ms": 611.9615180000001,
-        "Orbit, frames per second": 58.9639533698399,
-        "Orbit, frame time p95, ms": 16.799999999999727,
-        "Zoom, frames per second": 54.64895635673624,
-        "Zoom, frame time p95, ms": 33.399999999999636,
-        "Hover latency p95, ms": 19.299999999813735,
-        "Requests while hovering": 0,
-        "Scene requests at once": 4,
-        "Scene requests at once, completed only": 4,
-        "Draw calls, close view": 1100,
-        "Triangles, close view": 3664992,
-        "Draw calls, single frame with shadows": 3181,
-        "Triangles, single frame with shadows": 9616292,
-        "Graphics memory estimate, MiB": 102
-      },
-      "cycles": [
-        {
-          "orbitMoves": 151,
-          "orbitFrames": 177,
-          "wheelsPerSecond": 54.53986787525746,
-          "zoomFrames": 72,
-          "hovers": 10,
-          "parts": 24361,
-          "chunks": 85,
-          "heapMiB": 33.6611213684082,
-          "backingStorageMiB": 7.530837059020996,
-          "gpuMiB": 102,
-          "alive": {
-            "Buffer": 2653,
-            "Texture": 12,
-            "Program": 7,
-            "VertexArray": 3907,
-            "Framebuffer": 7
-          }
-        }
-      ]
-    },
-    {
-      "metrics": {
-        "Overview, ms": 446.74151399999937,
-        "Orbit, frames per second": 52.25955579377575,
+        "Overview, ms": 644.9515070000002,
+        "Orbit, frames per second": 59.96248157577382,
         "Orbit, frame time p95, ms": 16.799999999999955,
-        "Zoom, frames per second": 54.64895635673624,
-        "Zoom, frame time p95, ms": 33.399999999999636,
-        "Hover latency p95, ms": 18.899999999906868,
+        "Zoom, frames per second": 59.96115192973564,
+        "Zoom, frame time p95, ms": 16.800000000000182,
+        "Hover latency p95, ms": 19,
         "Requests while hovering": 0,
         "Scene requests at once": 5,
         "Scene requests at once, completed only": 4,
-        "Draw calls, close view": 688,
-        "Triangles, close view": 2995584,
-        "Draw calls, single frame with shadows": 3580,
-        "Triangles, single frame with shadows": 12020736,
-        "Graphics memory estimate, MiB": 102
+        "Draw calls, close view": 35,
+        "Triangles, close view": 1333736,
+        "Draw calls, single frame with shadows": 258,
+        "Triangles, single frame with shadows": 11986640,
+        "Graphics memory estimate, MiB": 146
       },
       "cycles": [
         {
-          "orbitMoves": 121,
-          "orbitFrames": 156,
-          "wheelsPerSecond": 54.86014526349508,
-          "zoomFrames": 72,
+          "orbitMoves": 170,
+          "orbitFrames": 179,
+          "wheelsPerSecond": 59.90044714419232,
+          "zoomFrames": 71,
           "hovers": 10,
-          "parts": 25000,
-          "chunks": 84,
-          "heapMiB": 34.81850814819336,
-          "backingStorageMiB": 7.569514274597168,
-          "gpuMiB": 102,
+          "parts": 20162,
+          "chunks": 85,
+          "heapMiB": 31.29848861694336,
+          "backingStorageMiB": 56.128875732421875,
+          "gpuMiB": 146,
           "alive": {
-            "Buffer": 2902,
-            "Texture": 12,
+            "Buffer": 329,
+            "Texture": 88,
             "Program": 7,
-            "VertexArray": 4371,
+            "VertexArray": 158,
             "Framebuffer": 7
           }
         }
@@ -156,116 +117,155 @@
     },
     {
       "metrics": {
-        "Overview, ms": 467.7410660000023,
-        "Orbit, frames per second": 50.91898722134416,
+        "Overview, ms": 562.5775130000002,
+        "Orbit, frames per second": 58.63082368978431,
+        "Orbit, frame time p95, ms": 16.800000000000182,
+        "Zoom, frames per second": 59.13217289914218,
+        "Zoom, frame time p95, ms": 16.800000000000182,
+        "Hover latency p95, ms": 19.100000000093132,
+        "Requests while hovering": 0,
+        "Scene requests at once": 4,
+        "Scene requests at once, completed only": 4,
+        "Draw calls, close view": 64,
+        "Triangles, close view": 2211808,
+        "Draw calls, single frame with shadows": 245,
+        "Triangles, single frame with shadows": 12097176,
+        "Graphics memory estimate, MiB": 146
+      },
+      "cycles": [
+        {
+          "orbitMoves": 162,
+          "orbitFrames": 176,
+          "wheelsPerSecond": 59.93078416475803,
+          "zoomFrames": 71,
+          "hovers": 10,
+          "parts": 20050,
+          "chunks": 83,
+          "heapMiB": 31.180206298828125,
+          "backingStorageMiB": 55.82788848876953,
+          "gpuMiB": 146,
+          "alive": {
+            "Buffer": 314,
+            "Texture": 85,
+            "Program": 7,
+            "VertexArray": 151,
+            "Framebuffer": 7
+          }
+        }
+      ]
+    },
+    {
+      "metrics": {
+        "Overview, ms": 559.2726479999983,
+        "Orbit, frames per second": 58.621870178351195,
         "Orbit, frame time p95, ms": 16.799999999999955,
-        "Zoom, frames per second": 53.96492280017989,
-        "Zoom, frame time p95, ms": 33.399999999999636,
+        "Zoom, frames per second": 59.96115192973569,
+        "Zoom, frame time p95, ms": 16.799999999999272,
+        "Hover latency p95, ms": 23.700000000186265,
+        "Requests while hovering": 0,
+        "Scene requests at once": 5,
+        "Scene requests at once, completed only": 4,
+        "Draw calls, close view": 37,
+        "Triangles, close view": 1336152,
+        "Draw calls, single frame with shadows": 254,
+        "Triangles, single frame with shadows": 11970624,
+        "Graphics memory estimate, MiB": 148
+      },
+      "cycles": [
+        {
+          "orbitMoves": 169,
+          "orbitFrames": 175,
+          "wheelsPerSecond": 60.05751987820739,
+          "zoomFrames": 71,
+          "hovers": 10,
+          "parts": 20830,
+          "chunks": 86,
+          "heapMiB": 31.894386291503906,
+          "backingStorageMiB": 57.94364356994629,
+          "gpuMiB": 148,
+          "alive": {
+            "Buffer": 322,
+            "Texture": 87,
+            "Program": 7,
+            "VertexArray": 155,
+            "Framebuffer": 7
+          }
+        }
+      ]
+    },
+    {
+      "metrics": {
+        "Overview, ms": 557.037774999997,
+        "Orbit, frames per second": 58.63148777400227,
+        "Orbit, frame time p95, ms": 16.799999999999955,
+        "Zoom, frames per second": 59.13217289914218,
+        "Zoom, frame time p95, ms": 16.800000000000182,
+        "Hover latency p95, ms": 25.399999999906868,
+        "Requests while hovering": 0,
+        "Scene requests at once": 5,
+        "Scene requests at once, completed only": 4,
+        "Draw calls, close view": 74,
+        "Triangles, close view": 3039808,
+        "Draw calls, single frame with shadows": 258,
+        "Triangles, single frame with shadows": 12028556,
+        "Graphics memory estimate, MiB": 144
+      },
+      "cycles": [
+        {
+          "orbitMoves": 156,
+          "orbitFrames": 176,
+          "wheelsPerSecond": 59.905501181249356,
+          "zoomFrames": 71,
+          "hovers": 10,
+          "parts": 19485,
+          "chunks": 84,
+          "heapMiB": 30.716854095458984,
+          "backingStorageMiB": 54.34027576446533,
+          "gpuMiB": 144,
+          "alive": {
+            "Buffer": 334,
+            "Texture": 90,
+            "Program": 7,
+            "VertexArray": 161,
+            "Framebuffer": 7
+          }
+        }
+      ]
+    },
+    {
+      "metrics": {
+        "Overview, ms": 576.7144189999963,
+        "Orbit, frames per second": 58.29835432074089,
+        "Orbit, frame time p95, ms": 16.800000000000182,
+        "Zoom, frames per second": 59.13217289914218,
+        "Zoom, frame time p95, ms": 16.799999999999272,
         "Hover latency p95, ms": 19.600000000093132,
         "Requests while hovering": 0,
         "Scene requests at once": 5,
         "Scene requests at once, completed only": 4,
-        "Draw calls, close view": 1069,
-        "Triangles, close view": 3650488,
-        "Draw calls, single frame with shadows": 3464,
-        "Triangles, single frame with shadows": 10917428,
-        "Graphics memory estimate, MiB": 102
+        "Draw calls, close view": 73,
+        "Triangles, close view": 3023664,
+        "Draw calls, single frame with shadows": 267,
+        "Triangles, single frame with shadows": 11627384,
+        "Graphics memory estimate, MiB": 146
       },
       "cycles": [
         {
-          "orbitMoves": 143,
-          "orbitFrames": 152,
-          "wheelsPerSecond": 54.058169636062914,
-          "zoomFrames": 72,
-          "hovers": 10,
-          "parts": 24960,
-          "chunks": 84,
-          "heapMiB": 34.694725036621094,
-          "backingStorageMiB": 7.566862106323242,
-          "gpuMiB": 102,
-          "alive": {
-            "Buffer": 2875,
-            "Texture": 12,
-            "Program": 7,
-            "VertexArray": 4357,
-            "Framebuffer": 7
-          }
-        }
-      ]
-    },
-    {
-      "metrics": {
-        "Overview, ms": 425.53206800000044,
-        "Orbit, frames per second": 49.914007210396576,
-        "Orbit, frame time p95, ms": 16.800000000000182,
-        "Zoom, frames per second": 54.58179581795817,
-        "Zoom, frame time p95, ms": 16.800000000000182,
-        "Hover latency p95, ms": 20.200000000186265,
-        "Requests while hovering": 0,
-        "Scene requests at once": 4,
-        "Scene requests at once, completed only": 4,
-        "Draw calls, close view": 537,
-        "Triangles, close view": 2272140,
-        "Draw calls, single frame with shadows": 2791,
-        "Triangles, single frame with shadows": 9057508,
-        "Graphics memory estimate, MiB": 102
-      },
-      "cycles": [
-        {
-          "orbitMoves": 100,
-          "orbitFrames": 149,
-          "wheelsPerSecond": 57.37837401000374,
+          "orbitMoves": 157,
+          "orbitFrames": 175,
+          "wheelsPerSecond": 59.885290148443346,
           "zoomFrames": 71,
           "hovers": 10,
-          "parts": 22791,
-          "chunks": 81,
-          "heapMiB": 33.22663116455078,
-          "backingStorageMiB": 7.223701477050781,
-          "gpuMiB": 102,
+          "parts": 20123,
+          "chunks": 85,
+          "heapMiB": 31.189151763916016,
+          "backingStorageMiB": 55.91892337799072,
+          "gpuMiB": 146,
           "alive": {
-            "Buffer": 2681,
-            "Texture": 12,
+            "Buffer": 315,
+            "Texture": 86,
             "Program": 7,
-            "VertexArray": 3833,
-            "Framebuffer": 7
-          }
-        }
-      ]
-    },
-    {
-      "metrics": {
-        "Overview, ms": 397.1809060000014,
-        "Orbit, frames per second": 51.58838631527607,
-        "Orbit, frame time p95, ms": 16.800000000000182,
-        "Zoom, frames per second": 53.301747112822056,
-        "Zoom, frame time p95, ms": 33.400000000000546,
-        "Hover latency p95, ms": 20.100000000093132,
-        "Requests while hovering": 0,
-        "Scene requests at once": 4,
-        "Scene requests at once, completed only": 4,
-        "Draw calls, close view": 1142,
-        "Triangles, close view": 4541168,
-        "Draw calls, single frame with shadows": 4196,
-        "Triangles, single frame with shadows": 13751960,
-        "Graphics memory estimate, MiB": 101
-      },
-      "cycles": [
-        {
-          "orbitMoves": 134,
-          "orbitFrames": 154,
-          "wheelsPerSecond": 53.3513675984445,
-          "zoomFrames": 72,
-          "hovers": 10,
-          "parts": 18463,
-          "chunks": 77,
-          "heapMiB": 30.973453521728516,
-          "backingStorageMiB": 6.750566482543945,
-          "gpuMiB": 101,
-          "alive": {
-            "Buffer": 2916,
-            "Texture": 12,
-            "Program": 7,
-            "VertexArray": 4415,
+            "VertexArray": 152,
             "Framebuffer": 7
           }
         }
