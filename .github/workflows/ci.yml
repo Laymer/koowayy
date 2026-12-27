@@ -140,7 +140,7 @@ jobs:
         run: |
           npm ci
           npm run typecheck
-          E2E_PASSWORD='' KOOWAYY_VIEWER_PASSWORD='' node --test check-performance.test.mjs support/benchmark-peers.test.mjs
+          E2E_PASSWORD='' KOOWAYY_VIEWER_PASSWORD='' node --test check-performance.test.mjs check-memory.test.mjs support/benchmark-peers.test.mjs support/resident-chunks.test.mjs
           npx playwright install --with-deps chromium
           # Keep diagnostic traces for simulated requests only.
           E2E_PASSWORD='' KOOWAYY_VIEWER_PASSWORD='' ../scripts/browser-check.sh 80 npx playwright test --project=chromium --grep-invert 'integrated/'

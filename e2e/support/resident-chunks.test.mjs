@@ -26,6 +26,15 @@ test('matches one fully loaded set of chunks including routing nodes', () => {
   assert.equal(residentIds.call([loaded, new Set(loaded)], 35, 2), null);
 });
 
+test('keeps the city revision and separates matching UUIDs in the shared scene', () => {
+  const city = 'city/12/' + a;
+  const loaded = new Set([group(city, 40), group(a, 35)]);
+  assert.deepEqual(residentIds.call([Object.create(Set.prototype), loaded], 75, 2), [a, city]);
+  for (const key of ['city/x/' + a, 'city/0/' + a, 'another/1/' + a]) {
+    assert.equal(residentIds.call([new Set([group(key, 1)])], 1, 1), null);
+  }
+});
+
 test('refuses incomplete, duplicate, malformed and pending groups', () => {
   const invalid = [
     null,

@@ -14,7 +14,14 @@ export function residentIds(parts, chunks) {
   for (const collection of this) {
     const ids = [];
     let count = 0;
-    for (const group of Set.prototype.values.call(collection)) {
+    let values;
+    try {
+      values = Set.prototype.values.call(collection);
+    } catch {
+      // A prototype alone does not establish that an object has Set storage.
+      continue;
+    }
+    for (const group of values) {
       const descriptors = field(group, 'chunks');
       if (
         field(group, 'state') !== 'loaded' ||
@@ -34,12 +41,9 @@ export function residentIds(parts, chunks) {
   }
   if (matches.length !== 1) return null;
   const [ids] = matches;
-  if (
-    new Set(ids).size !== chunks ||
-    !ids.every(
-      (id) => typeof id === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id),
-    )
-  )
+  // Harbor City shares a viewer with Mátra. Its chunk IDs carry the city revision.
+  const key = /^(?:city\/[1-9]\d*\/)?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+  if (new Set(ids).size !== chunks || !ids.every((id) => typeof id === 'string' && key.test(id)))
     return null;
   return ids.sort();
 }
