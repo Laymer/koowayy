@@ -209,6 +209,15 @@ describe('ViewerEngine', () => {
     engine.destroy();
   });
 
+  it('does not lose an already lost context again during disposal', () => {
+    const { engine, canvas, renderer, environmentDispose } = setup();
+    canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+    engine.destroy();
+    expect(renderer.dispose).toHaveBeenCalledTimes(1);
+    expect(renderer.forceContextLoss).not.toHaveBeenCalled();
+    expect(environmentDispose).toHaveBeenCalledOnce();
+  });
+
   it('releases everything once when destroyed', () => {
     const { engine, container, renderer, environmentDispose, pendingFrames } = setup();
     engine.contentChanged(new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1)));

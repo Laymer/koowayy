@@ -215,10 +215,10 @@ export class ViewerEngine {
     this.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
     this.rig.dispose();
     this.lighting.dispose();
-    this.environment.dispose();
+    if (this.contextAvailable) this.environment.dispose();
     this.scene.clear();
     this.renderer.dispose();
-    this.renderer.forceContextLoss();
+    if (this.contextAvailable) this.renderer.forceContextLoss();
   }
 
   get contextLost(): boolean {

@@ -22,7 +22,6 @@ interface KeptViewer {
   readonly viewer: SceneViewer;
   readonly timer: ReturnType<typeof setTimeout>;
   readonly expiresAt: number;
-  readonly paused: boolean;
   /** A guest can prepare shaders, but cannot load a scene. */
   owner: User | null;
   checked?: Plant;
@@ -63,17 +62,22 @@ export class FacilityViewers {
     });
   }
 
-  /** Reuse the page's protected plant read. A closed viewer also needs a fresh identity check. */
-  plant(id: string): Observable<Plant> {
+  /** Reuse the page's protected plant read to check the revision of any prepared scene. */
+  plant(plantId: string): Observable<Plant> {
+    const id = plantId.toLowerCase();
     if (this.kept?.plantId !== id) this.release();
     const { kept } = this;
     const owner = this.session.user();
+    // Only the initial deep link shares the route guard's fresh /auth/me. A card may
+    // have loaded its scene before another tab switched accounts.
+    const navigation = this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation();
+    const initial = navigation?.previousNavigation === null;
     return forkJoin({
       plant: this.api.get('/plants/{id}', { path: { id } }),
-      user: kept?.paused ? this.api.get('/auth/me') : of(owner),
+      user: kept && !initial ? this.api.get('/auth/me') : of(owner),
     }).pipe(
       map(({ plant, user }) => {
-        if (!owner || this.session.user() !== owner || plant.id !== id)
+        if (!owner || this.session.user() !== owner || plant.id.toLowerCase() !== id)
           throw new Error('Facility or session changed');
         if (user?.id !== owner.id) {
           this.session.clear();
@@ -92,7 +96,8 @@ export class FacilityViewers {
   }
 
   /** Loads the overview of a facility in the background, for a guest only what needs no data. */
-  async prepare(plantId: string, priority: 'idle' | 'chosen' = 'chosen'): Promise<void> {
+  async prepare(id: string, priority: 'idle' | 'chosen' = 'chosen'): Promise<void> {
+    const plantId = id.toLowerCase();
     // A delayed import or the first card on a return to the list must not replace the user's choice.
     if (this.showing || (priority === 'idle' && this.kept)) return;
     if (this.kept?.plantId !== plantId) {
@@ -106,7 +111,7 @@ export class FacilityViewers {
     await kept.viewer.load();
   }
 
-  /** Use only the exact plant response that checked this paused viewer. */
+  /** Use only the exact plant response that checked this scene. */
   show(plant: Plant, container: HTMLElement, listener: SceneListener): SceneViewer {
     const { kept } = this;
     const owner = this.session.user();
@@ -115,8 +120,7 @@ export class FacilityViewers {
       kept?.plantId !== plant.id ||
       kept.viewer.phase === 'failed' ||
       Date.now() >= kept.expiresAt ||
-      (kept.owner && kept.owner !== owner) ||
-      (kept.paused && kept.checked !== plant) ||
+      (kept.owner && (kept.owner !== owner || kept.checked !== plant)) ||
       (kept.viewer.sceneRevision !== null && kept.viewer.sceneRevision !== plant.sceneRevision)
     ) {
       this.release();
@@ -176,7 +180,6 @@ export class FacilityViewers {
       viewer,
       owner,
       timer,
-      paused: owner !== null,
       expiresAt: Date.now() + KEEP_MS,
     };
   }

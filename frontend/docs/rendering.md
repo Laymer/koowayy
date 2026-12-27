@@ -35,8 +35,9 @@ page:
   address such as `/plants/{id}` prepares its facility while Angular starts.
 - Only one closed facility stays ready, for at most five minutes. Its canvas stays detached and draws
   no frames. Leaving before loading finishes discards the viewer and cancels outstanding chunk requests.
-- Reopening waits for the protected plant response and a fresh `/auth/me` check in parallel. The server
-  must confirm the same user and plant before the page can read or display the paused scene. A changed
+- Reopening or using a scene prepared by a facility card waits for the protected plant response and a
+  fresh `/auth/me` check in parallel. Initial deep links share the route guard's identity check. The server
+  must confirm the same user and plant before the page can read or display a cached scene. A changed
   revision starts a new viewer. A failed check discards the old one.
 - Ending the session, switching facilities or losing the cached graphics context releases the viewer.
   The cache also listens for page hide, freeze and memory pressure events. Browser support for these
