@@ -66,6 +66,32 @@ describe('EnergyNetworkPanel', () => {
     };
   }
 
+  it('keeps the combined scene visible on phones and lets the user unfold its meters', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.generation.set({
+      unitCount: 10,
+      netPowerPerUnitGw: 2,
+      cityId: 'harbor',
+      feeders: [],
+    });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const fold = host.querySelector<HTMLButtonElement>('.fold');
+    expect(fold?.getAttribute('aria-expanded')).toBe('false');
+    fold?.click();
+    window.dispatchEvent(new Event('resize'));
+    fixture.detectChanges();
+    expect(fold?.getAttribute('aria-expanded')).toBe('true');
+    fold?.click();
+    fixture.detectChanges();
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    window.dispatchEvent(new Event('resize'));
+    fixture.detectChanges();
+    expect(fold?.getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('moves around the combined network and opens a city district without the previous part', async () => {
     TestBed.configureTestingModule({
       providers: [provideRouter([{ path: 'plants/:plantId', children: [] }])],

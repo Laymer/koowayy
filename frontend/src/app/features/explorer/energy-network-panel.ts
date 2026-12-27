@@ -35,6 +35,7 @@ const VIEWS: readonly { readonly site: NetworkSite; readonly name: string }[] = 
  */
 @Component({
   selector: 'kw-energy-network',
+  host: { '(window:resize)': 'checkSize()' },
   imports: [CityDemandPanel, RouterLink],
   templateUrl: './energy-network-panel.html',
   styleUrl: './energy-network-panel.css',
@@ -42,7 +43,20 @@ const VIEWS: readonly { readonly site: NetworkSite; readonly name: string }[] = 
 export class EnergyNetworkPanel {
   readonly generation = input.required<Generation>();
   readonly inspecting = input(false);
-  protected readonly collapsed = linkedSignal(() => this.inspecting() && !!this.linkedSite());
+  private readonly compact = signal(this.smallScreen());
+  protected readonly collapsed = linkedSignal(() => {
+    const { cityId, feeders } = this.generation();
+    return !!this.linkedSite() && (this.inspecting() || (!!cityId && !!feeders && this.compact()));
+  });
+
+  // Preserve a manual override until crossing the breakpoint, including rotation on a phone.
+  protected checkSize(): void {
+    this.compact.set(this.smallScreen());
+  }
+
+  private smallScreen(): boolean {
+    return matchMedia('(width < 48rem), (height < 38rem)').matches;
+  }
   readonly plantOn = input.required<boolean>();
   readonly plantPhase = input.required<string>();
   readonly plantToggle = output();

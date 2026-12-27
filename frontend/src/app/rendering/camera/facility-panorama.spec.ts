@@ -51,6 +51,24 @@ describe('Facility panorama', () => {
     rig.dispose();
   });
 
+  it('keeps the turbines above the meter rows and the skyline below the toolbar', () => {
+    const { rig } = setup();
+    for (const [width, height, bottom, top] of [
+      [752, 575, 240, 54],
+      [390, 437, 125, 99],
+    ] as const) {
+      rig.resize(width, height);
+      rig.update();
+      rig.camera.updateMatrixWorld();
+      const pixelY = (point: Vector3) => ((1 - point.clone().project(rig.camera).y) * height) / 2;
+      expect(pixelY(new Vector3(station.min.x, station.min.y, station.max.z))).toBeLessThanOrEqual(
+        height - bottom + 0.001,
+      );
+      expect(pixelY(new Vector3(city.max.x, city.max.y, city.min.z))).toBeGreaterThan(top);
+    }
+    rig.dispose();
+  });
+
   it('fits a local shadow map on close views without changing the clipping region', () => {
     const { overview, rig } = setup();
     for (const site of [station, city]) {

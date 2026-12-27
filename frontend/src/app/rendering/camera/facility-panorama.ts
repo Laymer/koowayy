@@ -43,14 +43,18 @@ export class FacilityPanorama {
   }
 
   /** Fit each site separately to avoid backing away for empty corners of the union. */
-  readonly overview = (aspect: number): RecommendedView => {
+  readonly overview = (aspect: number, viewportHeight: number): RecommendedView => {
     const { verticalFovDegrees } = this.sites.station.camera;
     const tangent = Math.tan(MathUtils.degToRad(verticalFovDegrees) / 2);
     // Keep the bottom clear for meters and leave breathing room around the skyline.
     // On wide monitors the vertical fit dominates. Keep both sites centred as a pair.
     const width = tangent * Math.min(aspect, 1.65) * 0.92;
-    const top = tangent * 0.8;
-    const bottom = tangent * 0.5;
+    // The toolbar wraps on phones, where the meters start folded. Shorter desktop
+    // windows still need room for the open panel, including two rows on a tablet.
+    const narrow = aspect * viewportHeight < 656;
+    const top = tangent * (narrow ? 0.52 : 0.8);
+    const reserved = narrow ? 125 : 240;
+    const bottom = tangent * MathUtils.clamp(1 - (2 * reserved) / viewportHeight, 0.1, 0.5);
     let leftmost = -Infinity,
       rightmost = -Infinity,
       highest = -Infinity,
