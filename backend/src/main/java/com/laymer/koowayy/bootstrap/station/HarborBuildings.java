@@ -26,7 +26,7 @@ final class HarborBuildings {
     p.assembly(code, streets, "Streets and crossings", "STREETS", 0, 0, 0);
     p.major(streets, "ROAD", "Road surface", ROAD, 0, -5, 0, 300, 5, 300);
     HarborServices.substation(p, code);
-    int buildings = 0;
+    int first = skyline.size();
     for (int block = 1; block <= 9; block++) {
       int bx = ((block - 1) % 3 - 1) * 100, bz = ((block - 1) / 3 - 1) * 100;
       String id = code + "-B" + block;
@@ -42,8 +42,7 @@ final class HarborBuildings {
       }
       if (block == 5 && !sector.equals("commercial") && !sector.equals("residential")) {
         int height = HarborServices.campus(p, id, district);
-        skyline.add(List.of((double) x, (double) z, height + .4, 64., 44.));
-        buildings++;
+        skyline.add(List.of((double) x + bx, (double) z + bz, height + .4, 64., 44.));
         continue;
       }
       for (int plot = 1; plot <= 4; plot++) {
@@ -51,19 +50,20 @@ final class HarborBuildings {
         int px = plot % 2 == 1 ? -20 : 20, pz = plot <= 2 ? -20 : 20;
         int key = Math.floorMod(index * 199 + block * 53 + plot * 17 + block * plot * 7, 997);
         String unit = id + "-T" + plot;
+        double wx = x + bx + px, wz = z + bz + pz;
         if (key % 13 == 0 && block != 5) {
           HarborServices.park(p, id, px, pz, 36);
         } else if ((sector.equals("residential") || sector.equals("leisure") || index >= 12)
             && key % 4 != 0) {
           for (int side : new int[] {-1, 1}) {
-            terrace(p, id, unit + (side == 1 ? "E" : "W"), px + side * 8, pz, key);
-            buildings++;
+            double roof = terrace(p, id, unit + (side == 1 ? "E" : "W"), px + side * 8, pz, key);
+            skyline.add(List.of(wx + side * 8, wz, roof + .4, 15., 29.));
           }
         } else if (sector.equals("industry")
             || sector.equals("utilities")
             || (sector.equals("transport") && key % 3 != 0)) {
-          workshop(p, id, unit, px, pz, key);
-          buildings++;
+          double roof = workshop(p, id, unit, px, pz, key);
+          skyline.add(List.of(wx, wz, roof + .4, 35., 34.));
         } else {
           int floors =
               sector.equals("commercial") ? HEIGHTS[key % HEIGHTS.length] : 8 + 4 * (key % 4);
@@ -77,22 +77,20 @@ final class HarborBuildings {
                   default -> floors;
                 };
           }
-          int roof = tower(p, id, unit, px, pz, key, floors);
-          double wx = x + bx + px, wz = z + bz + pz;
-          if (floors >= 16) skyline.add(List.of(wx, wz, roof + .4, 32., 32.));
+          double roof = tower(p, id, unit, px, pz, key, floors);
+          skyline.add(List.of(wx, wz, roof + .4, 32., 32.));
           if (windows.size() < 280 || block == 5) {
             windows.add(HarborCity.point(wx + 5, 10.4, wz + 16.3));
             if (floors >= 32) windows.add(HarborCity.point(wx - 4, 38.4, wz + 16.3));
           }
-          buildings++;
         }
       }
     }
-    return buildings;
+    return skyline.size() - first;
   }
 
   /** Eight-storey curtain wall sections. Taper the highest sections into a terraced crown. */
-  private static int tower(
+  private static double tower(
       HarborParts p, String block, String id, int x, int z, int key, int floors) {
     boolean crown = id.equals("D09-B5-T1");
     String face = crown ? SLATE : WALLS[key % WALLS.length];
@@ -214,10 +212,10 @@ final class HarborBuildings {
       p.major(id, "BEACON", "Aviation light", "GUARD", 0, roof + (crown ? 70 : 46), 0, .8, 1, .8);
       return roof + (crown ? 71 : 47);
     }
-    return roof + 7;
+    return roof + 6.52;
   }
 
-  private static void terrace(HarborParts p, String block, String id, int x, int z, int key) {
+  private static double terrace(HarborParts p, String block, String id, int x, int z, int key) {
     p.assembly(block, id, "Brownstone row house", "RESIDENCE", x, .4, z);
     int floors = 3 + key % 3;
     int height = floors * 4;
@@ -249,9 +247,10 @@ final class HarborBuildings {
     p.detail(id, "DOOR", "Front door", COPPER, 0, .8, 14.6, 1.7, 2.6, .2);
     for (int i = 1; i <= 4; i++)
       p.detail(id, "STEP-" + i, "Brownstone step", STONE, 0, 0, 16.3 - .4 * i, 2.5, .2 * i, .4);
+    return height + 2.8;
   }
 
-  private static void workshop(HarborParts p, String block, String id, int x, int z, int key) {
+  private static double workshop(HarborParts p, String block, String id, int x, int z, int key) {
     p.assembly(block, id, "Harbor workshop", "WORKSHOP", x, .4, z);
     int height = 9 + key % 3 * 3;
     p.major(id, "SHED", "Workshop hall", key % 2 == 0 ? BRICK : STEEL, 0, 0, 0, 35, height, 34);
@@ -284,5 +283,6 @@ final class HarborBuildings {
             2.5,
             4);
     }
+    return height + 1.7;
   }
 }
