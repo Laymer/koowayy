@@ -202,6 +202,23 @@ describe('SceneStreamer', () => {
     streamer.close();
   });
 
+  it('refreshes shared box shadows when a root without its own proxy appears or leaves', async () => {
+    const { look, settle, streamer, station, visible } = setup({ maxLoadedParts: FASTENERS - 1 });
+    const detail = station.chunk(fastenerChunkId(1, 0));
+    if (!detail) throw new Error('Missing fastener chunk');
+    // Only the shared system boxes cast shadows. Neither the L4 root nor its parts do.
+    streamer.open({ ...station.manifest(), rootChunks: [detail.chunk] });
+    await look(joint(1, 0), 0.6);
+    expect(visible().boxes).toBe(SIZE.systems);
+    await settle();
+    expect(visible()).toEqual({ boxes: 0, parts: FASTENERS });
+    expect(streamer.shadowsChanged).toBe(true);
+    await look(joint(0, 0), 0.6);
+    expect(visible()).toEqual({ boxes: SIZE.systems, parts: 0 });
+    expect(streamer.shadowsChanged).toBe(true);
+    streamer.close();
+  });
+
   it('redraws shadows when an additive chunk brings its own boxes', async () => {
     const { look, open, streamer, station } = setup();
     await look(joint(1, 0), 0.6);
