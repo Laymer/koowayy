@@ -55,7 +55,8 @@ export class EnergyNetworkPanel {
   }
 
   private smallScreen(): boolean {
-    return matchMedia('(width < 48rem), (height < 38rem)').matches;
+    // Leave room for a 17rem assembly tree and the 41rem network panel.
+    return matchMedia('(width < 58rem), (height < 38rem)').matches;
   }
   readonly plantOn = input.required<boolean>();
   readonly plantPhase = input.required<string>();

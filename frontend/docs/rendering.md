@@ -30,9 +30,10 @@ Creating the graphics context, compiling the shaders and building the geometry t
 showing the result. `features/explorer/facility-viewers.ts` therefore separates the 3D view from its
 page:
 
-- The list prepares the first facility when no viewer is ready. Returning to the list keeps the
-  previous facility ready until the pointer or keyboard reaches another card's Open button. An
-  address such as `/plants/{id}` prepares its facility while Angular starts.
+- The list prepares a standalone facility when its card is first or receives pointer or keyboard
+  focus. Direct links preload the explorer code during startup. The protected plant response
+  determines which inventories to load before any renderer is allocated for the link.
+  This prevents a second renderer and duplicate manifest requests when a link opens the pair.
 - Only one closed facility stays ready, for at most five minutes. Its canvas stays detached and draws
   no frames. Leaving before loading finishes discards the viewer and cancels outstanding chunk requests.
 - Reopening or using a scene prepared by a facility card waits for the protected plant response and a

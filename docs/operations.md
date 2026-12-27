@@ -95,7 +95,7 @@ a saved visit after an application restart. Run those two optional stages
 on disposable deployments. Keep `e2e/.auth` private and remove the saved
 session after use.
 
-Compose CI also compares six Kőris, ten Mátra and three Harbor City views in a pinned browser container.
+Compose CI also compares the combined overview, six Kőris, ten Mátra and three Harbor City views in a pinned browser container.
 See the [browser guide](../e2e/README.md) for reproduction. When a comparison
 fails, CI keeps the expected, actual and difference images for seven days.
 Only simulated tests with empty credentials may upload traces or HTML reports.

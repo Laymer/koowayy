@@ -100,9 +100,12 @@ test('pick both inventories from the same overview and reload the owning site', 
   expect(manifests.sort()).toEqual([city.api + '/scene', plant.api + '/scene'].sort());
   const address = page.url();
   const code = await selected.getByRole('heading', { level: 2 }).innerText();
+  manifests.length = 0;
   await page.reload();
   await expect(page).toHaveURL(address);
   await expect(selected.getByRole('heading', { level: 2 })).toHaveText(code, sceneWait);
+  await expect(settled(page)).toBeVisible(sceneWait);
+  expect(manifests.sort()).toEqual([city.api + '/scene', plant.api + '/scene'].sort());
 });
 
 test('open Harbor City, inspect a tower spire and reload a substation anchor', async ({ page }) => {
