@@ -1,4 +1,4 @@
-import { Box3, PerspectiveCamera } from 'three';
+import { Box3, PerspectiveCamera, Vector3 } from 'three';
 import { ChunkDescriptor, SceneManifest } from '../../core/contracts/api';
 import { toError } from '../../shared/to-error';
 import { toBox } from '../scene/bounds';
@@ -6,6 +6,7 @@ import { ChunkView, SceneResources } from '../scene/chunk-view';
 import { ProxyLayer } from '../scene/proxy-layer';
 import { SceneView } from '../scene/scene-view';
 import { TaskPool } from './concurrency';
+import { MAX_PARTS, SceneBudget } from './scene-budget';
 import { SceneSource, StaleSceneError } from './scene-source';
 import { Visibility } from './visibility';
 
@@ -54,6 +55,7 @@ interface ChunkGroup {
   request: ChunkRequest | null;
   /** Last update in which the group was needed. */
   lastNeeded: number;
+  priority: number;
 }
 
 export interface SceneStreamerOptions {
@@ -62,6 +64,8 @@ export interface SceneStreamerOptions {
   readonly resources: SceneResources;
   /** Parts kept in memory. Only groups that are not needed now are removed above this number. */
   readonly maxLoadedParts: number;
+  /** Render targets, proxy table and other resources owned by the viewer. */
+  readonly fixedBytes: () => number;
   /** A request ended, so update() can now show or request more. */
   readonly onProgress: () => void;
 }
@@ -81,8 +85,13 @@ export class SceneStreamer {
   private updates = 0;
   private visibility: Visibility | null = null;
   private readonly missing = new Map<ChunkGroup, number>();
-  private readonly finished = new Set<ChunkGroup>();
+  private readonly progress = new Set<ChunkGroup>();
+  private readonly resident = new Set<ChunkGroup>();
+  private readonly budget = new SceneBudget();
   private parts = 0;
+  private focus: Vector3 | null = null;
+  private restricted = false;
+  private fixedBytes = 0;
   private shadowChange = false;
   private failure: Error | null = null;
 
@@ -98,6 +107,19 @@ export class SceneStreamer {
     return this.shadowChange;
   }
 
+  /** Some lower-priority additive detail will refine closer to the camera. */
+  get limited(): boolean {
+    return this.restricted;
+  }
+
+  /** Prefer the selected region even before its parts arrive. */
+  prioritize(bounds: Box3 | null): void {
+    const point = bounds?.getCenter(new Vector3()) ?? null;
+    if (point ? this.focus?.equals(point) : !this.focus) return;
+    this.focus = point;
+    if (this.restricted) this.visibility = null;
+  }
+
   /** Why some needed chunks are missing. */
   get error(): Error | null {
     return this.failure;
@@ -107,7 +129,12 @@ export class SceneStreamer {
     return this.parts;
   }
 
-  /** Everything in memory, whether or not it is shown. */
+  /** Includes queued and partially loaded siblings, even before a proxy is replaced. */
+  get reserved() {
+    return this.budget.reserved;
+  }
+
+  /** Completed groups, whether or not they are shown. */
   get loadedChunks(): readonly ChunkView[] {
     return this.groups().flatMap(({ views }) => views);
   }
@@ -137,6 +164,7 @@ export class SceneStreamer {
       this.layer.dispose();
     }
     this.layer = null;
+    this.restricted = false;
     this.failure = null;
     this.visibility = null;
   }
@@ -158,13 +186,19 @@ export class SceneStreamer {
       ? previous
       : new Visibility(camera, viewportHeight);
     const moved = previous !== visibility;
+    const fixed = this.options.fixedBytes();
     if (moved) {
       this.visibility = visibility;
+      this.restricted = false;
       this.updates++;
+      for (const group of this.missing.keys()) {
+        if (group.state === 'idle') this.release(group);
+      }
       this.missing.clear();
-    } else if (this.finished.size === 0) {
+    } else if (this.progress.size === 0 && fixed === this.fixedBytes) {
       return false;
     }
+    this.fixedBytes = fixed;
     const screenSize = (sizeM: number, bounds: Box3) => visibility.projectedDetail(sizeM, bounds);
     let schedule = moved;
     let changed = false;
@@ -184,15 +218,20 @@ export class SceneStreamer {
       );
       if (large && inView) {
         group.lastNeeded = this.updates;
+        // A part closer to the centre or larger relative to its threshold takes priority.
+        group.priority =
+          (size / required) * (1 - 0.5 * visibility.distanceFromCenter(group.bounds));
         if (group.state === 'loaded' && !group.active) {
           this.activate(group);
           if (!moved) this.options.view.updateDetail(screenSize, group.views);
           changed = true;
         } else if (group.state === 'idle' || group.state === 'loading') {
-          // Compare both kinds of groups by how far they exceed the size that they need.
-          const priority =
-            (size / required) * (1 - 0.5 * visibility.distanceFromCenter(group.bounds));
-          this.missing.set(group, priority);
+          if (group.state === 'idle') {
+            this.resident.add(group);
+            this.budget.reserve(group.parts, group.chunks.length);
+          }
+          const selected = this.focus && group.bounds.containsPoint(this.focus);
+          this.missing.set(group, selected ? Infinity : group.priority);
           schedule = true;
         }
       } else {
@@ -208,8 +247,8 @@ export class SceneStreamer {
     };
     // Newly loaded subtrees have no effect on other groups' visibility or priorities.
     if (moved) this.roots.forEach(visit);
-    else this.finished.forEach(visit);
-    this.finished.clear();
+    else this.progress.forEach(visit);
+    this.progress.clear();
     const evicted = this.evict();
     if (this.shared.length > 0) {
       const complete = this.roots.length > 0 && this.roots.every(({ active }) => active);
@@ -253,6 +292,10 @@ export class SceneStreamer {
         throw new Error('The server returned a different scene chunk.');
       }
 
+      if (chunk.instances.length !== group.chunks[index]?.instanceCount) {
+        throw new Error('The server returned a different number of scene parts.');
+      }
+
       // Geometry resolution can outlive the camera position or even the entire scene.
       const view = await ChunkView.create(chunk, this.options.resources);
       if (signal.aborted) {
@@ -260,14 +303,22 @@ export class SceneStreamer {
         return;
       }
       request.views[index] = view;
-      if (++request.completed < group.chunks.length) return;
+      this.budget.stage(view);
+      if (++request.completed < group.chunks.length) {
+        // Keep a partial group private, but reclaim space if it outgrew its estimate.
+        if (this.budget.exceeds(this.options.fixedBytes())) {
+          this.progress.add(group);
+          this.options.onProgress();
+        }
+        return;
+      }
       group.children = request.views.flatMap(({ chunk, proxies }) =>
         groupChunks(chunk.children, proxies, group.depth + 1, chunk.chunk.geometricErrorM),
       );
       group.views = request.views;
       group.state = 'loaded';
       this.parts += group.parts;
-      this.finished.add(group);
+      this.progress.add(group);
       group.request = null;
     } catch (error) {
       // Cancellation may already have been followed by a fresh request for this same group.
@@ -280,7 +331,14 @@ export class SceneStreamer {
     this.options.onProgress();
   }
 
+  private release(group: ChunkGroup): void {
+    if (this.resident.delete(group)) {
+      this.budget.release(group.parts, group.chunks.length, group.request?.views ?? group.views);
+    }
+  }
+
   private cancel(group: ChunkGroup): void {
+    this.release(group);
     group.request?.abort();
     group.request = null;
     group.state = 'idle';
@@ -324,10 +382,11 @@ export class SceneStreamer {
   /** Releases everything below and including the group. */
   private unload(group: ChunkGroup): void {
     this.missing.delete(group);
-    this.finished.delete(group);
+    this.progress.delete(group);
     if (group.state === 'loaded') this.parts -= group.parts;
     if (group.active) this.deactivate(group);
     if (group.state === 'loading') this.cancel(group);
+    else this.release(group);
     group.children.forEach((child) => {
       this.unload(child);
     });
@@ -340,17 +399,45 @@ export class SceneStreamer {
     group.state = 'idle';
   }
 
-  /** Removes the groups that were not needed for the longest time, the most detailed first. */
+  /** Drop unused groups first, oldest then deepest. Favour detail already in use at similar sizes. */
   private evict(): boolean {
-    if (this.parts <= this.options.maxLoadedParts) return false;
+    const fixed = this.fixedBytes;
+    if (!this.budget.exceeds(fixed, this.options.maxLoadedParts)) return false;
     let changed = false;
-    const candidates = this.groups()
-      .filter(({ state, lastNeeded }) => state === 'loaded' && lastNeeded < this.updates)
-      .sort((a, b) => a.lastNeeded - b.lastNeeded || b.depth - a.depth);
-    for (const group of candidates) {
-      if (this.parts <= this.options.maxLoadedParts) break;
+    const candidates = [...this.resident].map((group) => {
+      const needed = group.lastNeeded === this.updates;
+      // Replacement groups must remain atomic. Under pressure only additive children
+      // can defer to their parent, and every new camera pose can refine them again.
+      const additive =
+        group.depth > 0 &&
+        !group.proxy &&
+        group.parts <= MAX_PARTS &&
+        !group.children.some(({ proxy }) => proxy);
+      const selected = this.focus && group.bounds.containsPoint(this.focus);
+      const priority = group.priority / (group.active || group.request ? HYSTERESIS : 1);
+      const rank = !needed ? 0 : !additive ? Infinity : selected ? Number.MAX_VALUE : priority;
+      return { group, needed, additive, rank };
+    });
+    candidates.sort(
+      (a, b) =>
+        a.group.lastNeeded - b.group.lastNeeded ||
+        a.rank - b.rank ||
+        b.group.depth - a.group.depth ||
+        a.group.priority - b.group.priority,
+    );
+    for (const { group, needed, additive } of candidates) {
+      if (!this.resident.has(group)) continue;
+      if (!this.budget.exceeds(fixed, needed ? undefined : this.options.maxLoadedParts)) break;
+      const defer = additive && this.budget.reserved.parts > MAX_PARTS;
       changed ||= group.active;
       this.unload(group);
+      if (!needed) continue;
+      if (defer) {
+        this.restricted = true;
+      } else {
+        group.state = 'failed';
+        this.failure ??= new Error('The current view exceeds the scene resource limits.');
+      }
     }
     return changed;
   }
@@ -389,5 +476,6 @@ function groupChunks(
     children: [],
     request: null,
     lastNeeded: 0,
+    priority: 0,
   }));
 }

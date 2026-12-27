@@ -110,6 +110,7 @@ export class ViewerEngine {
   /** Start of the latest frame if the camera was still moving then. */
   private movingSince: number | null = null;
   private pixelRatio: number;
+  private samples: number | null = null;
   private readonly resolution = new AdaptiveResolution();
   private readonly frameTimes = new RecentValues(MEASURED_FRAMES);
   private readonly workTimes = new RecentValues(MEASURED_FRAMES);
@@ -240,21 +241,37 @@ export class ViewerEngine {
     return this.size.height;
   }
 
+  /** Reserve the final sharp frame even while motion temporarily lowers the resolution. */
+  get fullTargetBytes(): number {
+    return this.targetBytes(
+      Math.floor(this.size.width * this.fullPixelRatio),
+      Math.floor(this.size.height * this.fullPixelRatio),
+    );
+  }
+
+  private targetBytes(width: number, height: number): number {
+    if (this.samples === null) {
+      // Querying WebGL can block. Read the default framebuffer once per context.
+      const gl = this.renderer.getContext();
+      this.samples = gl.getParameter(gl.SAMPLES) as number;
+    }
+    return (
+      drawingBufferBytes(width, height, this.samples) +
+      this.lighting.shadowBytes +
+      this.environment.bytes
+    );
+  }
+
   get diagnostics(): EngineDiagnostics {
     const { frameTimes, renderer, canvas } = this;
     const { calls, triangles } = renderer.info.render;
-    const gl = renderer.getContext();
-    const samples = gl.getParameter(gl.SAMPLES) as number;
     return {
       frameMs: { mean: frameTimes.mean, p95: frameTimes.p95 },
       workP95Ms: this.workTimes.p95,
       drawCalls: calls,
       triangles,
       movingPixelRatio: this.fullPixelRatio * this.resolution.scale,
-      targetBytes:
-        drawingBufferBytes(canvas.width, canvas.height, samples) +
-        this.lighting.shadowBytes +
-        this.environment.bytes,
+      targetBytes: this.targetBytes(canvas.width, canvas.height),
     };
   }
 
@@ -334,6 +351,7 @@ export class ViewerEngine {
 
   private readonly onContextRestored = (): void => {
     this.contextAvailable = true;
+    this.samples = null;
     // Three.js uploads buffers again by itself, but rendered textures are lost.
     this.environment = this.backend.createEnvironment(this.renderer);
     this.scene.environment = this.environment.texture;

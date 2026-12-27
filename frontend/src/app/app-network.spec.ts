@@ -217,6 +217,23 @@ describe('one facility across both network routes', () => {
     return first(views);
   };
 
+  it('keeps the settled part count legible alongside the zoom hint only while detail is limited', async () => {
+    const view = await open(matra);
+    view.listener.onStatus({
+      phase: 'ready',
+      totalParts: 70,
+      loadedParts: 3,
+      failedParts: 0,
+      limited: true,
+    });
+    TestBed.tick();
+    const status = element('kw-scene-viewport .status');
+    expect(status.firstElementChild?.textContent).toBe('3 of 70 parts shown');
+    expect(status.textContent).toContain('Zoom in for more detail.');
+    view.ready();
+    expect(status.textContent).toBe('3 of 70 parts shown');
+  });
+
   it('queues an explicit station request while a direct city link is still loading', async () => {
     const view = await open(harbor);
     expect(view.pair).toEqual({ plant: matra, city: harbor });

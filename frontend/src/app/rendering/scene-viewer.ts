@@ -19,6 +19,7 @@ import { ScenePart } from './scene/instance-batch';
 import { HighlightColors, SceneHit, SceneView } from './scene/scene-view';
 import { SceneSource, StaleSceneError } from './streaming/scene-source';
 import { SceneStreamer } from './streaming/scene-streamer';
+import { MAX_PARTS } from './streaming/scene-budget';
 
 const MAX_REVISION_RETRIES = 3;
 /** Part of the view that the controls of the network cover. */
@@ -26,11 +27,9 @@ const PANEL_HEIGHT = 0.2;
 const SITE_ASPECT = 1.65;
 /** Shows the energy moving from left to right. */
 const NETWORK_DIRECTION = new Vector3(0.3, 0.55, 1).normalize();
-/** Enough for the complete sample station. Larger facilities are kept in memory in parts. */
-const MAX_LOADED_PARTS = 25_000;
 
 export interface SceneStatus {
-  /** `ready` means that everything the current view needs is shown. */
+  /** `ready` means the current view has settled. */
   readonly phase: 'loading' | 'ready' | 'failed';
   /** Parts that are shown one by one. Assemblies that look small are shown as boxes. */
   readonly loadedParts: number;
@@ -38,13 +37,14 @@ export interface SceneStatus {
   readonly totalParts: number;
   /** Loaded parts whose geometry cannot be drawn. */
   readonly failedParts: number;
+  readonly limited?: true;
   readonly error?: Error;
 }
 
 export interface ViewerDiagnostics extends EngineDiagnostics {
   /** Time to find the object under the pointer. */
   readonly pickP95Ms: number | null;
-  /** In memory, including those outside the view. */
+  /** Resident and reserved, including queued siblings and chunks outside the view. */
   readonly chunks: number;
   readonly parts: number;
   /** Estimated graphics memory, including loaded geometry that is not drawn now. */
@@ -100,6 +100,7 @@ export class SceneViewer {
   private reserve: EnergyTrails | null = null;
   private network: EnergyNetwork | null = null;
   private feeders: CityFeeders | null = null;
+  private networkBytes = 0;
   private panorama: FacilityPanorama | null = null;
   private shadowBounds: Box3 | null = null;
   cityGrid: unknown = null;
@@ -145,6 +146,7 @@ export class SceneViewer {
     this.cityGrid = this.feeders = null;
     this.network?.dispose();
     this.network = null;
+    this.networkBytes = 0;
     this.surroundings = null;
     this.panorama = null;
     this.shadowBounds = null;
@@ -215,7 +217,8 @@ export class SceneViewer {
       source: options.source,
       view: this.view,
       resources: { geometries: this.geometries, materials: this.materials },
-      maxLoadedParts: options.maxLoadedParts ?? MAX_LOADED_PARTS,
+      maxLoadedParts: options.maxLoadedParts ?? MAX_PARTS,
+      fixedBytes: () => this.engine.fullTargetBytes + this.view.boxBytes + this.networkBytes,
       onProgress: () => {
         this.stream();
       },
@@ -273,20 +276,13 @@ export class SceneViewer {
 
   get diagnostics(): ViewerDiagnostics {
     const engine = this.engine.diagnostics;
-    const chunks = this.streamer.loadedChunks;
-    const bufferBytes = chunks.reduce((sum, { object }) => sum + object.bytes, this.view.boxBytes);
+    const { chunks, parts, bytes } = this.streamer.reserved;
     return {
       ...engine,
       pickP95Ms: this.pickTimes.p95,
-      chunks: chunks.length,
-      parts: this.streamer.loadedParts,
-      gpuBytes:
-        engine.targetBytes +
-        bufferBytes +
-        (this.trails?.bytes ?? 0) +
-        (this.reserve?.bytes ?? 0) +
-        (this.network?.bytes ?? 0) +
-        (this.feeders?.bytes ?? 0),
+      chunks,
+      parts,
+      gpuBytes: engine.targetBytes + this.view.boxBytes + this.networkBytes + bytes,
     };
   }
 
@@ -344,6 +340,7 @@ export class SceneViewer {
   /** Marks an object without moving the camera. The mark appears once the object is loaded. */
   select(selection: Selection | null): void {
     this.selected = selection;
+    this.streamer.prioritize(selection && this.boundsOf(selection));
     this.markSelection();
   }
 
@@ -441,6 +438,12 @@ export class SceneViewer {
         manifest.sites ? (this.feeders?.intake ?? null) : undefined,
       );
     }
+    // These buffers are allocated once per manifest. Only the proxy table grows on refinement.
+    this.networkBytes =
+      (this.trails?.bytes ?? 0) +
+      (this.reserve?.bytes ?? 0) +
+      (this.network?.bytes ?? 0) +
+      (this.feeders?.bytes ?? 0);
     const network = this.network
       ? [
           this.network.boundsOf('grid'),
@@ -521,12 +524,14 @@ export class SceneViewer {
       loadedParts: this.view.partCount,
       totalParts: this.totalParts,
       failedParts: this.view.failedParts,
+      ...(this.streamer.limited && { limited: true as const }),
       ...(error && { error }),
     };
     const { status: previous } = this;
     if (
       previous?.phase === phase &&
       previous.error === error &&
+      previous.limited === status.limited &&
       previous.loadedParts === status.loadedParts &&
       previous.totalParts === status.totalParts &&
       previous.failedParts === status.failedParts

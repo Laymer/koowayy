@@ -1,4 +1,4 @@
-import { Group, PerspectiveCamera, Vector3 } from 'three';
+import { Box3, Group, PerspectiveCamera, Vector3 } from 'three';
 import { SceneChunk } from '../../core/contracts/api';
 import { GeometryCache } from '../geometry/geometry-cache';
 import { ProceduralGeometryProvider } from '../geometry/generators';
@@ -23,6 +23,8 @@ const HEIGHT = 800;
 const SIZE = { systems: 3, jointsPerSystem: 4 };
 const JOINT_PARTS = 3;
 const FASTENERS = 32;
+const MAX_GPU = 512 * 2 ** 20;
+const PENDING = 256 * 1024;
 
 interface Request {
   readonly id: string;
@@ -31,7 +33,12 @@ interface Request {
   readonly fail: (error?: Error) => Promise<void>;
 }
 
-function setup({ size = SIZE, maxLoadedParts = 100_000, ignoreAbort = false } = {}) {
+function setup({
+  size = SIZE,
+  maxLoadedParts = 100_000,
+  ignoreAbort = false,
+  fixedBytes = (): number => 0,
+} = {}) {
   const station = new StationScene('plant', size);
   const geometries = new GeometryCache([new ProceduralGeometryProvider()]);
   const materials = new MaterialRegistry();
@@ -81,6 +88,7 @@ function setup({ size = SIZE, maxLoadedParts = 100_000, ignoreAbort = false } = 
     view,
     resources: { geometries, materials },
     maxLoadedParts,
+    fixedBytes,
     onProgress: () => {
       update();
     },
@@ -127,9 +135,9 @@ const joint = (system: number, index: number, size = SIZE) => {
 };
 
 /** One assembly with more physical chunks than available slots, all behind a single box. */
-function siblings(ignoreAbort = false) {
+function siblings(ignoreAbort = false, fixedBytes = (): number => 0) {
   const size = { systems: 1, jointsPerSystem: 8 };
-  const scene = setup({ size, ignoreAbort });
+  const scene = setup({ size, ignoreAbort, fixedBytes });
   const { station, streamer } = scene;
   const root = station.chunk(systemChunkId(0));
   if (!root) throw new Error('Missing system');
@@ -469,6 +477,200 @@ describe('SceneStreamer', () => {
     expect(streamer.error).toBeInstanceOf(StaleSceneError);
     expect(streamer.loadedChunks).toHaveLength(0);
     expect(visible()).toEqual({ boxes: 3, parts: 0 });
+  });
+
+  it('reserves an entire sibling group and counts shared geometry once as views arrive', async () => {
+    const { look, target, open, chunks, settle, streamer } = siblings();
+    await look(target, 6);
+    const count = chunks.length;
+    expect(streamer.reserved).toEqual({
+      parts: count * JOINT_PARTS,
+      chunks: count,
+      bytes: count * PENDING,
+    });
+    expect(streamer.loadedParts).toBe(0);
+    await open[2]?.answer();
+    const staged = streamer.reserved.bytes - (count - 1) * PENDING;
+    expect(streamer.loadedChunks).toHaveLength(0);
+    await settle();
+    const [first] = streamer.loadedChunks;
+    if (!first) throw new Error('No sibling arrived');
+    // Each sibling has its own combined buffers and texture. All share their source shapes.
+    const shared = staged - first.object.bytes;
+    expect(shared).toBeGreaterThan(0);
+    expect(streamer.reserved.bytes).toBe(shared + count * first.object.bytes);
+    streamer.close();
+    expect(streamer.reserved).toEqual({ parts: 0, chunks: 0, bytes: 0 });
+  });
+
+  it('accounts for routing chunks and drops reservations beyond the four active slots', async () => {
+    const size = { systems: 1, jointsPerSystem: 25 };
+    const { look, open, streamer } = setup({ size });
+    const target = joint(0, 12, size);
+    await look(target, 1.3);
+    expect(streamer.reserved).toEqual({ parts: 0, chunks: 1, bytes: PENDING });
+    await open[0]?.answer();
+    expect(open).toHaveLength(4);
+    expect(streamer.reserved.chunks).toBeGreaterThan(5);
+    expect(streamer.reserved.parts).toBe((streamer.reserved.chunks - 1) * JOINT_PARTS);
+    await look(target, 400);
+    expect(streamer.reserved).toMatchObject({ parts: 0, chunks: 1 });
+    expect(streamer.reserved.bytes).toBeGreaterThan(0);
+    expect(open).toHaveLength(0);
+    streamer.close();
+    expect(streamer.reserved).toEqual({ parts: 0, chunks: 0, bytes: 0 });
+  });
+
+  it.each([
+    { count: 512, instanceCount: 0 },
+    { count: 50, instanceCount: 500 },
+  ])(
+    'caps the pending set at $count chunks of $instanceCount parts before dispatch',
+    async ({ count, instanceCount }) => {
+      const { look, station, open, streamer, visible } = setup();
+      const manifest = station.manifest();
+      const [system] = manifest.rootChunks;
+      if (!system) throw new Error('Missing root');
+      const roots = Array.from({ length: count + 1 }, (_, index) => ({
+        ...system,
+        id: systemChunkId(index),
+        instanceCount,
+      }));
+      streamer.open({ ...manifest, rootChunks: roots });
+      await look(joint(0, 0), 6);
+      expect(open).toHaveLength(0);
+      expect(streamer.busy).toBe(false);
+      expect(streamer.error?.message).toContain('resource limits');
+      expect(streamer.reserved).toEqual({ parts: 0, chunks: 0, bytes: 0 });
+      expect(visible()).toEqual({ boxes: SIZE.systems, parts: 0 });
+
+      streamer.open({ ...manifest, rootChunks: roots.slice(0, count) });
+      await look(joint(0, 0), 6);
+      expect(open).toHaveLength(4);
+      expect(streamer.error).toBeNull();
+      expect(streamer.reserved).toEqual({
+        parts: count * instanceCount,
+        chunks: count,
+        bytes: PENDING * count,
+      });
+      streamer.close();
+      expect(streamer.reserved).toEqual({ parts: 0, chunks: 0, bytes: 0 });
+    },
+  );
+
+  it('rejects a response that has more instances than its reservation', async () => {
+    const { look, open, streamer, visible } = setup();
+    await look(joint(1, 0), 0.6);
+    await open[0]?.answer();
+    await open[0]?.answer((chunk) => ({
+      ...chunk,
+      instances: [...chunk.instances, ...chunk.instances],
+    }));
+    expect(streamer.error?.message).toContain('number of scene parts');
+    expect(streamer.reserved).toMatchObject({ parts: 0, chunks: 1 });
+    expect(visible().parts).toBe(0);
+    streamer.close();
+  });
+
+  it('defers distant additive work when the view is full, then refines a selected part', async () => {
+    const { look, open, requested, streamer, update, settle, visible } = setup();
+    // Two overlapping regions both need additive children. The first is a 25,000-part
+    // sibling group. The second can refine to a single fastener without any other group.
+    await look(joint(0, 0), 1.3);
+    await open[0]?.answer((chunk) => {
+      const [large, small] = chunk.children;
+      if (!large || !small) throw new Error('Missing joints');
+      const siblings = Array.from({ length: 50 }, (_, index) => ({
+        ...large,
+        id: jointChunkId(0, index + 10),
+        instanceCount: 500,
+      }));
+      return { ...chunk, proxies: [], children: [...siblings, small] };
+    });
+    expect(streamer.limited).toBe(true);
+    expect(streamer.error).toBeNull();
+    expect(streamer.reserved.parts).toBe(25_000);
+    const pending = [...open];
+    const target = joint(0, 1);
+    streamer.prioritize(new Box3(target, target));
+    update();
+    await flush();
+    expect(pending.every(({ signal }) => signal.aborted)).toBe(true);
+    expect(open.map(({ id }) => id)).toEqual([jointChunkId(0, 1)]);
+    await settle();
+    expect(streamer.busy).toBe(false);
+    expect(streamer.limited).toBe(true);
+    expect(visible().parts).toBe(JOINT_PARTS + FASTENERS);
+    const count = requested.length;
+    for (let frame = 0; frame < 20; frame++) {
+      streamer.prioritize(new Box3(target, target));
+      expect(update()).toBe(false);
+    }
+    await look(target, 0.3);
+    expect(streamer.limited).toBe(false);
+    expect(visible().parts).toBe(JOINT_PARTS + FASTENERS);
+    expect(requested).toHaveLength(count);
+    streamer.close();
+    expect(streamer.reserved).toEqual({ parts: 0, chunks: 0, bytes: 0 });
+  });
+
+  it('protects the centre when pressure leaves room for just one detail request', async () => {
+    const size = { systems: 1, jointsPerSystem: 25 };
+    const { look, open, streamer, requested } = setup({
+      size,
+      fixedBytes: () => MAX_GPU - PENDING - 4096,
+    });
+    await look(joint(0, 12, size), 1.3);
+    await open[0]?.answer();
+    expect(requested).toEqual([systemChunkId(0), jointChunkId(0, 12)]);
+    expect(streamer.reserved.chunks).toBe(2);
+    expect(streamer.reserved.bytes).toBeLessThanOrEqual(PENDING + 4096);
+    expect(streamer.error?.message).toContain('resource limits');
+    streamer.close();
+  });
+
+  it('releases pending textures and old geometry under pressure and can retry', async () => {
+    let fixed = 0;
+    const { look, target, open, streamer, geometries, visible, settle } = siblings(
+      false,
+      () => fixed,
+    );
+    await look(target, 6);
+    fixed = MAX_GPU;
+    await open[2]?.answer();
+    expect(streamer.error?.message).toContain('resource limits');
+    expect(streamer.reserved).toEqual({ parts: 0, chunks: 0, bytes: 0 });
+    expect(streamer.busy).toBe(false);
+    expect(open).toHaveLength(0);
+    expect(geometries.size).toBe(0);
+    expect(visible()).toEqual({ boxes: 1, parts: 0 });
+    fixed = 0;
+    streamer.retry();
+    await look(target, 6);
+    await settle();
+    expect(streamer.error).toBeNull();
+    expect(visible().parts).toBe(8 * JOINT_PARTS);
+    fixed = MAX_GPU;
+    await look(target, 400);
+    expect(streamer.error).toBeNull();
+    expect(geometries.size).toBe(0);
+    expect(streamer.reserved).toEqual({ parts: 0, chunks: 0, bytes: 0 });
+    streamer.close();
+  });
+
+  it('evicts cached detail as soon as the next sibling group is reserved', async () => {
+    const { look, settle, open, streamer } = setup({ maxLoadedParts: 40 });
+    await look(joint(0, 0), 0.6);
+    await settle();
+    expect(streamer.loadedParts).toBe(JOINT_PARTS + FASTENERS);
+    await look(joint(1, 0), 0.6);
+    await open[0]?.answer();
+    expect(streamer.loadedParts).toBe(JOINT_PARTS + FASTENERS);
+    await open[0]?.answer();
+    expect(open[0]?.id).toBe(fastenerChunkId(1, 0));
+    expect(streamer.loadedParts).toBe(2 * JOINT_PARTS);
+    expect(streamer.reserved.parts).toBe(2 * JOINT_PARTS + FASTENERS);
+    streamer.close();
   });
 
   it('switches back at a smaller size than it switched at', async () => {
