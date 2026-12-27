@@ -45,9 +45,7 @@ export class EnergyFlow implements OnDestroy {
   readonly fractionChange = output<number>();
 
   protected readonly enabled = signal(false);
-  protected readonly collapsed = signal(
-    matchMedia('(max-width: 48rem), (max-height: 34rem)').matches,
-  );
+  protected readonly collapsed = signal(matchMedia('(width < 90rem), (height < 60rem)').matches);
   protected readonly fraction = signal(0);
   protected readonly energy = signal(0);
   protected readonly capacity = computed(

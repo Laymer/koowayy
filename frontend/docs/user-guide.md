@@ -34,7 +34,8 @@ at the bottom left tells how many parts are drawn.
 
 Open **Mátra Nuclear Power Station** and use the switch in **Energy flow**. The ten fictional
 units each supply up to 2 GW. Follow the moving markers from the generators to the grid or read
-the diagram in the panel. Reduced motion keeps the paths still.
+the diagram in the panel. On smaller screens, select **Energy flow** to expand the diagram.
+Reduced motion keeps the paths still.
 
 **Net output** takes four seconds to reach 20 GW from zero. Switching off brings it back to zero.
 **Session energy** in GWh includes both ramps. Collapsing the panel keeps the simulation running.
