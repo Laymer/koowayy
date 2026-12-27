@@ -4,7 +4,7 @@
 import { writeFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { launchHardwareBrowser } from './support/hardware-browser.mjs';
-import { verifyBrowserBenchmark } from '../scripts/fixture.mjs';
+import { seedUuid, verifyBrowserBenchmark } from '../scripts/fixture.mjs';
 import { readOrigin } from './support/origin.mjs';
 
 const VIEWPORT = { width: 1920, height: 1080 };
@@ -167,27 +167,29 @@ async function prepare(browser) {
   const plant = verifyBrowserBenchmark(plants, environment.BENCH_FIXTURE, environment.BENCH_PLANT);
   const api = `/plants/${plant.id}`;
   const roots = await get(`${api}/assemblies`);
-  // The pump system, or the first one of a facility without it.
-  const system = plant.code === 'MNP-001' ? 'NPP-700' : 'SYS-300';
+  // The first unit, the heating station pump system or a benchmark hall.
+  const system = plant.code === 'MNP-001' ? 'UNIT-01' : 'SYS-300';
   const root = roots.find(({ code }) => code === system) ?? roots[0];
   const children = root ? await get(`${api}/assemblies?parentId=${root.id}`) : [];
   if (children.length === 0) throw new Error(`${plant.code} has no assemblies to visit`);
-  const target = plant.code === 'MNP-001' ? 'CW-701-P1-DISCHARGE-CHECK-OUT-B8' : undefined;
-  const bolt = await findBolt(get, api, target);
+  const bolt =
+    plant.code === 'MNP-001'
+      ? await get(
+          `${api}/parts/${seedUuid('instance', 'CW-701-P1-DISCHARGE-CHECK-OUT-B2', plant.code)}`,
+        )
+      : await findBolt(get, api);
   const storageState = await context.storageState();
   await context.close();
   return { storageState, renderer, plant, root, children, bolt };
 }
 
-async function findBolt(get, api, target) {
+async function findBolt(get, api) {
   const { rootChunks, sceneRevision } = await get(`${api}/scene`);
   const queue = [...rootChunks];
   for (const { id } of queue) {
     const chunk = await get(`${api}/scene/chunks/${id}?revision=${sceneRevision}`);
     const bolt = chunk.instances.find(
-      ({ definitionId, instanceCode }) =>
-        chunk.definitions[definitionId]?.code === BOLT_DEFINITION &&
-        (!target || instanceCode === target),
+      ({ definitionId }) => chunk.definitions[definitionId]?.code === BOLT_DEFINITION,
     );
     if (bolt) return bolt;
     queue.push(...chunk.children);
@@ -430,6 +432,8 @@ async function measure(browser, { storageState, plant, root, children, bolt }) {
   for (let i = 0; i < settings.repeats; i++) {
     const orbited = await orbit(page);
     const zoomed = await zoomInto(page, root, children[i % children.length]);
+    // The orbit ends at a variable angle, which can hide the bolt behind its flange.
+    if (plant.code === 'MNP-001') await showOverview(page);
     await openBolt(page, bolt);
     const hovered = await hoverBolt(page, bolt, requests);
     await showOverview(page);

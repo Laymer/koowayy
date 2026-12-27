@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Schemas } from '../../support/examples';
-import { neighbouringBolts, openDeployment, useDeployment } from '../../support/facility';
+import { openDeployment, useDeployment } from '../../support/facility';
 import { canvas } from '../../support/scene';
 
 useDeployment();
@@ -49,16 +49,15 @@ function assembly(...codes: string[]) {
 
 const nuclearViews: typeof views = {
   'matra-overview': () => Promise.resolve(''),
-  'matra-containment': assembly('NPP-100', 'CTN-101'),
-  'matra-vessel': assembly('NPP-200', 'RV-201'),
-  'matra-steam': assembly('NPP-300', 'SG-301'),
-  'matra-turbine': assembly('NPP-400', 'TG-401'),
-  'matra-towers': assembly('NPP-600'),
-  'matra-pump': assembly('NPP-700', 'CW-701', 'CW-701-P1'),
-  'matra-bolt': async ({ allParts }) => {
-    const [bolt] = neighbouringBolts(await allParts(), 'CW-701-P1-DISCHARGE-CHECK-OUT-');
-    return `?part=${bolt.id}`;
-  },
+  'matra-unit': assembly('UNIT-01'),
+  'matra-grid': assembly('GRID', 'TR-01'),
+  'matra-containment': assembly('UNIT-01', 'NPP-100', 'CTN-101'),
+  'matra-vessel': assembly('UNIT-01', 'NPP-200', 'RV-201'),
+  'matra-steam': assembly('UNIT-01', 'NPP-300', 'SG-301'),
+  'matra-turbine': assembly('UNIT-01', 'NPP-400', 'TG-401'),
+  'matra-towers': assembly('UNIT-01', 'NPP-600'),
+  'matra-pump': assembly('UNIT-01', 'NPP-700', 'CW-701', 'CW-701-P1', 'CW-701-P1-PUMP'),
+  'matra-bolt': async ({ part }) => `?part=${(await part('CW-701-P1-DISCHARGE-CHECK-OUT-B2')).id}`,
 };
 
 async function openView(page: Page, path: string): Promise<void> {
