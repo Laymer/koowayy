@@ -100,7 +100,7 @@ jobs:
       KOOWAYY_FIXTURE: joint
     needs: [contracts, backend, frontend]
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -146,7 +146,7 @@ jobs:
         run: |
           BENCH_FIXTURE=joint BENCH_RUNS=1 BENCH_WARMUP=0 node ../scripts/scene-benchmark.mjs "$E2E_BASE_URL"
           ../scripts/browser-check.sh 7 npx playwright test --project=chromium --trace=off \
-            --output="$RUNNER_TEMP/joint" tests/integrated --grep-invert 'integrated/(station|parity)\.spec\.ts'
+            --output="$RUNNER_TEMP/joint" tests/integrated --grep-invert 'integrated/(station|parity|nuclear|city)\.spec\.ts'
       - name: Verify authentication and catalogue in Firefox and WebKit
         working-directory: e2e
         env:
@@ -157,21 +157,39 @@ jobs:
           ../scripts/browser-check.sh 47 npm run test:browsers -- --trace=off \
             --output="$RUNNER_TEMP/browsers" --workers=1 \
             --grep-invert 'wrong credentials show the same message for known and unknown users'
-      - name: Upgrade the joint and verify the full installation in Chromium
+      - name: Upgrade the joint to Kőris and retain the original inventory
         env:
           KOOWAYY_FIXTURE: station
-          E2E_BASE_URL: http://127.0.0.1:8080
         run: |
           docker compose stop app
           docker compose up --wait --wait-timeout 240
+          BENCH_FIXTURE=station BENCH_RUNS=1 BENCH_WARMUP=0 node scripts/scene-benchmark.mjs http://127.0.0.1:8080
+      - name: Add Mátra and Harbor City in place and verify all three facilities
+        env:
+          KOOWAYY_FIXTURE: demo
+          E2E_BASE_URL: http://127.0.0.1:8080
+        run: |
+          snapshot() {
+            docker compose exec -T postgres psql -U postgres -d koowayy -Atc \
+              'SELECT id, scene_revision, (SELECT count(*) FROM part_instance WHERE plant_id=p.id) FROM plant p ORDER BY id'
+          }
+          before=$(snapshot)
+          test -n "$before"
+          docker compose stop app
+          docker compose up --wait --wait-timeout 600
+          after=$(snapshot)
+          grep -Fxq -- "$before" <<< "$after"
+          docker compose stop app postgres
+          docker compose up --wait --wait-timeout 600
+          test "$after" = "$(snapshot)"
           npm ci --prefix contracts
-          scripts/check-station.sh
-      - name: Compare the six station views in pinned Chromium
+          scripts/check-station.sh demo
+      - name: Compare six Kőris, ten Mátra and three Harbor City views in pinned Chromium
         id: visual
         env:
           E2E_BASE_URL: http://127.0.0.1:8080
         run: |
-          scripts/browser-check.sh 7 npm --prefix e2e run test:visual -- --workers=1 --timeout=120000 \
+          scripts/browser-check.sh 20 npm --prefix e2e run test:visual -- --workers=1 --timeout=120000 \
             --trace=off --output=test-results/visual
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() && steps.visual.outcome == 'failure'

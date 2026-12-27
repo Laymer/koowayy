@@ -48,6 +48,8 @@ record GeneratorDimensions(JsonNode parameters) {
               && mm("branchLength") > mm("mainOuterDiameter") / 2;
       case "pipe-reducer-v1" ->
           2 * mm("wallThickness") < Math.min(mm("inletOuterDiameter"), mm("outletOuterDiameter"));
+      case "shell-course-v1" ->
+          2 * mm("wallThickness") < Math.min(mm("bottomDiameter"), mm("topDiameter"));
       case "pipe-support-v1" -> {
         double outer = mm("pipeDiameter") / 2 + mm("plateThickness");
         yield mm("axisHeight") - outer > mm("plateThickness")

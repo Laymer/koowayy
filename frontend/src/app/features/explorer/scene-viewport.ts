@@ -20,13 +20,17 @@ import { toError } from '../../shared/to-error';
 import { RequestError } from '../../shared/request-error/request-error';
 import { RenderDiagnostics } from './render-diagnostics';
 import { FacilityViewers } from './facility-viewers';
+import { EnergyFlow, hasGeneration } from './energy-flow';
+import { NetworkSession } from './network-session';
+import { EnergyNetworkPanel } from './energy-network-panel';
 
 const LOADING: SceneStatus = { phase: 'loading', loadedParts: 0, totalParts: 0, failedParts: 0 };
 
 /** 3D view of a facility with its tooltip, camera buttons and loading state. */
 @Component({
   selector: 'kw-scene-viewport',
-  imports: [FailureProbability, RenderDiagnostics, RequestError],
+  providers: [NetworkSession],
+  imports: [EnergyFlow, EnergyNetworkPanel, FailureProbability, RenderDiagnostics, RequestError],
   templateUrl: './scene-viewport.html',
   styleUrl: './scene-viewport.css',
   host: { '(document:keydown)': 'onKeydown($event)' },
@@ -43,12 +47,19 @@ export class SceneViewport {
   readonly statusChange = output<SceneStatus>();
 
   private readonly viewers = inject(FacilityViewers);
+  private readonly network = inject(NetworkSession);
   private readonly container = viewChild.required<ElementRef<HTMLElement>>('container');
   protected readonly viewer = signal<SceneViewer | null>(null);
 
   private pinnedHere: string | null = null;
 
   protected readonly status = signal<SceneStatus>(LOADING);
+  protected readonly generation = computed(() => {
+    if (!this.status().totalParts) return [];
+    const viewer = this.viewer();
+    const metadata = viewer?.cityGrid ?? viewer?.energyFlow;
+    return hasGeneration(metadata) ? [metadata] : [];
+  });
   protected readonly diagnosticsShown = signal(false);
   protected readonly contextLost = signal(false);
   protected readonly hovered = signal<SceneHit | null>(null);
@@ -65,8 +76,13 @@ export class SceneViewport {
     return `${loaded} parts shown${failed}`;
   });
   constructor() {
+    let settledId: string | null = null; // Selection that needs no camera movement any more.
     effect((onCleanup) => {
       const plantId = this.plantId();
+      this.network.enter(plantId);
+      this.hovered.set(null);
+      this.pinnedHere = null;
+      settledId = null;
       const container = this.container().nativeElement;
       const viewer = untracked(() => this.openViewer(container, plantId));
       this.viewer.set(viewer);
@@ -76,7 +92,6 @@ export class SceneViewport {
       });
     });
 
-    let settledId: string | null = null; // Selection that needs no camera movement any more.
     effect(() => {
       const viewer = this.viewer();
       const selection = this.selection();

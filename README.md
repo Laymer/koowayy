@@ -1,15 +1,19 @@
 # Koowayy
 
-Explore the Kőris District Heating Station in 3D. The synthetic facility
-contains 10,937 individually selectable components across seven systems,
-from the heat exchangers to the spare impeller on the maintenance bench.
+Explore three fictional facilities in 3D. Follow electricity from **Mátra Nuclear Power
+Station** to the towns, data centre and **Harbor City**, or inspect the seven systems at
+**Kőris District Heating Station**. All three share a searchable catalogue and have
+individually selectable parts down to the fasteners.
 Angular and Spring Boot serve the application on one origin with PostgreSQL 19.
 
 [Illustrated user guide](frontend/docs/user-guide.md) ·
-[Watch the 33-second walkthrough](frontend/docs/guide/walkthrough.webm) ·
+[Harbor City demonstration](frontend/docs/guide/harbor-tour.webm) ·
+[Demand and generation research](docs/harbor-energy.md) ·
+[Watch Mátra send power to the grid](frontend/docs/guide/matra.webm) ·
+[Kőris walkthrough](frontend/docs/guide/walkthrough.webm) ·
 [Candidate verification](docs/release.md#verification-record)
 
-[![Kőris station pump casing selected in the 3D viewer, with assembly navigation and component properties](frontend/docs/guide/part.png)](frontend/docs/user-guide.md)
+[![Mátra at 20 GW with the ten units connected to the grid](frontend/docs/guide/matra-generation.png)](frontend/docs/user-guide.md#follow-simulated-electricity-generation)
 
 ## Start locally
 
@@ -52,7 +56,34 @@ The idle timeout defaults to 30 minutes. Override `KOOWAYY_SESSION_TIMEOUT`
 with a duration such as `15m`. See the [API guide](contracts/openapi/README.md)
 for cookie handling and failure codes.
 
-## Explore the station
+## Send power to the grid at Mátra
+
+Open **Mátra Nuclear Power Station** and switch **Energy flow** on. Follow
+the moving markers through the generator transformers onto two transmission
+lines. Each unit contributes 2 GW at full output. The display ramps to 20 GW
+in four seconds. Expand the panel to see the diagram and cumulative energy
+sent to the grid in GWh. Switching off preserves the total until you leave
+the viewer. The simulation runs locally and uses fictional values.
+
+Select a generating unit in the assembly tree to explore its cutaway
+containment, open turbine hall, two cooling towers and pump galleries.
+Each unit contains 18,028 parts. The electrical yard adds 1,244 and the modular
+annex adds 1,409 for **182,933 inspectable parts** in the demo. The standalone
+[nuclear fixture](NUCLEAR_IMPLEMENTATION_PLAN.md) retains the original ten units.
+
+## Supply Harbor City at peak demand
+
+Choose **City** for the grid preview or **Open Harbor City** to visit its
+18 districts and 75,973 parts. Both facilities share a clock and power meters
+when you follow the links between them. Open **City demand** and try a
+16:00 heatwave with 100% electrification. The plant can call on 16 extra 300 MW
+modules, bringing installed capacity to **24.80 GW**. Toggle **Automatic reserve**
+to see how much of the city's demand the original plant could supply.
+See the [calculation and research](docs/harbor-energy.md).
+
+[![Harbor City with active feeders along the waterfront](frontend/docs/guide/harbor-city.png)](frontend/docs/user-guide.md#inspect-harbor-city)
+
+## Inspect the 10,937 parts at Kőris
 
 Sign in as `viewer`, open the heating station and expand **Secondary
 circulation**. Select **P-301**, expand it and open the centrifugal pump.
@@ -61,14 +92,16 @@ Click to pin its properties. Press **F** to focus. Choose **Overview**
 or press **Home** outside the assembly tree to return to the whole station.
 
 In **Catalogue**, search for `EQ-IMPELLER-200`. Drag the preview to turn
-the impeller. Four installed impellers and one spare share this definition.
+the impeller. Kőris has four installed pump impellers and one spare. Mátra shares the same definition.
 Choose `MA-701-IMPELLER` to see the spare on the maintenance bench.
 
 To compare individual fasteners, search for `PW-HB-M16`. Follow an
 occurrence into the station and inspect a neighbouring bolt. Each bolt
 has its own identity and can override the catalogue failure probability.
 
-Compose installs the station by default. Upgrading the sample joint keeps
+Compose and kind install all three facilities by default (`KOOWAYY_FIXTURE=demo`).
+For a single facility, use `station` or `nuclear` in a fresh Compose
+project. Upgrading the sample joint keeps
 its 35 part IDs and moves J-101 to the bench. For the small regression fixture,
 use a separate project and port with a viewer password set.
 

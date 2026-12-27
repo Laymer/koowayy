@@ -39,6 +39,27 @@ public final class MaterialCatalogue {
     material(jdbc, "RETURN", "Teal painted steel", "Return lines and fittings.", "#277878", 0, 0.5);
   }
 
+  /** The demo's city materials are only installed with the corresponding definitions. */
+  public static void installCity(JdbcClient jdbc) {
+    material(jdbc, "HC-WATER", "Harbor water", "River surface.", "#1B587A", 0.15, 0.28);
+    material(
+        jdbc,
+        "HC-GLASS",
+        "Architectural glass",
+        "Reflective blue curtain wall.",
+        "#4683A0",
+        0.45,
+        0.3);
+    material(jdbc, "HC-LAWN", "Urban greenery", "Grass and tree canopy.", "#508358", 0, 0.95);
+    material(jdbc, "HC-BRICK", "Fired brick", "Terracotta facade masonry.", "#AD5D47", 0, 0.84);
+    material(jdbc, "HC-STONE", "Limestone", "Warm stone cladding.", "#C2AF90", 0, 0.78);
+    material(jdbc, "HC-WINDOW", "Tinted glazing", "Window panels.", "#27435B", 0.55, 0.24);
+    material(jdbc, "HC-COPPER", "Copper alloy", "Architectural trim.", "#B47C4D", 0.68, 0.4);
+    material(jdbc, "HC-ROAD", "Asphalt", "Street surface.", "#343D48", 0, 0.94);
+    material(jdbc, "HC-STEEL", "Structural steel", "Facade framing.", "#849CA9", 0.6, 0.46);
+    material(jdbc, "HC-SLATE", "Slate cladding", "Dark cladding.", "#263747", 0, 0.6);
+  }
+
   private static void material(
       JdbcClient jdbc,
       String code,

@@ -3,6 +3,7 @@ import { Assembly } from '../../core/contracts/api';
 import { ScenePart } from '../../rendering/scene/instance-batch';
 import { describeProperties, formatNumber, Property } from '../../shared/format/format';
 import { PropertyList } from '../../shared/property-list/property-list';
+import { hasGeneration, reserveCapacity } from './energy-flow';
 
 /** Keeps the list short. Larger assemblies are explored in the tree and the 3D view. */
 const MAX_LISTED_PARTS = 100;
@@ -80,6 +81,8 @@ export class AssemblyInspector {
   protected readonly general = computed((): Property[] => {
     const { assemblyType, directChildCount, descendantPartCount, properties, bounds } =
       this.assembly();
+    const { energyFlow, cityGrid, ...details } = properties;
+    const generation = energyFlow ?? cityGrid;
     const size = (['x', 'y', 'z'] as const).map((axis) =>
       formatNumber(Math.round((bounds.max[axis] - bounds.min[axis]) * 100) / 100),
     );
@@ -88,8 +91,31 @@ export class AssemblyInspector {
       { label: 'Assemblies inside', value: formatNumber(directChildCount) },
       { label: 'Parts in total', value: formatNumber(descendantPartCount) },
       { label: 'Size (X × Y × Z)', value: `${size.join(' × ')} m` },
-      ...describeProperties(properties),
+      ...describeProperties(details, {
+        demandMw: { label: 'Mean demand', unit: 'MW' },
+        netPowerMw: { label: 'Net capacity', unit: 'MW' },
+      }),
+      ...networkProperties(generation),
     ];
   });
   protected readonly formatNumber = formatNumber;
+}
+
+/** Network geometry is for the renderer. Show the ratings and feeder count in the inspector. */
+function networkProperties(value: unknown): Property[] {
+  if (!hasGeneration(value)) return [];
+  const base = value.unitCount * value.netPowerPerUnitGw;
+  const reserve = reserveCapacity(value);
+  const summary: Property[] = [{ label: 'Simulated capacity', value: `${formatNumber(base)} GW` }];
+  if (reserve)
+    summary.push(
+      {
+        label: 'Modular reserve',
+        value: `${String(value.reserveUnits)} × ${String(value.reserveUnitMw)} MW`,
+      },
+      { label: 'With reserve', value: `${(base + reserve).toFixed(2)} GW` },
+    );
+  if (value.plantId && 'paths' in value && Array.isArray(value.paths))
+    summary.push({ label: 'District feeders', value: formatNumber(value.paths.length) });
+  return summary;
 }

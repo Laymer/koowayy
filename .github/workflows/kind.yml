@@ -59,7 +59,7 @@ jobs:
         run: scripts/kind.sh verify
       - name: Restore and compare a PostgreSQL backup
         run: scripts/kind-data.sh "$RUNNER_TEMP/koowayy.dump"
-      - name: Prepare the browser for the deployed station
+      - name: Prepare the browser for all three facilities
         working-directory: e2e
         run: |
           npm ci
@@ -74,7 +74,7 @@ jobs:
           curl -fsS --retry 15 --retry-delay 2 --retry-connrefused --max-time 5 \
             http://127.0.0.1:8080/actuator/health/readiness
           npm ci --prefix contracts
-          scripts/check-station.sh
+          scripts/check-station.sh demo
       - name: Report workload status on failure
         if: failure() && steps.tools.outcome == 'success'
         run: |

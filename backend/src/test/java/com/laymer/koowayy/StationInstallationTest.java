@@ -1,7 +1,12 @@
 package com.laymer.koowayy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.laymer.koowayy.bootstrap.station.NuclearStation;
+import com.laymer.koowayy.bootstrap.station.RackFixture;
+import com.laymer.koowayy.bootstrap.station.StationWriter;
 import java.io.ByteArrayInputStream;
 import java.net.CookieManager;
 import java.net.URI;
@@ -22,7 +27,11 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledIfEnvironmentVariable;
 import org.springframework.boot.SpringApplication;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -33,13 +42,133 @@ class StationInstallationTest {
 
   @Test
   @DisabledIfEnvironmentVariable(named = "KOOWAYY_TEST_URL", matches = ".*")
+  void publishesBothPlantsUnderOneLockAndRejectsIncompatibleFixtureChanges() {
+    try (var db = new PostgreSQLContainer(KoowayyApplicationTest.POSTGRES)) {
+      db.start();
+      var joint = install(db, "joint");
+      var source = new DriverManagerDataSource(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+      var transaction = new TransactionTemplate(new JdbcTransactionManager(source));
+      var jdbc = JdbcClient.create(source);
+      // Interrupt publication of the second site only after the first scene has been replaced.
+      jdbc.sql(
+              """
+              CREATE FUNCTION interrupt_demo() RETURNS trigger LANGUAGE plpgsql AS $$
+              BEGIN
+                IF (SELECT count(*) FROM scene_chunk_member) = 10937 AND
+                  (SELECT code FROM plant WHERE id=NEW.plant_id) = 'MNP-001'
+                THEN RAISE EXCEPTION 'interrupted second scene';
+                END IF;
+                RETURN NEW;
+              END $$;
+              CREATE TRIGGER interrupt BEFORE INSERT ON scene_manifest
+              FOR EACH ROW EXECUTE FUNCTION interrupt_demo()
+              """)
+          .update();
+      var failure =
+          assertThrows(
+              DataAccessException.class,
+              () ->
+                  transaction.executeWithoutResult(tx -> {
+                    jdbc.sql("LOCK TABLE plant IN SHARE ROW EXCLUSIVE MODE").update();
+                    StationWriter.installDemo(jdbc, true, NuclearStation.generate());
+                  }));
+      assertThat(failure.getMostSpecificCause()).hasMessageContaining("interrupted second scene");
+      assertThat(inventories(jdbc)).isEqualTo(joint);
+      assertThat(
+              jdbc.sql("SELECT sum(total) FROM definition_occurrence_count")
+                  .query(Long.class)
+                  .single())
+          .isEqualTo(35);
+      jdbc.sql("DROP TRIGGER interrupt ON scene_manifest").update();
+      jdbc.sql(
+              "UPDATE assembly SET properties=jsonb_build_object('label','existing') WHERE code='J-101'")
+          .update();
+      var sample = RackFixture.generate();
+      assertThatIllegalStateException()
+          .isThrownBy(() -> StationWriter.installDemo(jdbc, true, sample))
+          .withMessageContaining("transaction");
+      transaction.executeWithoutResult(tx -> {
+        jdbc.sql("LOCK TABLE plant IN SHARE ROW EXCLUSIVE MODE").update();
+        StationWriter.installDemo(jdbc, true, sample);
+      });
+      assertThat(
+              jdbc.sql(
+                      """
+                      SELECT p.code FROM plant p JOIN scene_manifest m ON p.id=m.plant_id
+                      AND p.scene_revision=m.scene_revision
+                      """)
+                  .query(String.class)
+                  .list())
+          .containsExactlyInAnyOrder("KDH-001", "MNP-001");
+      assertThat(
+              jdbc.sql(
+                      """
+                      SELECT count(*) FROM (SELECT definition_id FROM part_instance
+                      GROUP BY definition_id HAVING count(DISTINCT plant_id)=2) shared
+                      """)
+                  .query(Integer.class)
+                  .single())
+          .isPositive();
+      assertThat(
+              jdbc.sql("SELECT properties->>'label' FROM assembly WHERE code='J-101'")
+                  .query(String.class)
+                  .single())
+          .isEqualTo("existing");
+      for (Runnable incompatible :
+          java.util.List.<Runnable>of(
+              () -> StationWriter.install(jdbc),
+              () -> StationWriter.installDemo(jdbc, false, sample),
+              () -> StationWriter.installStress(jdbc))) {
+        assertThatIllegalStateException()
+            .isThrownBy(() -> transaction.executeWithoutResult(tx -> incompatible.run()))
+            .withMessageContaining("incompatible fixtures");
+      }
+    }
+  }
+
+  @Test
+  @DisabledIfEnvironmentVariable(named = "KOOWAYY_TEST_URL", matches = ".*")
+  void linkedDemoExtendsTheSameNuclearPlantWithModularGeneration() {
+    Inventory nuclear;
+    try (var db = new PostgreSQLContainer(KoowayyApplicationTest.POSTGRES)) {
+      db.start();
+      var standalone = install(db, "nuclear");
+      assertThat(standalone).containsOnlyKeys("MNP-001");
+      nuclear = standalone.get("MNP-001");
+      assertThat(nuclear.partCount()).isEqualTo(181524);
+      assertThat(nuclear.assemblies()).hasSize(11113);
+    }
+    try (var db = new PostgreSQLContainer(KoowayyApplicationTest.POSTGRES)) {
+      db.start();
+      var fresh = install(db, "demo");
+      assertThat(fresh).containsOnlyKeys("KDH-001", "MNP-001", "HBC-001");
+      var linked = fresh.get("MNP-001");
+      assertThat(linked.plant()).isEqualTo(nuclear.plant());
+      assertThat(linked.assemblies())
+          .containsAllEntriesOf(nuclear.assemblies())
+          .containsKeys("ANNEX", "SMR-01", "SMR-16")
+          .hasSize(11130);
+      assertThat(linked.parts()).containsAllEntriesOf(nuclear.parts());
+      assertThat(linked.partCount()).isEqualTo(182933);
+      var city = fresh.get("HBC-001");
+      assertThat(city.partCount()).isEqualTo(75973);
+      assertThat(city.assemblies()).hasSize(905);
+      var heating = fresh.get("KDH-001");
+      assertThat(heating.parts()).hasSize(10937);
+      assertThat(heating.assemblies()).hasSize(563);
+      assertThat(heating.plant()).isNotEqualTo(nuclear.plant());
+    }
+  }
+
+  @Test
+  @DisabledIfEnvironmentVariable(named = "KOOWAYY_TEST_URL", matches = ".*")
   void upgradesJointAndRestartsStationWithoutChangingInventoryOrRevision() throws Exception {
     assertThat(MODELS.resolve("closed-impeller-200.glb")).isRegularFile();
     try (var db = new PostgreSQLContainer(KoowayyApplicationTest.POSTGRES)) {
       db.start();
-      var joint = install(db, "joint");
+      var joint = install(db, "joint").get("KDH-001");
       assertThat(joint.parts()).hasSize(35).containsKey("J-101-B01");
-      var station = install(db, "station");
+      var station = install(db, "station").get("KDH-001");
       assertThat(station.plant()).isEqualTo(joint.plant());
       assertThat(station.revision()).isGreaterThan(joint.revision());
       assertThat(station.parts()).containsAllEntriesOf(joint.parts());
@@ -47,15 +176,27 @@ class StationInstallationTest {
       assertThat(station.assemblies())
           .containsAllEntriesOf(joint.assemblies())
           .containsKeys("P-301", "P-302", "P-303", "P-304", "HX-201", "HX-202", "HX-203", "MA-701");
-      assertThat(install(db, "station")).isEqualTo(station);
-      verifyNavigation(db, station);
+      assertThat(install(db, "station"))
+          .containsOnlyKeys("KDH-001")
+          .containsEntry("KDH-001", station);
+      var demo = install(db, "demo");
+      assertThat(demo)
+          .containsOnlyKeys("KDH-001", "MNP-001", "HBC-001")
+          .containsEntry("KDH-001", station);
+      assertThat(install(db, "demo")).isEqualTo(demo);
+      verifyNavigation(db, station, demo.get("MNP-001"), demo.get("HBC-001"));
     }
   }
 
   private record Inventory(
-      UUID plant, long revision, Map<String, UUID> assemblies, Map<String, UUID> parts) {}
+      UUID plant,
+      long revision,
+      Map<String, UUID> assemblies,
+      Map<String, UUID> parts,
+      int partCount,
+      String identityDigest) {}
 
-  private Inventory install(PostgreSQLContainer db, String fixture) {
+  private Map<String, Inventory> install(PostgreSQLContainer db, String fixture) {
     try (var context =
         SpringApplication.run(
             KoowayyApplication.class,
@@ -72,33 +213,70 @@ class StationInstallationTest {
             "--KOOWAYY_MIGRATION_PASSWORD=" + db.getPassword())) {
       var jdbc =
           JdbcClient.create(context.getBean(Flyway.class).getConfiguration().getDataSource());
-      UUID plant = jdbc.sql("SELECT id FROM plant WHERE code='KDH-001'").query(UUID.class).single();
-      long revision =
-          jdbc.sql("SELECT scene_revision FROM plant WHERE id=?")
-              .param(plant)
-              .query(Long.class)
-              .single();
-      var parts = ids(jdbc, "SELECT instance_code, id FROM part_instance");
-      // Scene levels are additive. No instance can be repeated across the hierarchy.
-      var published =
-          jdbc.sql(
-                  """
-                  SELECT m.part_instance_id FROM scene_chunk_member m
-                  JOIN scene_chunk c ON c.id=m.chunk_id
-                  WHERE c.plant_id=? AND c.scene_revision=?
-                  """)
-              .params(plant, revision)
-              .query(UUID.class)
-              .list();
-      assertThat(published).hasSize(parts.size());
-      assertThat(new HashSet<>(published)).isEqualTo(new HashSet<>(parts.values()));
-      return new Inventory(plant, revision, ids(jdbc, "SELECT code, id FROM assembly"), parts);
+      return inventories(jdbc);
     }
   }
 
-  private static Map<String, UUID> ids(JdbcClient jdbc, String query) {
+  private static Map<String, Inventory> inventories(JdbcClient jdbc) {
+    var sites = new HashMap<String, Inventory>();
+    ids(jdbc, "SELECT code,id FROM plant")
+        .forEach((code, plant) -> {
+          long revision =
+              jdbc.sql("SELECT scene_revision FROM plant WHERE id=?")
+                  .param(plant)
+                  .query(Long.class)
+                  .single();
+          // Keep the large campus in PostgreSQL. Only the interactive probes need Java lookups.
+          var parts =
+              ids(
+                  jdbc,
+                  """
+                  SELECT instance_code, id FROM part_instance WHERE plant_id=?
+                    AND (? OR instance_code LIKE '%NM-JOINT-B1' OR instance_code LIKE '%NMA-1001-IMPELLER'
+                      OR instance_code='D09-B5-LAMP-1-1-BOLT')
+                  """,
+                  plant,
+                  code.equals("KDH-001"));
+          var assemblies = ids(jdbc, "SELECT code, id FROM assembly WHERE plant_id=?", plant);
+          // The two same-plant foreign keys make published members a subset of the inventory.
+          // Equal total and distinct counts therefore prove exactly-once membership.
+          var inventory =
+              jdbc.sql(
+                      """
+                      SELECT count(*) AS total,
+                        encode(sha256(string_agg(uuid_send(id), ''::bytea ORDER BY instance_code)), 'hex') AS digest
+                      FROM part_instance WHERE plant_id=?
+                      """)
+                  .param(plant)
+                  .query((row, index) ->
+                      new Inventory(
+                          plant,
+                          revision,
+                          assemblies,
+                          parts,
+                          row.getInt("total"),
+                          row.getString("digest")))
+                  .single();
+          assertThat(
+                  jdbc.sql(
+                          """
+                          SELECT count(*)=? AND count(DISTINCT m.part_instance_id)=?
+                          FROM scene_chunk_member m JOIN scene_chunk c ON c.id=m.chunk_id
+                          WHERE c.plant_id=? AND c.scene_revision=?
+                          """)
+                      .params(inventory.partCount(), inventory.partCount(), plant, revision)
+                      .query(Boolean.class)
+                      .single())
+              .isTrue();
+          sites.put(code, inventory);
+        });
+    return sites;
+  }
+
+  private static Map<String, UUID> ids(JdbcClient jdbc, String query, Object... parameters) {
     var result = new HashMap<String, UUID>();
     jdbc.sql(query)
+        .params(parameters)
         .query(rows -> {
           while (rows.next()) result.put(rows.getString(1), rows.getObject(2, UUID.class));
           return result;
@@ -106,7 +284,9 @@ class StationInstallationTest {
     return result;
   }
 
-  private void verifyNavigation(PostgreSQLContainer db, Inventory inventory) throws Exception {
+  private void verifyNavigation(
+      PostgreSQLContainer db, Inventory inventory, Inventory nuclear, Inventory city)
+      throws Exception {
     try (var context =
             SpringApplication.run(
                 KoowayyApplication.class,
@@ -140,18 +320,94 @@ class StationInstallationTest {
       var tree = new ArrayList<String>();
       for (var root : api.get(plant + "/assemblies")) tree.add(root.get("code").asString());
       assertThat(tree).isEqualTo(systems);
-      traverse(api, jdbc, inventory, manifest);
+      traverse(api, jdbc, inventory, manifest, "J-101-B01");
+      var nuclearPath = "plants/" + nuclear.plant();
+      var nuclearScene = api.get(nuclearPath + "/scene");
+      assertThat(nuclearScene.get("rootAssemblies").size()).isEqualTo(11);
+      var units = new HashSet<String>();
+      for (var root : nuclearScene.get("rootAssemblies")) {
+        String code = root.get("code").asString();
+        if (code.equals("GRID")) {
+          assertThat(root.get("descendantPartCount").asInt()).isEqualTo(2653);
+          assertThat(root.at("/properties/energyFlow/reserveUnits").asInt()).isEqualTo(16);
+          assertThat(root.at("/properties/energyFlow/reserveUnitMw").asInt()).isEqualTo(300);
+          assertThat(root.at("/properties/energyFlow/reservePaths").size()).isEqualTo(16);
+          assertThat(root.at("/properties/energyFlow/paths").size()).isEqualTo(10);
+          assertThat(root.at("/properties/energyFlow/cityId").asString())
+              .isEqualTo(city.plant().toString());
+          assertThat(root.at("/properties/energyFlow/skyline").size()).isEqualTo(620);
+        } else {
+          assertThat(code).matches("UNIT-(0[1-9]|10)");
+          assertThat(root.get("descendantPartCount").asInt()).isEqualTo(18028);
+          assertThat(root.get("directChildCount").asInt()).isEqualTo(10);
+          units.add(code);
+        }
+      }
+      assertThat(units).hasSize(10);
+      traverse(api, jdbc, nuclear, nuclearScene, "NM-JOINT-B1");
+      api.select(nuclear, "NM-JOINT-B1", "UNIT-01", "NPP-1000", "NMA-1001", "NM-JOINT");
+      api.select(
+          nuclear, "U10-NM-JOINT-B1", "UNIT-10", "U10-NPP-1000", "U10-NMA-1001", "U10-NM-JOINT");
+      String cityPath = "plants/" + city.plant();
+      var cityScene = api.get(cityPath + "/scene");
+      assertThat(cityScene.get("rootAssemblies").size()).isEqualTo(19);
+      int demand = 0;
+      for (var root : cityScene.get("rootAssemblies")) {
+        var properties = root.get("properties");
+        if (root.get("code").asString().equals("INTAKE")) {
+          assertThat(properties.at("/cityGrid/plantId").asString())
+              .isEqualTo(nuclear.plant().toString());
+          assertThat(properties.at("/cityGrid/paths").size()).isEqualTo(18);
+          assertThat(properties.at("/cityGrid/reserveUnits").asInt()).isEqualTo(16);
+          assertThat(properties.at("/cityGrid/reserveUnitMw").asInt()).isEqualTo(300);
+        } else {
+          demand += properties.get("demandMw").asInt();
+        }
+      }
+      assertThat(demand).isEqualTo(5708);
+      String bolt = "D09-B5-LAMP-1-1-BOLT";
+      traverse(api, jdbc, city, cityScene, bolt);
+      api.select(city, bolt, "D09", "D09-B5");
+      var foreignPart = nuclear.parts().get("NMA-1001-IMPELLER");
+      var foreignChunk = nuclearScene.get("rootChunks").get(0).get("id").asString();
+      for (String path :
+          new String[] {
+            plant + "/parts/" + foreignPart,
+            nuclearPath + "/parts/" + city.parts().get(bolt),
+            cityPath + "/parts/" + foreignPart,
+            plant + "/parts/" + foreignPart + "/location",
+            plant + "/scene/chunks/" + foreignChunk + "?revision=" + inventory.revision(),
+            nuclearPath + "/assemblies/" + inventory.assemblies().get("SYS-100")
+          }) {
+        var response =
+            browser.send(api.request(path).build(), HttpResponse.BodyHandlers.discarding());
+        assertThat(response.statusCode()).as(path).isEqualTo(404);
+      }
       api.select(inventory, "J-101-B01", "SYS-700", "MA-701", "J-101");
       var pump = api.select(inventory, "P-301-PUMP-IMPELLER", "SYS-300", "P-301", "P-301-PUMP");
       var spare = api.select(inventory, "MA-701-IMPELLER", "SYS-700", "MA-701");
       assertThat(spare).isEqualTo(pump);
-      var occurrences =
-          api.get("catalogue/definitions/" + spare.get("id").asString() + "/instances");
+      assertThat(api.select(nuclear, "NMA-1001-IMPELLER", "UNIT-01", "NPP-1000", "NMA-1001"))
+          .isEqualTo(spare);
+      var endpoint =
+          "catalogue/definitions/" + spare.get("id").asString() + "/instances?size=100&page=";
       var impellers = new ArrayList<String>();
-      for (var occurrence : occurrences.get("items"))
-        impellers.add(occurrence.get("instanceCode").asString());
+      var plantIds = new HashSet<UUID>();
+      for (int page = 0; page < 3; page++) {
+        var occurrences = api.get(endpoint + page);
+        assertThat(occurrences.get("totalElements").asInt()).isEqualTo(255);
+        for (var occurrence : occurrences.get("items")) {
+          plantIds.add(UUID.fromString(occurrence.get("plantId").asString()));
+          impellers.add(occurrence.get("instanceCode").asString());
+        }
+      }
+      assertThat(plantIds).containsExactlyInAnyOrder(inventory.plant(), nuclear.plant());
       assertThat(impellers)
+          .hasSize(255)
+          .doesNotHaveDuplicates()
           .contains(
+              "NMA-1001-IMPELLER",
+              "U10-NMA-1001-IMPELLER",
               "MA-701-IMPELLER",
               "P-301-PUMP-IMPELLER",
               "P-302-PUMP-IMPELLER",
@@ -176,13 +432,14 @@ class StationInstallationTest {
                       descendant_assembly_count, descendant_part_count, world_matrix, bounds)
                     SELECT assembly_id, scene_revision - 1, 0, 0, 1, world_matrix, bounds
                     FROM assembly_summary WHERE scene_revision = ?
+                    AND assembly_id IN (SELECT id FROM assembly WHERE plant_id=?)
                     """)
-                .param(inventory.revision())
+                .params(inventory.revision(), inventory.plant())
                 .update())
         .isEqualTo(inventory.assemblies().size());
     String plant = "plants/" + inventory.plant();
     var details = api.get(plant);
-    assertThat(api.get("plants").get(0)).isEqualTo(details);
+    assertThat(api.get("plants").values()).hasSize(3).contains(details);
     assertThat(details.get("sceneRevision").asLong()).isEqualTo(inventory.revision());
     assertThat(details.get("partCount").asInt()).isEqualTo(inventory.parts().size());
     assertThat(details.get("assemblyCount").asInt()).isEqualTo(inventory.assemblies().size());
@@ -227,15 +484,15 @@ class StationInstallationTest {
 
   private record Member(String chunk, String assembly, String definition, JsonNode bounds) {}
 
-  private static void traverse(Viewer api, JdbcClient jdbc, Inventory inventory, JsonNode manifest)
-      throws Exception {
-    var parents = ids(jdbc, "SELECT id::text, parent_chunk_id FROM scene_chunk");
+  private static Map<String, Member> members(Viewer api, JdbcClient jdbc, UUID chunk) {
     var members = new HashMap<String, Member>();
     jdbc.sql(
             """
             SELECT i.id, m.chunk_id, i.parent_assembly_id, i.definition_id, m.bounds
             FROM scene_chunk_member m JOIN part_instance i ON i.id=m.part_instance_id
+            WHERE m.chunk_id=?
             """)
+        .param(chunk)
         .query(rs -> {
           while (rs.next()) {
             members.put(
@@ -248,17 +505,30 @@ class StationInstallationTest {
           }
           return members;
         });
-    assertThat(members).hasSize(inventory.parts().size());
+    return members;
+  }
+
+  private static void traverse(
+      Viewer api, JdbcClient jdbc, Inventory inventory, JsonNode manifest, String bolt)
+      throws Exception {
+    var parents =
+        ids(
+            jdbc,
+            "SELECT id::text, parent_chunk_id FROM scene_chunk WHERE plant_id=?",
+            inventory.plant());
+    int total = 0;
     var queue = new ArrayDeque<Pending>();
     references(inventory, manifest, "rootAssemblies");
-    assertThat(manifest.get("proxies").size()).isPositive();
+    if (inventory.parts().containsKey("J-101-B01"))
+      assertThat(manifest.get("proxies").size()).isPositive();
+    else assertThat(manifest.get("proxies").size()).isZero();
     for (var root : manifest.get("rootChunks")) {
       queue.add(new Pending(null, root, manifest.get("bounds")));
     }
 
     String prefix = "plants/" + inventory.plant() + "/scene/chunks/";
     String first = prefix + queue.getFirst().descriptor().get("id").asString();
-    var stale = api.request(first + "?revision=" + (inventory.revision() - 1)).build();
+    var stale = api.request(first + "?revision=" + (inventory.revision() + 1)).build();
     var conflict = api.browser().send(stale, HttpResponse.BodyHandlers.ofString());
     assertThat(conflict.statusCode()).isEqualTo(409);
     assertThat(api.json().readTree(conflict.body()).get("code").asString())
@@ -299,6 +569,9 @@ class StationInstallationTest {
       }
 
       assertThat(chunk.get("instances").size()).isEqualTo(count);
+      var members = members(api, jdbc, UUID.fromString(id));
+      assertThat(members).hasSize(count);
+      total += count;
       var used = new HashSet<String>();
       for (var part : chunk.get("instances")) {
         String partId = part.get("id").asString();
@@ -311,13 +584,14 @@ class StationInstallationTest {
         encloses(bounds, member.bounds());
         encloses(assemblies.get(member.assembly()), member.bounds());
         used.add(member.definition());
-        if (partId.equals(inventory.parts().get("J-101-B01").toString())) assertThat(fine).isTrue();
+        if (partId.equals(inventory.parts().get(bolt).toString())) assertThat(fine).isTrue();
       }
       assertThat(chunk.get("definitions").propertyNames())
           .containsExactlyInAnyOrderElementsOf(used);
+      assertThat(members).isEmpty();
     }
     assertThat(parents).isEmpty();
-    assertThat(members).isEmpty();
+    assertThat(total).isEqualTo(inventory.partCount());
     assertThat(compressed).isTrue();
   }
 

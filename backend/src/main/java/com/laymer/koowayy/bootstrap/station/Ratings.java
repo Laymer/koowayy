@@ -13,6 +13,24 @@ record Ratings(
     Number value,
     BigDecimal percent) {
   static Ratings of(Stock item) {
+    if (item.code().startsWith("HC-"))
+      return new Ratings(
+          "URBAN_INFRASTRUCTURE",
+          "Urban infrastructure",
+          "heightMm",
+          "Height",
+          "mm",
+          item.height(),
+          BigDecimal.valueOf(1, 2));
+    if (item.code().startsWith("MN-"))
+      return new Ratings(
+          "PLANT_EQUIPMENT",
+          "Plant equipment and structures",
+          "heightMm",
+          "Height",
+          "mm",
+          item.height(),
+          BigDecimal.valueOf(1, 2));
     if (item.modelId() != null)
       return new Ratings(
           "IMPELLER",

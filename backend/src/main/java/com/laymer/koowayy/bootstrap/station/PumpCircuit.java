@@ -28,7 +28,7 @@ final class PumpCircuit {
     }
   }
 
-  private static void suction(Station s, String train, Pose port) {
+  static void suction(Station s, String train, Pose port) {
     String leg = train + "-SUCTION";
     s.assembly(train, leg, "Pump suction", "PIPE_GROUP", Pose.ORIGIN);
     Pipework.hardware(s, leg, leg + "-PORT", port, FLANGE, FLANGE);
@@ -59,7 +59,7 @@ final class PumpCircuit {
     s.part(leg, "SUP2", saddle, new Pose(RETURN_X, 0, -2000, 0, 90, 0));
   }
 
-  private static void discharge(Station s, String train, Pose port) {
+  static void discharge(Station s, String train, Pose port) {
     String leg = train + "-DISCHARGE";
     s.assembly(train, leg, "Pump discharge", "PIPE_GROUP", Pose.ORIGIN);
     Pipework.hardware(s, leg, leg + "-PORT", port, FLANGE, FLANGE);

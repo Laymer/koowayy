@@ -1,0 +1,187 @@
+<section
+  tabindex="-1"
+  aria-label="Harbor City demand"
+  (keydown.escape)="$event.stopPropagation(); closed.emit()"
+>
+  <header>
+    <h2>Harbor City demand</h2>
+    <span>Simulation</span>
+    <button type="button" class="kw-button" aria-label="Close city demand" (click)="closed.emit()">
+      Close
+    </button>
+  </header>
+  <div class="summary">
+    <div>
+      Requested<strong data-testid="city-demand">{{ city().requested.toFixed(2) }} GW</strong>
+    </div>
+    <div>
+      Supplied<strong class="active" data-testid="city-supply"
+        >{{ power().city.toFixed(2) }} GW</strong
+      >
+    </div>
+    <div>
+      Shortfall<strong [class.warning]="shortfall() > 0" data-testid="city-shortfall"
+        >{{ shortfall().toFixed(2) }} GW</strong
+      >
+    </div>
+  </div>
+  @if (reserveCapacity()) {
+    <div class="dispatch">
+      <span
+        >Plant {{ power().exported.toFixed(2) }} GW ·
+        <b data-testid="demand-reserve">{{ power().reserve.toFixed(2) }} GW reserve</b></span
+      >
+      <button type="button" class="kw-button" (click)="toggleReserve.emit()">
+        {{ automaticReserve() ? 'Use base only' : 'Enable reserve' }}
+      </button>
+    </div>
+  }
+  @let profile = conditions();
+  <div class="daily">
+    <div
+      role="img"
+      [attr.aria-label]="
+        'Hourly demand from midnight to 23:00. Peak ' +
+        day().label +
+        '. Selected hour ' +
+        profile.hour +
+        ':00.'
+      "
+    >
+      @for (load of day().hours; track $index) {
+        <i
+          [style.height.%]="(100 * load) / day().peak"
+          [class.selected]="$index === profile.hour"
+          [attr.title]="$index + ':00 · ' + load.toFixed(2) + ' GW'"
+        ></i>
+      }
+    </div>
+    <span
+      >24h peak<b data-testid="city-peak">{{ day().label }}</b></span
+    >
+  </div>
+  <div class="controls">
+    <label
+      >Time of day <output>{{ profile.hour < 10 ? '0' : '' }}{{ profile.hour }}:00</output>
+      <input
+        #hour
+        type="range"
+        min="0"
+        max="23"
+        aria-label="Time of day"
+        [value]="profile.hour"
+        [attr.aria-valuetext]="profile.hour + ':00'"
+        (input)="adjust({ hour: hour.valueAsNumber })"
+      />
+    </label>
+    <label
+      >Weather
+      <select
+        #weatherChoice
+        aria-label="Weather"
+        [value]="profile.weather"
+        (change)="weather(weatherChoice.value)"
+      >
+        <option value="Mild">Mild</option>
+        <option value="Heatwave">Heatwave</option>
+        <option value="Cold snap">Cold snap</option>
+      </select>
+    </label>
+    <label
+      >Electrification <output>{{ profile.electrification }}%</output>
+      <input
+        #electrification
+        type="range"
+        min="0"
+        max="100"
+        step="5"
+        aria-label="Electrification"
+        [value]="profile.electrification"
+        [attr.aria-valuetext]="profile.electrification + '%'"
+        (input)="adjust({ electrification: electrification.valueAsNumber })"
+      />
+    </label>
+    <label class="response"
+      ><input
+        type="checkbox"
+        role="switch"
+        aria-label="Demand response"
+        [checked]="profile.response"
+        (change)="adjust({ response: !profile.response })"
+      />
+      Demand response</label
+    >
+  </div>
+  @if (profile.response) {
+    <p class="active" data-testid="city-deferred">
+      {{ city().deferred.toFixed(2) }} GW deferred by flexible customers
+    </p>
+  }
+  <div class="tabs">
+    @if (districts().length) {
+      <button
+        type="button"
+        [attr.aria-pressed]="!showingDistricts()"
+        (click)="showingDistricts.set(false)"
+      >
+        Sectors
+      </button>
+      <button
+        type="button"
+        [attr.aria-pressed]="showingDistricts()"
+        (click)="showingDistricts.set(true)"
+      >
+        Districts
+      </button>
+    } @else {
+      <h3>Sectors</h3>
+    }
+    <span>Demand · GW</span>
+  </div>
+  @if (showingDistricts()) {
+    @for (district of districts(); track district.id) {
+      <a
+        class="row"
+        [routerLink]="[]"
+        [queryParams]="{ assembly: district.id }"
+        [attr.aria-label]="district.name"
+        (click)="closed.emit()"
+      >
+        <span>{{ district.name }}</span><span>{{ district.gw.toFixed(3) }}</span>
+      </a>
+    }
+  } @else {
+    @for (sector of city().sectors; track sector.id) {
+      <div class="row" data-testid="city-sector" [title]="sector.uses">
+        <span>{{ sector.name }}</span>
+        <div class="bar"><i [style.width.%]="(sector.gw / peak()) * 100"></i></div>
+        <span>{{ sector.gw.toFixed(3) }}</span>
+      </div>
+    }
+    <details>
+      <summary>What uses electricity?</summary>
+      <p>
+        Electrification adds heat pumps, electric vehicles and industrial equipment to existing use.
+        Demand response defers flexible work. The hour sets demand while meters track real elapsed
+        time.
+      </p>
+      @for (sector of city().sectors; track sector.id) {
+        <p>
+          <b>{{ sector.name }}</b> · {{ sector.uses }}
+        </p>
+      }
+    </details>
+  }
+  <p>
+    Illustrative profiles. Towns receive at least 25% of power left after line losses and the data
+    centre.
+  </p>
+  <h3>Session energy · GWh</h3>
+  <div class="totals">
+    <span>Plant {{ energy().exported.toFixed(4) }}</span>
+    <span>Losses {{ energy().losses.toFixed(4) }}</span>
+    <span>Data centre {{ energy().dataCentre.toFixed(4) }}</span>
+    <span>Towns {{ energy().region.toFixed(4) }}</span>
+    <span class="active">City {{ energy().city.toFixed(4) }}</span>
+  </div>
+</section>

@@ -21,8 +21,15 @@ node scripts/scene-benchmark.mjs http://127.0.0.1:8081 > stress.json
 unset KOOWAYY_VIEWER_PASSWORD
 ```
 
-Set `BENCH_FIXTURE` to `joint`, `station` or `stress` to require one installation
-with the expected UUID, code, seed description and exact part count.
+Use `BENCH_FIXTURE=demo` on the default three-facility installation. The script
+checks the identity and inventory of Kőris, Mátra and Harbor City before traversal.
+For a single fixture, choose `joint`, `station`, `nuclear` or `stress`.
+
+```bash
+BENCH_FIXTURE=demo node scripts/scene-benchmark.mjs http://127.0.0.1:8080 > demo.json
+BENCH_FIXTURE=demo node scripts/scene-benchmark.mjs http://127.0.0.1:8080 MNP-001 > matra.json
+BENCH_FIXTURE=demo node scripts/scene-benchmark.mjs http://127.0.0.1:8080 HBC-001 > harbor.json
+```
 
 Supply an optional second argument after the origin to select a single plant
 by exact code or UUID. The default is all accessible plants. Use HTTPS

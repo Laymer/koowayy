@@ -13,7 +13,7 @@ class HardwareClearanceTest {
   }
 
   private static void place(HardwareClearance check, Stock stock, Pose pose) {
-    check.add(new Station.Part("FRAME", stock.code(), stock, pose), world(pose));
+    check.add(new Station.Part(Station.CODE, "FRAME", stock.code(), stock, pose), world(pose));
   }
 
   private static void rejects(HardwareClearance check, String body) {
@@ -51,6 +51,37 @@ class HardwareClearanceTest {
     check.verify();
     place(check, Pipework.BOLT, Pose.at(44, 120, 54));
     rejects(check, elbow.code());
+  }
+
+  @Test
+  void taperedShellLeavesItsBoreAndCutawayClearButRejectsPiercingTheWall() {
+    for (int sweep : new int[] {180, 360}) {
+      var course =
+          Stock.generated(
+              "COURSE",
+              "Shell course",
+              "STEEL",
+              1200,
+              sweep == 180 ? 600 : 1200,
+              1000,
+              500,
+              "shell-course",
+              Map.of(
+                  "bottomDiameterMm", 1200,
+                  "topDiameterMm", 800,
+                  "heightMm", 1000,
+                  "wallThicknessMm", 40,
+                  "sweepDegrees", sweep));
+      var check = new HardwareClearance();
+      place(check, course, Pose.ORIGIN);
+      place(check, Pipework.BOLT, Pose.at(0, 500, -400));
+      place(check, Pipework.BOLT, Pose.at(0, 500, -550));
+      place(check, Pipework.BOLT, Pose.at(0, 1200, -400));
+      if (sweep == 180) place(check, Pipework.BOLT, Pose.at(0, 500, 485));
+      check.verify();
+      place(check, Pipework.BOLT, Pose.at(0, 500, sweep == 180 ? -485 : 485));
+      rejects(check, course.code());
+    }
   }
 
   @Test

@@ -1,0 +1,123 @@
+:host {
+  position: relative;
+  align-self: flex-end;
+  margin: var(--kw-space-3) var(--kw-space-3) 0 0;
+  width: min(20rem, 100% - 1.5rem);
+  min-height: 2.625rem;
+  overflow: auto;
+  border: 1px solid var(--kw-color-border);
+  border-radius: var(--kw-radius);
+  background: var(--kw-color-surface);
+  font-size: var(--kw-text-sm);
+}
+header,
+footer,
+dl,
+button {
+  display: flex;
+  align-items: center;
+  gap: var(--kw-space-2);
+}
+header,
+footer {
+  justify-content: space-between;
+  padding: var(--kw-space-2) var(--kw-space-3);
+  background: var(--kw-color-surface-raised);
+}
+button {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+}
+button:hover {
+  color: var(--kw-color-primary-hover);
+}
+.disclosure[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+.tag {
+  color: var(--kw-color-text-muted);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+.compact-output {
+  color: var(--kw-color-primary);
+  font: 600 var(--kw-text-sm) var(--kw-font-mono);
+  white-space: nowrap;
+}
+.power {
+  margin-left: auto;
+  min-height: 1.5rem;
+}
+dl {
+  margin: var(--kw-space-3);
+  justify-content: space-between;
+  color: var(--kw-color-text-muted);
+}
+dd {
+  margin: 0;
+  font: 600 var(--kw-text-lg) / 1.4 var(--kw-font-mono);
+  color: var(--kw-color-text);
+}
+small {
+  color: var(--kw-color-text-muted);
+  font: 500 var(--kw-text-sm) var(--kw-font-sans);
+}
+.annex {
+  margin: 0 var(--kw-space-3) var(--kw-space-2);
+  color: var(--kw-color-text-muted);
+}
+.meter {
+  height: 3px;
+  margin: 0 var(--kw-space-3);
+  background: var(--kw-color-border);
+}
+.meter div {
+  height: 100%;
+  transform-origin: left;
+  background: var(--kw-color-primary);
+}
+.diagram {
+  display: block;
+  width: calc(100% - 1.5rem);
+  margin: var(--kw-space-3);
+  color: var(--kw-color-control-border);
+}
+.diagram text {
+  text-anchor: middle;
+  fill: var(--kw-color-text-muted);
+  font-size: var(--kw-text-xs);
+}
+.live .diagram,
+.live [role='status'] {
+  color: var(--kw-color-primary);
+}
+.pulses {
+  stroke: var(--kw-color-text);
+  stroke-width: 2.4;
+  stroke-dasharray: 4 30;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pulses {
+    animation: flow 0.72s linear infinite;
+  }
+  .meter div,
+  .kw-switch-track::after {
+    transition: transform 0.1s linear;
+  }
+}
+@keyframes flow {
+  to {
+    stroke-dashoffset: -34;
+  }
+}
+@container (width < 41rem) {
+  :host {
+    margin-top: 3.25rem;
+  }
+}

@@ -39,14 +39,14 @@ final class Maintenance {
     // Hub underside at (-12300,900,8100), eye up. The eight J-101 bolt tips rest on the top.
     s.part(BENCH, "IMPELLER", Equipment.impeller(), at(-300, TOP, 0));
     Pipework.joint(s, BENCH, "J-101", at(300, TOP + 45, 0));
-    stand(s, "MA-702", -10100);
-    stand(s, "MA-703", -9300);
-    rack(s, "MA-704", -14500);
-    rack(s, "MA-705", -8250);
+    stand(s, Layout.MAINTENANCE, "MA-702", -10100);
+    stand(s, Layout.MAINTENANCE, "MA-703", -9300);
+    rack(s, Layout.MAINTENANCE, "MA-704", -14500);
+    rack(s, Layout.MAINTENANCE, "MA-705", -8250);
   }
 
-  private static void stand(Station s, String code, int x) {
-    s.assembly(Layout.MAINTENANCE, code, "Valve storage stand", "STAND", at(x, 0, 7900));
+  static void stand(Station s, String system, String code, int x) {
+    s.assembly(system, code, "Valve storage stand", "STAND", at(x, 0, 7900));
     Equipment.mountingPlate(s, code, "FOOT", 0, 0, 0, 380, 380, FOOT, 300, 300, 120);
     s.part(code, "POST", box(580, 100, 100), new Pose(0, FOOT, 0, 0, 0, 90));
     s.part(code, "TABLE", box(300, 300, 40), at(-150, FOOT + 600, 0));
@@ -63,8 +63,8 @@ final class Maintenance {
     s.part(spare, "UPPER", CAP, new Pose(0, 232, 0, 180, 0, 0));
   }
 
-  private static void rack(Station s, String code, int x) {
-    s.assembly(Layout.MAINTENANCE, code, "DN100 parts rack", "PARTS_RACK", at(x, 0, 9200));
+  static void rack(Station s, String system, String code, int x) {
+    s.assembly(system, code, "DN100 parts rack", "PARTS_RACK", at(x, 0, 9200));
     frame(s, code, 1500, 500, 400, 950, 1500);
     // Heavy flanges below, complete gasket and bolt sets at working height, seals above.
     for (int i = 0; i < 4; i++) {
@@ -91,7 +91,7 @@ final class Maintenance {
   }
 
   /** Welded square-tube frames with hollow shelf panels between the four anchored posts. */
-  private static void frame(Station s, String code, int length, int depth, int... levels) {
+  static void frame(Station s, String code, int length, int depth, int... levels) {
     int height = levels[levels.length - 1];
     var post = box(height - FOOT, 50, 50);
     int index = 0;

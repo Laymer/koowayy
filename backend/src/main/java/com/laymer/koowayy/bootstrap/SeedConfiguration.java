@@ -1,6 +1,7 @@
 package com.laymer.koowayy.bootstrap;
 
 import com.laymer.koowayy.bootstrap.joint.JointSeed;
+import com.laymer.koowayy.bootstrap.station.NuclearCampus;
 import com.laymer.koowayy.bootstrap.station.StationWriter;
 import org.flywaydb.core.Flyway;
 import org.springframework.beans.factory.annotation.Value;
@@ -30,13 +31,15 @@ class SeedConfiguration {
             switch (fixture) {
               case "joint" -> {
                 if (jdbc.sql(
-                        "SELECT EXISTS (SELECT FROM plant WHERE code='KDH-001' AND description <> 'DN100 joint fixture')")
+                        "SELECT EXISTS (SELECT FROM plant WHERE code <> 'KDH-001' OR description IS DISTINCT FROM 'DN100 joint fixture')")
                     .query(Boolean.class)
                     .single())
                   throw new IllegalStateException(
                       "Use a separate Compose project for the joint fixture");
                 JointSeed.seed(jdbc);
               }
+              case "demo" -> StationWriter.installNetwork(jdbc);
+              case "nuclear" -> StationWriter.installDemo(jdbc, false, NuclearCampus.generate());
               case "station" -> StationWriter.install(jdbc);
               case "stress" -> StationWriter.installStress(jdbc);
               default -> throw new IllegalArgumentException("Unknown sample fixture " + fixture);

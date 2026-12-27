@@ -157,7 +157,7 @@ Pump casing and drive share the same shaft elevation.
 
 Ratings are illustrative annual percentages. A deterministic subset of
 occurrences receives overrides, including explicit zeroes. The template tests
-assemble a sample in memory. Compose selects the complete station.
+assemble a sample in memory. Compose installs all three facilities by default.
 
 ### Circuit inventory
 
@@ -174,16 +174,50 @@ Run `./mvnw -Dtest=CircuitStationTest,HeatTransferTest,PumpCircuitTest,PressureM
 for the circuit layout checks. The structural and maintenance systems are
 populated separately before database publication.
 
+### Mátra campus
+
+`NuclearStation` assembles an 18,028-part unit from ten equipment groups.
+`NuclearCampus` places two rows of five with one transformer per generator,
+two collection buses and twenty transmission supports. Unit 01 retains the
+template codes. Units 02 through 10 add prefixes such as `U02-`. The standalone
+`MNP-001` inventory has 181,524 parts, 11,113 assemblies and 246 referenced
+definitions. The shared catalogue rejects different specifications for the
+same item code. Part and assembly IDs are scoped to a plant.
+
+The GRID root supplies `energyFlow` display metadata in its assembly properties.
+Each path is an ordered list of world positions in metres. The viewer simulates
+2 GW of net output per unit. It keeps time and session energy locally.
+The plant API remains read-only. See the [plan](../NUCLEAR_IMPLEMENTATION_PLAN.md)
+for geometry and [measurements](../docs/evidence/matra/README.md) for browser results.
+
+### Linked demo
+
+In the demo, `ModularAnnex` adds 16 generators under `GRID` and 1,409 parts,
+for 182,933 parts across 11,130 assemblies and 275 definitions. The original
+IDs remain stable. The plant and city publish the same additional capacity,
+16 × 300 MW. Separate reserve paths connect the modules to the existing bus.
+
+`HarborCity` creates `HBC-001`, with 75,973 parts across 905 assemblies and
+216 definitions. Each district reports its feeder number, sector, building
+count and mean demand in MW. The intake's `cityGrid` metadata links back
+to the generating site. The plant uses the same building locations, footprints
+and roof heights for a lightweight preview. The [energy model](../docs/harbor-energy.md)
+explains how loads, losses and supply fit together.
+
 ### Full installation
 
-With the migrate profile and seeding enabled, select `KOOWAYY_FIXTURE=station`
+With the migrate profile and seeding enabled, select `KOOWAYY_FIXTURE=demo`
 and point `KOOWAYY_MODELS_DIRECTORY` at the repository’s `assets/approved`.
-Compose supplies these settings. The standalone initializer defaults to
+Compose supplies these settings. A single transaction installs the shared
+catalogue and publishes three scenes under the plant table lock. A failure in
+any facility rolls back the entire update. Existing Kőris databases can be
+upgraded in place. Use `station` for Kőris or `nuclear` for Mátra alone in
+separate databases. The standalone initializer defaults to
 `joint` when no fixture is specified. To switch from a station to a joint use a
 separate database. A station upgrade retains the original joint identifiers.
 
 The initializer logs the inventory, counts by system and a SHA-256 digest
-over sorted engineering records. The station has 10,937 occurrences, 183
+over sorted engineering records. Kőris has 10,937 occurrences, 183
 referenced definitions and 563 assemblies. Rerunning the initializer with
 unchanged inputs preserves the scene revision. Installation validates the
 hierarchy, pipe endpoints, flange and bolt alignment, probability limits

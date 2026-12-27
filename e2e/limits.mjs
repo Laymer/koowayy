@@ -1,7 +1,8 @@
 // Shows how far each action of the viewer is from the lowest time that is possible here.
-// Usage: E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD=... node limits.mjs
+// Usage: BENCH_FIXTURE=demo BENCH_PLANT=MNP-001 E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD=... node limits.mjs
 // See frontend/docs/performance.md for the meaning of the results.
 import { launchHardwareBrowser } from './support/hardware-browser.mjs';
+import { verifyBrowserBenchmark } from '../scripts/fixture.mjs';
 import { readOrigin } from './support/origin.mjs';
 
 const { E2E_PASSWORD: password, ...environment } = process.env;
@@ -218,7 +219,8 @@ async function signIn(browser) {
   } catch {
     throw new Error('Could not sign in with E2E_USERNAME and E2E_PASSWORD');
   }
-  const [plant] = await (await page.request.get('/api/v1/plants')).json();
+  const plants = await (await page.request.get('/api/v1/plants')).json();
+  const plant = verifyBrowserBenchmark(plants, environment.BENCH_FIXTURE, environment.BENCH_PLANT);
   const storageState = await context.storageState();
   await context.close();
   return { plant, storageState };
