@@ -2,7 +2,7 @@ import { Box3, Group, MeshStandardMaterial, Vector3 } from 'three';
 import type { NetworkFlow } from './energy-network';
 import type { EnergyMaterials } from './energy-materials';
 import { Lamps } from './lamps';
-import { PowerLine } from './power-line';
+import { hangingLine, PowerLine } from './power-line';
 import { Point, StructureBuilder } from './structure-builder';
 import { conductors, gantry, tower, transformer } from './transmission';
 
@@ -20,31 +20,30 @@ export class CityFeeders {
   private readonly windows: Lamps;
   private readonly lines: PowerLine[];
   private previous = 0;
+  readonly intake: Point | null;
 
-  constructor(group: Group, grid: Record<string, unknown>) {
+  constructor(group: Group, grid: Record<string, unknown>, offset: Point = [0, 0, 0]) {
+    const translate = ([x, y, z]: Point): Point => [x + offset[0], y + offset[1], z + offset[2]];
     const paths = grid['paths'];
     const windows = grid['windows'];
-    this.lines = Array.isArray(paths)
+    const routes = Array.isArray(paths)
       ? paths
           .slice(0, 64)
-          .map(
-            (path: unknown) =>
-              new PowerLine(
-                group,
-                Array.isArray(path) && path.length > 1 && path.length <= 32 && path.every(point)
-                  ? [path]
-                  : [],
-                4,
-              ),
+          .map((path: unknown) =>
+            Array.isArray(path) && path.length > 1 && path.length <= 32 && path.every(point)
+              ? path.map(translate)
+              : [],
           )
       : [];
+    this.intake = routes[0]?.[0] ?? null;
+    this.lines = routes.map((route) => new PowerLine(group, route.length ? [route] : [], 4));
     this.windows = new Lamps(
       group,
       Array.isArray(windows)
         ? windows
             .slice(0, 4096)
             .filter(point)
-            .map((at) => ({ at, size: [3, 2, 3] as Point }))
+            .map((at) => ({ at: translate(at), size: [3, 2, 3] as Point }))
         : [],
       AMBER,
     );
@@ -74,6 +73,101 @@ export class CityFeeders {
   }
 }
 
+/** The Harbor circuit tees off the same yard as the towns and data centre. */
+function cityBranch(
+  s: StructureBuilder,
+  m: EnergyMaterials,
+  towers: readonly number[],
+  end: Point,
+): Point[] {
+  const bus: Point = [116, 12, -44];
+  const start: Point = [116, 18, -52];
+  const corner: Point = [116, 0, -112];
+  gantry(s, m, start, 'z');
+  gantry(s, m, end, 'x');
+  tower(s, m, corner, 'z');
+  s.strut(m.conductor, bus, start, 0.3);
+  const supports = towers.map((x) => {
+    const at: Point = [x, 0, -112];
+    tower(s, m, at, 'x');
+    return { at, arms: 'z' as const };
+  });
+  return [
+    bus,
+    ...conductors(
+      s,
+      m,
+      [
+        { at: start, arms: null },
+        { at: corner, arms: 'x' },
+      ],
+      'z',
+    ),
+    ...conductors(
+      s,
+      m,
+      [{ at: corner, arms: 'z' }, ...supports, { at: end, arms: null }],
+      'x',
+    ).slice(1),
+  ];
+}
+
+/** Full-size connection to the streamed receiving station. Coordinates are relative to the yard. */
+export class HarborLink {
+  private readonly structures = new StructureBuilder();
+  private readonly feeder: PowerLine;
+  readonly bounds: Box3;
+
+  constructor(group: Group, m: EnergyMaterials, intake: Vector3) {
+    // Stay on dry land, then cross the channel to the three posts on the middle switchgear bank.
+    const s = this.structures;
+    const portal: Point = [528, 24, -112];
+    const route = cityBranch(s, m, [164, 216, 268, 320, 372, 424, 476], portal);
+    // Connect the two outer phases to the bus and turn them around the corner tower.
+    for (const side of [-1, 1]) {
+      s.strut(m.conductor, [116 + side * 1.4, 12, -44], [116 + side * 5, 18, -52], 0.18);
+      s.strut(m.conductor, [116 + side * 5, 21, -112], [116, 21, -112 + side * 5], 0.18);
+    }
+    const { x, y, z } = intake;
+    for (const phase of [-1, 0, 1]) {
+      const wire = hangingLine(
+        [
+          [portal[0], portal[1], portal[2] + phase * 5],
+          [x + phase * 2, y + 4, z],
+        ],
+        2,
+      );
+      wire.forEach((to, i) => {
+        const from = wire[i - 1];
+        if (from) s.strut(m.conductor, from, to, 0.18);
+      });
+      if (phase === 0) route.push(...wire.slice(1), [x, y, z]);
+    }
+    this.bounds = new Box3(new Vector3(108, 0, -120), new Vector3(536, 30, -44)).expandByPoint(
+      new Vector3(x + 2, y + 4, z),
+    );
+    this.feeder = new PowerLine(group, [route]);
+    s.build(group);
+  }
+
+  setFlow(flow: NetworkFlow): void {
+    this.feeder.setPower(flow.city ?? 0);
+  }
+
+  update(elapsed: number): void {
+    this.feeder.update(elapsed);
+  }
+
+  get bytes(): number {
+    return this.feeder.bytes + this.structures.bytes;
+  }
+
+  dispose(): void {
+    this.feeder.dispose();
+    this.structures.dispose();
+  }
+}
+
 /** Miniature on the network map. Use the same building centres, heights and footprints as the city. */
 export class Harbor {
   private readonly structures = new StructureBuilder();
@@ -90,37 +184,10 @@ export class Harbor {
   constructor(group: Group, m: EnergyMaterials, skyline: readonly unknown[]) {
     const s = this.structures;
     const lamps: { at: Point; size: Point }[] = [];
-    // The branch tees off the same yard as the towns and data centre.
-    const start: Point = [116, 18, -52],
-      end: Point = [211, 17, -112];
-    gantry(s, m, start, 'z');
-    gantry(s, m, end, 'x');
+    const end: Point = [211, 17, -112];
     transformer(s, m, [220, 0, -112]);
-    const bend: Point = [116, 0, -112];
-    tower(s, m, bend, 'z');
-    tower(s, m, [164, 0, -112], 'x');
-    const corner: Point = [116, 28, -112];
     const route = [
-      [116, 12, -44] as Point,
-      ...conductors(
-        s,
-        m,
-        [
-          { at: start, arms: null },
-          { at: corner, arms: 'x' },
-        ],
-        'z',
-      ),
-      ...conductors(
-        s,
-        m,
-        [
-          { at: corner, arms: 'z' },
-          { at: [164, 0, -112], arms: 'z' },
-          { at: end, arms: null },
-        ],
-        'x',
-      ).slice(1),
+      ...cityBranch(s, m, [164], end),
       [220, 8, -112] as Point,
       [213, 1, -121] as Point,
       [213, 1, -187] as Point,
@@ -130,7 +197,6 @@ export class Harbor {
       [344, 2, -164] as Point,
       [429, 1, -164] as Point,
     ];
-    s.strut(m.conductor, [116, 12, -44], start, 0.3);
     s.strut(m.conductor, end, [220, 8, -112], 0.3);
     for (const z of [-239, -142]) s.box(m.asphalt, [344, -1, z], [270, 1, z === -239 ? 88 : 46]);
     s.box(this.river, [344, -1, -180], [270, 0.72, 30]);

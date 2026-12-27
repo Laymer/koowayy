@@ -1,7 +1,7 @@
 import { Box3, Group, Vector3 } from 'three';
 import { DataCentre } from './data-centre';
 import { EnergyMaterials } from './energy-materials';
-import { Harbor } from './harbor';
+import { Harbor, HarborLink } from './harbor';
 import { PowerGrid } from './power-grid';
 import { Point } from './structure-builder';
 
@@ -32,11 +32,16 @@ export class EnergyNetwork {
   private readonly materials = new EnergyMaterials();
   private readonly grid: PowerGrid;
   private readonly dataCentre: DataCentre;
-  private readonly city: Harbor | null;
+  private readonly city: Harbor | HarborLink | null;
   private active = false;
   private lastTime = 0;
 
-  private constructor(container: Group, ends: readonly Vector3[], skyline: unknown) {
+  private constructor(
+    container: Group,
+    ends: readonly Vector3[],
+    skyline: unknown,
+    intake?: Point | null,
+  ) {
     const origin = new Box3().setFromPoints([...ends]).getCenter(new Vector3());
     origin.x = Math.max(...ends.map(({ x }) => x));
     origin.y = 0;
@@ -44,15 +49,23 @@ export class EnergyNetwork {
     const lines = ends.map((end) => end.clone().sub(origin).toArray() as Point);
     this.grid = new PowerGrid(this.group, this.materials, lines);
     this.dataCentre = new DataCentre(this.group, this.materials);
-    this.city = Array.isArray(skyline) ? new Harbor(this.group, this.materials, skyline) : null;
+    this.city = intake
+      ? new HarborLink(this.group, this.materials, new Vector3(...intake).sub(origin))
+      : intake === undefined && Array.isArray(skyline)
+        ? new Harbor(this.group, this.materials, skyline)
+        : null;
     container.add(this.group);
   }
 
-  /** Returns null unless the metadata tells where the facility's export lines end. */
-  static create(container: Group, metadata: unknown): EnergyNetwork | null {
+  /**
+   * Returns null unless the metadata tells where the facility's export lines end.
+   * Supply the real intake for a shared world, or null if no feeder route is available.
+   * A standalone station with a skyline keeps its model of Harbor.
+   */
+  static create(container: Group, metadata: unknown, intake?: Point | null): EnergyNetwork | null {
     const ends = lineEnds(metadata);
     return ends.length > 0
-      ? new EnergyNetwork(container, ends, (metadata as { skyline?: unknown }).skyline)
+      ? new EnergyNetwork(container, ends, (metadata as { skyline?: unknown }).skyline, intake)
       : null;
   }
 

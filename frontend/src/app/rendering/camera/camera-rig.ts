@@ -42,6 +42,7 @@ export class CameraRig {
   private scene = new Sphere(new Vector3(), 1);
   private overview = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
   private recommended: RecommendedView | null = null;
+  private refit: ((aspect: number) => RecommendedView) | null = null;
   private referenceAspect = 1;
   private atOverview = false;
   private transition: Transition | null = null;
@@ -73,17 +74,26 @@ export class CameraRig {
 
   resize(width: number, height: number): void {
     this.camera.aspect = width / height;
+    if (this.refit) {
+      this.recommended = this.refit(this.camera.aspect);
+      this.camera.fov = this.recommended.verticalFovDegrees;
+    }
     this.camera.updateProjectionMatrix();
     this.updateMaxDistance();
     // Keep a panorama framed as panels open, without undoing a user's focus, pan or orbit.
-    if (this.referenceAspect > 1 && this.atOverview) this.showOverview(false);
+    if (this.atOverview && (this.refit || this.referenceAspect > 1)) this.showOverview(false);
   }
 
   /** The reference aspect is the narrowest view that fits the recommendation without backing up. */
-  setRecommendedView(view: RecommendedView, referenceAspect = 1): void {
-    this.recommended = view;
-    this.referenceAspect = referenceAspect;
-    this.camera.fov = view.verticalFovDegrees;
+  setRecommendedView(
+    view: RecommendedView | ((aspect: number) => RecommendedView),
+    referenceAspect = 1,
+  ): void {
+    this.refit = typeof view === 'function' ? view : null;
+    this.recommended = typeof view === 'function' ? view(this.camera.aspect) : view;
+    // The callback already fits the current aspect, including portrait views.
+    this.referenceAspect = this.refit ? 0 : referenceAspect;
+    this.camera.fov = this.recommended.verticalFovDegrees;
     this.camera.updateProjectionMatrix();
     this.updateMaxDistance();
   }

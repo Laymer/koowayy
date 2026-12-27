@@ -301,6 +301,101 @@ describe('SceneViewer', () => {
     expect(route?.parent).toBeNull();
   });
 
+  it('uses one generation clock, restores the panorama and frames both original cameras', async () => {
+    const m = jointManifest(PLANT);
+    const root = m.rootAssemblies[0];
+    if (!root) throw new Error('Missing root');
+    const station = {
+      camera: {
+        position: { x: 40, y: 200, z: 200 },
+        target: { x: 15, y: 8, z: 0 },
+        verticalFovDegrees: 55,
+      },
+      bounds: { min: { x: -180, y: -5, z: -120 }, max: { x: 211, y: 80, z: 90 } },
+    };
+    const city = {
+      camera: {
+        position: { x: 1991, y: 810, z: 1784 },
+        target: { x: 1685, y: 0, z: 92 },
+        verticalFovDegrees: 55,
+      },
+      bounds: { min: { x: 749, y: -5, z: -756 }, max: { x: 2549, y: 430, z: 364 } },
+    };
+    const energyFlow = {
+      cityId: 'city',
+      unitCount: 10,
+      netPowerPerUnitGw: 2,
+      reserveUnits: 16,
+      paths: [[[209, 18, -10]], [[209, 18, 52]]],
+    };
+    const cityGrid = {
+      plantId: 'plant',
+      paths: [
+        [
+          [-830, 8, 105],
+          [-830, 3, 36],
+        ],
+      ],
+    };
+    const { viewer, draw, camera, statuses } = setup({
+      manifest: () => ({
+        ...m,
+        sites: { station, city },
+        camera: station.camera,
+        bounds: { min: { x: -180, y: -5, z: -756 }, max: city.bounds.max },
+        rootAssemblies: [
+          { ...root, properties: { energyFlow } },
+          { ...root, id: 'intake', properties: { cityGrid } },
+          { ...root, id: 'd02', properties: { feeder: 2, demandMw: 280 } },
+          { ...root, id: 'd01', properties: { feeder: 1, demandMw: 200 } },
+        ],
+      }),
+    });
+    const { engine } = internals(viewer);
+    await viewer.load();
+    draw();
+    expect(statuses.at(-1)?.phase).toBe('ready');
+    expect(viewer.cityGrid).toBeNull();
+    expect(viewer.energyFlow).toMatchObject({
+      ...energyFlow,
+      feeders: [
+        { id: 'd01', feeder: 1, demandMw: 200 },
+        { id: 'd02', feeder: 2, demandMw: 280 },
+      ],
+    });
+    expect(viewer.energyFlow).not.toHaveProperty('plantId');
+    const home = camera.position.clone();
+    const changed = vi.spyOn(engine, 'contentChanged');
+    engine.rig.resize(1650, 1000);
+    viewer.showSite('plant');
+    draw();
+    expect(camera.position.distanceTo(new Vector3(40, 200, 200))).toBeCloseTo(0);
+    expect(engine.rig.controls.target.distanceTo(new Vector3(15, 8, 0))).toBeCloseTo(0);
+    expect(changed.mock.lastCall?.[0].max.x).toBe(station.bounds.max.x);
+    expect(changed.mock.lastCall?.[1]?.max.x).toBe(city.bounds.max.x);
+    viewer.showSite('grid');
+    expect(engine.rig.controls.target.x).toBeGreaterThan(200);
+    viewer.showSite('dataCentre');
+    expect(engine.rig.controls.target.x).toBeGreaterThan(350);
+    viewer.showSite('city');
+    draw();
+    expect(camera.position.distanceTo(new Vector3(1991, 810, 1784))).toBeCloseTo(0);
+    expect(engine.rig.controls.target.distanceTo(new Vector3(1685, 0, 92))).toBeCloseTo(0);
+    engine.rig.resize(WIDTH, HEIGHT);
+    viewer.showSite('system');
+    draw();
+    expect(camera.position.distanceTo(home)).toBeCloseTo(0);
+    viewer.showSite('city');
+    viewer.showOverview();
+    expect(camera.position.distanceTo(home)).toBeCloseTo(0);
+    viewer.showSite('plant');
+    viewer.detach();
+    expect(camera.position.distanceTo(home)).toBeCloseTo(0);
+    viewer.destroy();
+    expect(viewer.energyFlow).toBeNull();
+    expect(engine.content.children).toHaveLength(0);
+  });
+
   it('shows the grid and the data centre beside a generating facility only', async () => {
     const m = jointManifest(PLANT);
     const energyFlow = {

@@ -1,3 +1,5 @@
+import { FacilityPanorama } from './camera/facility-panorama';
+import { CITY_OFFSET, FacilityManifest } from './streaming/facility-layout';
 import { CityFeeders } from './energy/harbor';
 import { EnergyTrails } from './energy-trails';
 import { EnergyNetwork, NetworkFlow, NetworkSite, NO_FLOW } from './energy/energy-network';
@@ -21,6 +23,7 @@ import { SceneStreamer } from './streaming/scene-streamer';
 const MAX_REVISION_RETRIES = 3;
 /** Part of the view that the controls of the network cover. */
 const PANEL_HEIGHT = 0.2;
+const SITE_ASPECT = 1.65;
 /** Shows the energy moving from left to right. */
 const NETWORK_DIRECTION = new Vector3(0.3, 0.55, 1).normalize();
 /** Enough for the complete sample station. Larger facilities are kept in memory in parts. */
@@ -97,6 +100,8 @@ export class SceneViewer {
   private reserve: EnergyTrails | null = null;
   private network: EnergyNetwork | null = null;
   private feeders: CityFeeders | null = null;
+  private panorama: FacilityPanorama | null = null;
+  private shadowBounds: Box3 | null = null;
   cityGrid: unknown = null;
   energyFlow: unknown = null;
 
@@ -115,9 +120,18 @@ export class SceneViewer {
 
   /** Moves the camera to the facility, to what it supplies, or far enough away to see it all. */
   showSite(site: NetworkSite): void {
-    const { network, surroundings } = this;
-    if (site === 'plant' || this.cityGrid) this.showOverview();
-    if (site === 'plant' || !network || !surroundings) return;
+    const { network, surroundings, panorama } = this;
+    if (panorama && (site === 'plant' || site === 'city')) {
+      const view = site === 'plant' ? panorama.sites.station : panorama.sites.city;
+      this.engine.rig.setRecommendedView(view.camera, SITE_ASPECT);
+      this.engine.rig.showOverview(this.options.animate);
+      return;
+    }
+    if (site === 'plant' || this.cityGrid || (panorama && site === 'system')) {
+      this.showOverview();
+      return;
+    }
+    if (!network || !surroundings) return;
     this.engine.rig.frame(site === 'system' ? surroundings : network.boundsOf(site), {
       direction: NETWORK_DIRECTION,
       animate: this.options.animate,
@@ -132,6 +146,8 @@ export class SceneViewer {
     this.network?.dispose();
     this.network = null;
     this.surroundings = null;
+    this.panorama = null;
+    this.shadowBounds = null;
     this.reserve?.dispose();
     this.reserve = null;
     this.trails?.dispose();
@@ -247,7 +263,7 @@ export class SceneViewer {
     this.clicked = null;
     this.preview(null);
     this.select(null);
-    if (this.sceneBounds) this.engine.rig.showOverview(false);
+    if (this.sceneBounds) this.showOverview(false);
   }
 
   /** Resources in use, for leak checks. */
@@ -356,8 +372,9 @@ export class SceneViewer {
     return this.view.partsOf(assemblyId);
   }
 
-  showOverview(): void {
-    this.engine.rig.showOverview(this.options.animate);
+  showOverview(animate = this.options.animate): void {
+    if (this.panorama) this.engine.rig.setRecommendedView(this.panorama.overview);
+    this.engine.rig.showOverview(animate);
   }
 
   destroy(): void {
@@ -371,7 +388,7 @@ export class SceneViewer {
   }
 
   private async open(signal: AbortSignal): Promise<void> {
-    const manifest = await this.options.source.manifest(signal);
+    const manifest: FacilityManifest = await this.options.source.manifest(signal);
     signal.throwIfAborted();
     // Speculative preparation can finish after the page reads a newer plant revision.
     if (manifest.sceneRevision < this.minimumRevision) throw new StaleSceneError();
@@ -382,6 +399,10 @@ export class SceneViewer {
       0,
     );
     this.revision = manifest.sceneRevision;
+    this.energyFlow =
+      manifest.rootAssemblies.find((a) => a.properties?.['energyFlow'])?.properties?.[
+        'energyFlow'
+      ] ?? null;
     const grid = manifest.rootAssemblies.find((a) => a.properties?.['cityGrid'])?.properties?.[
       'cityGrid'
     ];
@@ -396,28 +417,45 @@ export class SceneViewer {
           feeder: Number(properties?.['feeder']),
         }))
         .sort((a, b) => a.feeder - b.feeder);
-      this.cityGrid = { ...grid, feeders };
-      this.feeders = new CityFeeders(this.engine.content, grid as Record<string, unknown>);
+      if (manifest.sites) {
+        this.energyFlow = { ...(this.energyFlow as object), feeders };
+      } else {
+        this.cityGrid = { ...grid, feeders };
+      }
+      this.feeders = new CityFeeders(
+        this.engine.content,
+        grid as Record<string, unknown>,
+        manifest.sites ? CITY_OFFSET : undefined,
+      );
     }
-    this.energyFlow =
-      manifest.rootAssemblies.find((a) => a.properties?.['energyFlow'])?.properties?.[
-        'energyFlow'
-      ] ?? null;
     if (this.energyFlow) {
       this.trails = new EnergyTrails(this.engine.content, this.energyFlow);
       const paths = (this.energyFlow as { reservePaths?: unknown }).reservePaths;
       if (Array.isArray(paths))
         this.reserve = new EnergyTrails(this.engine.content, { paths }, 'reserve');
-      this.network = EnergyNetwork.create(this.engine.content, this.energyFlow);
+      this.network = EnergyNetwork.create(
+        this.engine.content,
+        this.energyFlow,
+        manifest.sites ? (this.feeders?.intake ?? null) : undefined,
+      );
     }
+    const network = this.network
+      ? [
+          this.network.boundsOf('grid'),
+          this.network.boundsOf('dataCentre'),
+          this.network.boundsOf('city'),
+        ]
+      : [];
     this.surroundings = this.sceneBounds.clone();
-    if (this.network)
-      this.surroundings
-        .union(this.network.boundsOf('grid'))
-        .union(this.network.boundsOf('dataCentre'))
-        .union(this.network.boundsOf('city'));
+    for (const bounds of network) this.surroundings.union(bounds);
     this.streamer.open(manifest);
-    rig.setRecommendedView(manifest.camera, this.energyFlow || this.cityGrid ? 1.65 : 1);
+    if (manifest.sites) {
+      this.panorama = new FacilityPanorama(manifest.sites, network);
+      rig.setRecommendedView(this.panorama.overview);
+    } else {
+      rig.setRecommendedView(manifest.camera, this.energyFlow || this.cityGrid ? SITE_ASPECT : 1);
+    }
+    this.shadowBounds = this.sceneBounds;
     this.engine.contentChanged(this.sceneBounds, this.surroundings);
     // Keep the camera when the scene is loaded again because it changed.
     if (!this.positioned) rig.showOverview(false);
@@ -436,12 +474,16 @@ export class SceneViewer {
   private stream(): void {
     if (!this.sceneBounds) return;
     const { streamer } = this;
-    if (streamer.update(this.engine.rig.camera, this.engine.viewportHeight)) {
-      if (streamer.shadowsChanged) {
-        this.engine.contentChanged(this.sceneBounds, this.surroundings ?? this.sceneBounds);
-      } else {
-        this.engine.requestRender();
-      }
+    const { camera } = this.engine.rig;
+    const changed = streamer.update(camera, this.engine.viewportHeight);
+    const shadows = this.panorama?.localBounds(camera) ?? this.sceneBounds;
+    if (streamer.shadowsChanged || shadows !== this.shadowBounds) {
+      this.shadowBounds = shadows;
+      this.engine.contentChanged(shadows, this.surroundings ?? this.sceneBounds);
+    } else if (changed) {
+      this.engine.requestRender();
+    }
+    if (changed) {
       this.markSelection();
       // The highlighted object may have been replaced.
       this.hovered = null;

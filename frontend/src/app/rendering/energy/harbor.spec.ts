@@ -1,4 +1,4 @@
-import { Group, InstancedMesh, Points } from 'three';
+import { Group, InstancedMesh, LineSegments, Matrix4, Points, Vector3 } from 'three';
 import { EnergyMaterials } from './energy-materials';
 import { EnergyNetwork, NO_FLOW } from './energy-network';
 import { CityFeeders, Harbor } from './harbor';
@@ -38,6 +38,61 @@ describe('Harbor City', () => {
     windows?.geometry.addEventListener('dispose', disposed);
     feeders.dispose();
     expect(disposed).toHaveBeenCalledOnce();
+    expect(group.children).toHaveLength(0);
+  });
+
+  it('joins the yard and the full-size intake, lighting only the translated city', () => {
+    const group = new Group();
+    const grid = { paths: [PATH], windows: [[100, 8, 120]] };
+    const feeders = new CityFeeders(group, grid, [1649, 0, -196]);
+    expect(feeders.intake).toEqual([819, 8, -91]);
+    expect(grid.paths[0]?.[0]).toEqual([-830, 8, 105]);
+    const metadata = { paths: [[[209, 18, -10]], [[209, 18, 52]]], skyline: [HOUSE] };
+    const network = EnergyNetwork.create(group, metadata, feeders.intake);
+    if (!network) throw new Error('Missing grid');
+    const flow = { ...FLOW, cityLoad: 1 };
+    feeders.setFlow(flow);
+    network.setFlow(flow);
+    network.update(16, false);
+    feeders.update(16, false);
+    const windows = group.children.find((c): c is InstancedMesh => c instanceof InstancedMesh);
+    const matrix = new Matrix4();
+    windows?.getMatrixAt(0, matrix);
+    expect(new Vector3().setFromMatrixPosition(matrix).toArray()).toEqual([1749, 8, -76]);
+    expect(windows?.visible).toBe(true);
+    group.updateMatrixWorld();
+    const segments: LineSegments[] = [];
+    group.traverseVisible((child) => {
+      if (child instanceof LineSegments) segments.push(child as LineSegments);
+    });
+    const endpoints = segments.map((line) => {
+      const positions = line.geometry.getAttribute('position');
+      return [0, positions.count - 1].map((index) =>
+        line.localToWorld(new Vector3().fromBufferAttribute(positions, index)).toArray(),
+      );
+    });
+    expect(endpoints).toContainEqual([
+      [325, 12, -23],
+      [819, 8, -91],
+    ]);
+    expect(endpoints).toContainEqual([
+      [819, 8, -91],
+      [1699, 3, -160],
+    ]);
+    expect(network.boundsOf('city').max.x).toBe(821);
+    const bytes = network.bytes;
+    const released = vi.fn();
+    for (const line of segments) line.geometry.addEventListener('dispose', released);
+    network.dispose();
+    // A linked site needs neither the old miniature nor its lamps, even when supplied a skyline.
+    const empty = EnergyNetwork.create(group, { ...metadata, skyline: [] }, feeders.intake);
+    expect(empty?.bytes).toBe(bytes);
+    empty?.dispose();
+    const disconnected = EnergyNetwork.create(group, metadata, null);
+    expect(disconnected?.boundsOf('city')).toEqual(disconnected?.boundsOf('grid'));
+    disconnected?.dispose();
+    feeders.dispose();
+    expect(released).toHaveBeenCalledTimes(segments.length);
     expect(group.children).toHaveLength(0);
   });
 
