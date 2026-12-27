@@ -24,3 +24,16 @@ The [existing hardware reports](../d3684e6/README.md) remain historical.
 Use [the hardware procedure](../../../e2e/README.md#benchmark-on-graphics-hardware)
 on reviewed builds. Software-rendered comparisons cannot establish hardware
 frame time, latency or memory limits.
+
+## After the renderer merge
+
+On `256dc56` repeated runs with identical production files covered either
+2,505 or 2,506 lines. The difference was the delayed WebGL support check
+in `app-shell.ts`. On slower runs the wall clock reached its timer during
+other tests. A focused test now advances a controlled clock, checks the
+one-second deadline and verifies that the shell reuses confirmation from
+the viewer without requesting another WebGL context. The gate still
+compares against the actual base without any tolerance or retries.
+
+With this test the candidate reported 1,145 passing tests in 40 files,
+92 production files, 2,506 of 2,992 lines and 973 of 1,339 branch outcomes.
