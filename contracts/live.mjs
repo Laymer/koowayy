@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import { readFileSync } from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
@@ -151,6 +152,7 @@ async function facility(plant, installations) {
   query.set('revision', revision + 1);
   await call('sceneChunks', { params, query, status: 409 });
   query.set('revision', revision);
+  query.set('chunkId', batchIds[0]);
   query.append('chunkId', batchIds[0]);
   await call('sceneChunks', { params, query, status: 400 });
   // The plants share the approved impeller. Harbor City's spire is a generated part.
@@ -166,7 +168,7 @@ async function facility(plant, installations) {
       params: { ...params, chunkId: descriptor.id }, query: { revision },
     });
     const index = batchIds.indexOf(descriptor.id);
-    if (index >= 0) assert.deepEqual(chunk, batch[index]);
+    if (index >= 0) assert(isDeepStrictEqual(chunk, batch[index]), 'sceneChunks payload mismatch');
     assert.equal(chunk.plantId, plant.id);
     assert.equal(chunk.sceneRevision, revision);
     for (const part of chunk.instances) {

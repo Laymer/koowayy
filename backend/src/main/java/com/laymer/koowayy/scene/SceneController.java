@@ -2,6 +2,8 @@ package com.laymer.koowayy.scene;
 
 import com.laymer.koowayy.delivery.CompressedAnswers;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.util.HashSet;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -34,6 +36,26 @@ class SceneController {
         meters
             .timer("koowayy.query", "area", "scene", "operation", "manifest")
             .record(() -> queries.manifest(id)),
+        encodings);
+  }
+
+  @GetMapping("/scene/chunks")
+  ResponseEntity<byte[]> chunks(
+      @PathVariable UUID id,
+      @RequestParam List<UUID> chunkId,
+      @RequestParam long revision,
+      @RequestHeader(name = HttpHeaders.ACCEPT_ENCODING, defaultValue = "") String encodings) {
+    if (revision < 1
+        || chunkId.isEmpty()
+        || chunkId.size() > 4
+        || chunkId.contains(null)
+        || new HashSet<>(chunkId).size() != chunkId.size()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+    }
+    return json(
+        meters
+            .timer("koowayy.query", "area", "scene", "operation", "chunks")
+            .record(() -> queries.chunks(id, chunkId, revision)),
         encodings);
   }
 

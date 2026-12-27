@@ -42,6 +42,7 @@ record SessionChecks(URI api, ObjectMapper json) {
           "models/" + TestModel.ID,
           plant + "/scene",
           plant + "/scene/chunks/" + UUID.randomUUID() + "?revision=1",
+          plant + "/scene/chunks?revision=1&chunkId=" + UUID.randomUUID(),
           // Authenticate before binding parameters or disclosing validation details.
           plant + "/scene/chunks/" + UUID.randomUUID() + "?revision=invalid",
           "models/not-a-uuid"

@@ -22,6 +22,13 @@ record PublicationChecks(DataSource source) {
     String chunkPath = path + "/scene/chunks/" + scene.at("/rootChunks/0/id").asString();
     var chunk = viewer.get(chunkPath + "?revision=" + revision, 200);
 
+    String batch =
+        path
+            + "/scene/chunks?revision="
+            + revision
+            + "&chunkId="
+            + scene.at("/rootChunks/0/id").asString();
+    assertThat(viewer.get(batch, 200).get(0)).isEqualTo(chunk);
     // A database that was set up again starts with the same revision numbers.
     transaction.executeWithoutResult(tx -> {
       for (String table : new String[] {"scene_manifest", "scene_chunk"}) {
@@ -40,11 +47,13 @@ record PublicationChecks(DataSource source) {
       assertThat(viewer.get(changed, 200).at("/materials/0/name").asString()).isEqualTo("Other");
     }
 
+    assertThat(viewer.get(batch, 200).at("/0/materials/0/name").asString()).isEqualTo("Other");
     // Publishing the correct data again gives it the next revision.
     transaction.executeWithoutResult(tx -> new SceneBuilder(jdbc).rebuild(plant));
     ((ObjectNode) scene).put("sceneRevision", revision + 1);
     ((ObjectNode) chunk).put("sceneRevision", revision + 1);
     viewer.get(chunkPath + "?revision=" + revision, 409);
+    viewer.get(batch, 409);
     assertThat(viewer.get(path + "/scene", 200)).isEqualTo(scene);
     assertThat(viewer.get(chunkPath + "?revision=" + (revision + 1), 200)).isEqualTo(chunk);
 
