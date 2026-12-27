@@ -1,5 +1,8 @@
 # Performance results
 
+See the [linked Mátra delivery comparison](../../docs/evidence/p11-delivery/README.md)
+for the three-site deployment, the 1,000× target and per-request measurements.
+
 ## Viewer timings and hardware references
 
 [`e2e/limits.mjs`](../../e2e/README.md#limits) compares each action with a reference on
