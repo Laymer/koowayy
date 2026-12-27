@@ -67,6 +67,25 @@ describe('EnergyNetwork', () => {
     expect(network.update(300, true)).toBe(false);
   });
 
+  it('parks the data centre fans in their original positions after shutdown', () => {
+    const { network, group } = setup();
+    const meshes = group.children.filter(
+      (child): child is InstancedMesh => child instanceof InstancedMesh,
+    );
+    const before = meshes.map((mesh) => mesh.instanceMatrix.array.slice());
+    const changed = () =>
+      meshes.filter((mesh, i) =>
+        mesh.instanceMatrix.array.some((value, j) => before[i]?.[j] !== value),
+      );
+    network.setFlow(FLOW);
+    network.update(100, true);
+    expect(changed()).toHaveLength(1);
+    network.setFlow(NO_FLOW);
+    expect(network.update(200, true)).toBe(false);
+    expect(changed()).toHaveLength(0);
+    network.dispose();
+  });
+
   it('lights more windows and racks with more power', () => {
     const { network, group } = setup();
     const lamps = () =>

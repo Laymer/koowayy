@@ -126,6 +126,11 @@ export class DataCentre {
     this.feeders.setPower(share);
     this.branches.setPower(share / 2);
     this.racks.setShare(this.load);
+    // A stopped network draws no further frames. Park the rotors on the final power update.
+    if (this.load === 0 && this.angle !== 0) {
+      this.angle = 0;
+      this.turnFans();
+    }
   }
 
   update(elapsedMs: number): void {
