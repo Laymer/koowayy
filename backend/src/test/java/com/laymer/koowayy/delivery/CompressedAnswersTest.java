@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -49,15 +50,34 @@ class CompressedAnswersTest {
         "gzip;q=0.001 | true",
         "gzip;q=0 | false",
         "gzip; q=0.0, br | false",
-        "br | false"
+        "br | false",
+        "identity | false",
+        "gzipx, other-gzip | false",
+        "gzip;q=0, *;q=1 | false",
+        "gzip;q=0.1, identity;q=0.7 | false",
+        "*;q=0, gzip;q=0.3 | true",
+        "* | true"
       })
   void followsTheEncodingsOfTheClient(String accepted, boolean compressed) {
     byte[] answer = answer("a");
     var response = CompressedAnswers.send(answer, accepted, ResponseEntity.ok());
     assertThat(response.getBody()).isEqualTo(compressed ? answer : content("a"));
-    assertThat(response.getHeaders().getFirst("Content-Encoding"))
-        .isEqualTo(compressed ? "gzip" : null);
+    assertThat(
+            Objects.requireNonNullElse(
+                response.getHeaders().getFirst("Content-Encoding"), "identity"))
+        .as(accepted)
+        .isEqualTo(compressed ? "gzip" : "identity");
     assertThat(response.getHeaders().getVary()).containsExactly("Accept-Encoding");
+  }
+
+  @Test
+  void rejectsRequestsThatForbidEveryAvailableCopy() {
+    for (String accepted : List.of("*;q=0", "br, gzip;q=0, identity;q=0")) {
+      var response = CompressedAnswers.send(answer("a"), accepted, ResponseEntity.ok());
+      assertThat(response.getStatusCode().value()).isEqualTo(406);
+      assertThat(response.getHeaders().getVary()).containsExactly("Accept-Encoding");
+      assertThat(response.getBody()).isNull();
+    }
   }
 
   @Test

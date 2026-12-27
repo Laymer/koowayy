@@ -49,8 +49,13 @@ public class ModelQueries {
   /** The compressed model file. */
   Optional<byte[]> approvedContent(UUID id) {
     // V6 verifies length and digest before storing immutable bytes.
-    // Recheck approval on every request. Textures have no approved_model_id.
-    return jdbc.sql("SELECT processed_sha256 FROM model_asset WHERE approved_model_id = ?")
+    // Approval alone does not register bytes. Check both for this ID even on a digest cache hit.
+    return jdbc.sql(
+            """
+            SELECT a.processed_sha256 FROM model_asset a
+            JOIN model_content c ON c.asset_id = a.id
+            WHERE a.approved_model_id = ?
+            """)
         .param(id)
         .query(String.class)
         .optional()

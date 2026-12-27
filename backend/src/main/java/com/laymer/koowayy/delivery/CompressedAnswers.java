@@ -4,13 +4,14 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
 import java.util.zip.Deflater;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.function.ThrowingSupplier;
 
@@ -20,10 +21,6 @@ import org.springframework.util.function.ThrowingSupplier;
  * an answer and whether it is still current.
  */
 public final class CompressedAnswers {
-  /** A quality of zero refuses an encoding. */
-  private static final Pattern GZIP =
-      Pattern.compile("\\bgzip\\b(?!\\s*;\\s*q=0(\\.0*)?\\s*(,|$))", Pattern.CASE_INSENSITIVE);
-
   private final long limit;
   private final Map<Object, byte[]> answers = new LinkedHashMap<>(16, 0.75f, true);
   private long size;
@@ -60,10 +57,20 @@ public final class CompressedAnswers {
   /** Browsers get the compressed bytes as they are, other clients the original content. */
   public static ResponseEntity<byte[]> send(
       byte[] answer, String acceptEncoding, ResponseEntity.BodyBuilder response) {
+    var accepted = ContentCodings.preferred(acceptEncoding, List.of("gzip", "identity"));
+    if (accepted.isEmpty()) {
+      return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE)
+          .varyBy(HttpHeaders.ACCEPT_ENCODING)
+          .build();
+    }
     response.varyBy(HttpHeaders.ACCEPT_ENCODING);
-    return GZIP.matcher(acceptEncoding).find()
-        ? response.header(HttpHeaders.CONTENT_ENCODING, "gzip").body(answer)
-        : response.body(ThrowingSupplier.of(() -> expand(answer)).get());
+    if (accepted.getFirst().equals("gzip")) {
+      return response.header(HttpHeaders.CONTENT_ENCODING, "gzip").body(answer);
+    }
+    // When the client also allows gzip at a lower quality, stop Tomcat from compressing
+    // the JSON again after we explicitly chose the original bytes.
+    if (accepted.contains("gzip")) response.header(HttpHeaders.CONTENT_ENCODING, "identity");
+    return response.body(ThrowingSupplier.of(() -> expand(answer)).get());
   }
 
   private static byte[] compress(byte[] content) throws IOException {

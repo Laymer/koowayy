@@ -25,7 +25,7 @@ class SceneQueries {
 
   private record ChunkKey(UUID plant, Publication current, UUID chunk, long revision) {}
 
-  // All chunks of the largest facility take 8 MiB.
+  // All facilities share a 32 MiB LRU cache for compressed manifests and chunks.
   private final CompressedAnswers answers = new CompressedAnswers(32L << 20);
   private final JdbcClient jdbc;
   private final ObjectMapper json;

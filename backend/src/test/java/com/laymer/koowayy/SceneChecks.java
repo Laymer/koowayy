@@ -84,6 +84,14 @@ record SceneChecks(URI api, ObjectMapper json, HttpClient browser) {
     assertThat(get(chunkPath + query, 200)).isEqualTo(chunk);
     assertThat(compressed(path + "/scene")).isEqualTo(scene);
     assertThat(compressed(chunkPath + query)).isEqualTo(chunk);
+    var preferred =
+        HttpRequest.newBuilder(api.resolve(chunkPath + query))
+            .header("Accept-Encoding", "gzip;q=0.1, identity;q=0.9")
+            .build();
+    var plain = browser.send(preferred, HttpResponse.BodyHandlers.ofByteArray());
+    assertThat(plain.headers().firstValue("Content-Encoding").orElse("identity"))
+        .isEqualTo("identity");
+    assertThat(json.readTree(plain.body())).isEqualTo(chunk);
   }
 
   private JsonNode compressed(String path) throws Exception {
