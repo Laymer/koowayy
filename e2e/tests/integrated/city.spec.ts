@@ -10,7 +10,7 @@ import { signIn } from '../../support/login';
 import {
   canvas,
   captureScene,
-  hoverNearCentre,
+  fromCentre,
   inspector,
   settled,
   tooltip,
@@ -93,7 +93,12 @@ test('open Harbor City, inspect a tower spire and reload a substation anchor', a
   await page.reload();
   await expect(page).toHaveURL(address);
   await expect(inspector(page)).toContainText(bolt.definition.name, sceneWait);
-  await hoverNearCentre(page, bolt.instanceCode);
+  await expect(settled(page)).toBeVisible(sceneWait);
+  // The concrete hides the anchor's centre. Aim at its exposed head in the
+  // approved harbor-anchor view instead of scanning the slab frame by frame.
+  const head = await fromCentre(page, { dx: 0, dy: -0.36 });
+  await page.mouse.move(head.x, head.y);
+  await expect(tooltip(page).locator('strong')).toHaveText(bolt.instanceCode, sceneWait);
   await expect(tooltip(page)).toContainText(`${bolt.failureProbability.percent}% / year`);
 });
 
