@@ -11,8 +11,8 @@ minimum=9
 case "$fixture" in
   station) ;;
   demo)
-    journeys+=(tests/integrated/navigation.spec.ts tests/integrated/nuclear.spec.ts)
-    minimum=17
+    journeys+=(tests/integrated/navigation.spec.ts tests/integrated/nuclear.spec.ts tests/integrated/city.spec.ts)
+    minimum=20
     ;;
   *) echo 'Usage: scripts/check-station.sh [station|demo]' >&2; exit 2 ;;
 esac
@@ -23,15 +23,15 @@ BENCH_FIXTURE="$fixture" BENCH_METRICS=1 BENCH_RUNS=1 BENCH_WARMUP=0 node script
   node --input-type=module -e '
     import assert from "node:assert/strict";
     import { readFileSync } from "node:fs";
-    import { nuclearParts } from "./scripts/fixture.mjs";
+    import { cityParts, demoNuclearParts } from "./scripts/fixture.mjs";
     const report = JSON.parse(readFileSync(0, "utf8"));
     console.log(JSON.stringify(report, null, 2));
     const expected = [["KDH-001", 10937]];
-    if (process.argv[1] === "demo") expected.push(["MNP-001", nuclearParts]);
-    assert.deepEqual(report.results.map(r => [r.code, r.verifiedParts]).sort(), expected);
+    if (process.argv[1] === "demo") expected.push(["MNP-001", demoNuclearParts], ["HBC-001", cityParts]);
+    assert.deepEqual(report.results.map(r => [r.code, r.verifiedParts]).sort(), expected.sort());
   ' "$fixture"
 
 cd e2e
-../scripts/browser-check.sh "$minimum" npx playwright test --project=chromium --trace=off --grep-invert "application restart" \
+CI=true ../scripts/browser-check.sh "$minimum" npx playwright test --project=chromium --trace=off --grep-invert "application restart" \
   --output="${RUNNER_TEMP:-$PWD/test-results}/$fixture" --workers=1 --timeout=180000 \
   "${journeys[@]}"

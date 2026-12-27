@@ -181,6 +181,48 @@ describe('SceneViewer', () => {
     vi.unstubAllGlobals();
   });
 
+  it('activates the auxiliary lines only for reserve dispatch and releases them on exit', async () => {
+    const m = jointManifest(PLANT);
+    const energyFlow = {
+      paths: [
+        [
+          [0, 0, 0],
+          [1, 0, 0],
+        ],
+      ],
+      reservePaths: [
+        [
+          [0, 1, 0],
+          [1, 1, 0],
+        ],
+      ],
+    };
+    const { viewer, draw } = setup({
+      manifest: () => ({
+        ...m,
+        rootAssemblies: m.rootAssemblies.map((a) => ({ ...a, properties: { energyFlow } })),
+      }),
+    });
+    await viewer.load();
+    const [main, reserve] = internals(viewer).engine.content.children.filter(
+      (c) => c.renderOrder === 11,
+    );
+    viewer.setEnergyFlow(1);
+    const flow = { exported: 1, cityLoad: 1, region: 0.6, dataCentre: 0, dataCentreLoad: 0 };
+    viewer.setNetworkFlow(flow);
+    draw();
+    expect(main?.visible).toBe(true);
+    expect(reserve?.visible).toBe(false);
+    viewer.setNetworkFlow({ ...flow, reserve: 0.8 });
+    draw();
+    expect(reserve?.visible).toBe(true);
+    expect(viewer.diagnostics.gpuBytes).toBeGreaterThan(0);
+    viewer.detach();
+    expect(reserve?.visible).toBe(false);
+    viewer.destroy();
+    expect(reserve?.parent).toBeNull();
+  });
+
   it('clears live traces on detach and removes the metadata on destruction', async () => {
     const m = jointManifest(PLANT);
     const energyFlow = {
@@ -208,6 +250,55 @@ describe('SceneViewer', () => {
     viewer.destroy();
     expect(viewer.energyFlow).toBeNull();
     expect(trails[0]?.parent).toBeNull();
+  });
+
+  it('links district assemblies in feeder order and clears the routes when leaving a city', async () => {
+    const m = jointManifest(PLANT);
+    const cityGrid = {
+      paths: [
+        [
+          [0, 0, 0],
+          [1, 1, 1],
+        ],
+      ],
+      windows: [[0, 1, 0]],
+    };
+    const root = m.rootAssemblies[0];
+    if (!root) throw new Error('Missing root');
+    const { viewer, draw } = setup({
+      manifest: () => ({
+        ...m,
+        rootAssemblies: [
+          { ...root, properties: { cityGrid } },
+          { ...root, id: 'second', properties: { feeder: 2 } },
+          { ...root, id: 'first', properties: { feeder: 1 } },
+        ],
+      }),
+    });
+    await viewer.load();
+    expect(viewer.energyFlow).toBeNull();
+    expect(viewer.cityGrid).toMatchObject({
+      feeders: [
+        { id: 'first', feeder: 1 },
+        { id: 'second', feeder: 2 },
+      ],
+    });
+    viewer.showSite('city');
+    viewer.setNetworkFlow({
+      exported: 1,
+      cityLoad: 1,
+      region: 0.6,
+      dataCentre: 0,
+      dataCentreLoad: 0,
+    });
+    draw();
+    const route = internals(viewer).engine.content.children.find((c) => c.renderOrder === 11);
+    expect(route?.visible).toBe(true);
+    viewer.detach();
+    expect(route?.visible).toBe(false);
+    viewer.destroy();
+    expect(viewer.cityGrid).toBeNull();
+    expect(route?.parent).toBeNull();
   });
 
   it('shows the grid and the data centre beside a generating facility only', async () => {

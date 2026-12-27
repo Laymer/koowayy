@@ -72,7 +72,7 @@ At most four requests run at the same time, the largest and most central assembl
 stop when the camera turns away. Parts that are not needed stay in memory up to 25,000 parts. Above
 that, those that were unused for the longest time are removed.
 
-## Power grid and data centre
+## Power grid, data centre and city
 
 `energy/energy-network.ts` continues the export lines of a generating facility. It starts where the
 paths in the manifest's `energyFlow` end, so a facility without them has no network. `PowerGrid`
@@ -85,7 +85,19 @@ instanced boxes and cylinders, with one draw call per shape and material.
   `Lamps` lights windows and racks in proportion to the supply. Fans turn with the data centre's load.
 - Shadows cover the facility only. A larger shadow area would blur them.
 - `features/explorer/energy-balance.ts` calculates the power without any 3D code. The plant's panel
-  emits every step of its clock (`advanced`), so all three sites always show the same moment.
+  emits every step of its clock (`advanced`), so all connected sites show the same moment.
+
+The grid preview draws the same 620 building footprints and roof heights as Harbor City with
+instancing. Opening the city requests its own manifest. The detailed city uses the normal
+streaming, catalogue, picking and deep link machinery. The `HC-L2-` definitions keep roads,
+river, towers and other landmarks visible across the whole site. L3 adds smaller architectural
+detail and L4 adds fasteners. The city has a separate panoramic camera.
+
+The intake publishes 18 paths in feeder order. `CityFeeders` lights them in proportion to
+district loads. The plant's extra modules have a separate set of violet `EnergyTrails` that
+show only while reserve is in use. These overlays share the viewer's render lifecycle.
+Reduced motion keeps the markers still. Disposal removes all routes, lamps and network
+geometry. Their GPU buffers are included in diagnostics.
 
 ## Performance
 

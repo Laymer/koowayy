@@ -60,6 +60,12 @@ const nuclearViews: typeof views = {
   'matra-bolt': async ({ part }) => `?part=${(await part('CW-701-P1-DISCHARGE-CHECK-OUT-B2')).id}`,
 };
 
+const cityViews: typeof views = {
+  'harbor-overview': () => Promise.resolve(''),
+  'harbor-district': assembly('D09'),
+  'harbor-anchor': async ({ part }) => `?part=${(await part('D09-SUB-MOUNT-4-BOLT')).id}`,
+};
+
 async function openView(page: Page, path: string): Promise<void> {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(path);
@@ -79,6 +85,7 @@ async function openView(page: Page, path: string): Promise<void> {
 for (const [fixture, pictures] of [
   ['station', views],
   ['nuclear', nuclearViews],
+  ['city', cityViews],
 ] as const) {
   for (const [name, query] of Object.entries(pictures)) {
     test(`looks as approved: ${name}`, async ({ page }) => {

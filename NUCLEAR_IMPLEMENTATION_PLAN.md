@@ -1,5 +1,7 @@
 # Mátra Nuclear Power Station · Codex implementation track
 
+The [linked demo extension](CITY_IMPLEMENTATION_PLAN.md) adds Harbor City and 16 reserve modules to the original standalone design below.
+
 Add the fictional MNP-001 beside Kőris in the authenticated Facilities list.
 Use the same read-only catalogue, scene streaming, navigation, inspection,
 and per-instance illustrative probabilities. Model the exterior and serviceable
