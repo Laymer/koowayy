@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { identifyFixture, verifyBrowserBenchmark, verifyFixture } from './fixture.mjs';
+import {
+  identifyFixture, navigationWashers, verifyBrowserBenchmark, verifyFixture, verifyMillionTiles,
+} from './fixture.mjs';
 
 const station = {
   id: 'ba0835b7-82f3-30cc-ad72-67cf2ae59f36', code: 'KDH-001',
@@ -28,4 +30,32 @@ test('browser benchmarks require the intended full fixture', () => {
   assert.throws(() => verifyBrowserBenchmark([joint], 'joint'), /BENCH_FIXTURE/);
   assert.throws(() => verifyBrowserBenchmark([stress], 'station'), /Expected station/);
   assert.throws(() => identifyFixture([]), /exactly one/);
+});
+
+test('the million-part deployment requires its own seed marker and inventory', () => {
+  const million = { ...station, description: 'DN100 valve million-part fixture', partCount: 1000000 };
+  assert.equal(identifyFixture([million]), 'stress-million');
+  verifyFixture([million], 'stress-million');
+  for (const change of [{ id: 'other' }, { code: 'other' }, { partCount: 100000 },
+    { description: 'DN100 valve stress fixture' }]) {
+    assert.throws(() => verifyFixture([{ ...million, ...change }], 'stress-million'));
+  }
+  assert.throws(() => verifyFixture([million], 'stress'), /Expected stress/);
+  assert.throws(() => verifyBrowserBenchmark([million], 'stress-million'), /BENCH_FIXTURE/);
+  assert.equal(navigationWashers('station'), 3632);
+  assert.equal(navigationWashers('stress'), 40000);
+  assert.equal(navigationWashers('stress-million'), 400000);
+  assert.throws(() => navigationWashers('joint'), /BENCH_FIXTURE/);
+  assert.throws(() => navigationWashers(undefined), /BENCH_FIXTURE/);
+});
+
+test('one distinct assembly is required for every 10,000-part tile', () => {
+  const roots = Array.from({ length: 100 }, (_, i) =>
+    ({ id: 'id' + i, code: 'TILE-' + String(i + 1).padStart(3, '0'), descendantPartCount: 10000 }));
+  assert.equal(verifyMillionTiles(roots.toReversed()).size, 100);
+  assert.throws(() => verifyMillionTiles(roots.slice(1)), /100 tile/);
+  for (const change of [{ id: 'id1' }, { code: 'TILE-002' }, { code: 'TILE-101' },
+    { descendantPartCount: 9999 }]) {
+    assert.throws(() => verifyMillionTiles([{ ...roots[0], ...change }, ...roots.slice(1)]));
+  }
 });

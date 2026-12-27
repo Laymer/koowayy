@@ -3,4 +3,4 @@ export function identifyFixture(plants: readonly {
   code: string;
   description: string;
   partCount: number;
-}[]): 'joint' | 'station' | 'stress';
+}[]): 'joint' | 'station' | 'stress' | 'stress-million';

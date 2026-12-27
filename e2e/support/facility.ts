@@ -31,7 +31,7 @@ async function getJson<T>(page: Page, url: string): Promise<T> {
 export async function openDeployment(page: Page, fixture: FixtureName, { required = false } = {}) {
   const plants = await getJson<Schemas['Plant'][]>(page, '/api/v1/plants');
   const actual = identifyFixture(plants);
-  if (actual === 'stress' || (required && actual !== fixture)) {
+  if (actual === 'stress' || actual === 'stress-million' || (required && actual !== fixture)) {
     throw new Error(`Expected ${fixture}, found ${actual}`);
   }
   test.skip(actual !== fixture, `The ${fixture} is not installed`);
