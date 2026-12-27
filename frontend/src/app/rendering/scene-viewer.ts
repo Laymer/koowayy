@@ -155,8 +155,7 @@ export class SceneViewer {
   private readonly pickTimes = new RecentValues(120);
   private readonly settled: (() => void)[] = [];
   private revision = 0;
-  /** Ends with destroy(). */
-  private readonly lifetime = new AbortController();
+  private minimumRevision = 0;
   /** Keeps the shaders of parts, which are needed again whenever a scene is loaded. */
   private readonly partSample = new CombinedMesh([
     {
@@ -230,7 +229,8 @@ export class SceneViewer {
   }
 
   /** Shows the view in a container. */
-  attach(container: HTMLElement): void {
+  attach(container: HTMLElement, minimumRevision = 0): void {
+    this.minimumRevision = minimumRevision;
     this.engine.attach(container);
   }
 
@@ -241,6 +241,8 @@ export class SceneViewer {
     this.engine.detach();
     this.engine.rig.stop();
     this.pointer.reset();
+    this.hovered = null;
+    this.listener.onHover(null, null);
     this.clicked = null;
     this.preview(null);
     this.select(null);
@@ -303,16 +305,13 @@ export class SceneViewer {
     }
   }
 
-  /** Loads the scene again if it has changed since. */
-  async refresh(): Promise<void> {
-    const { signal } = this.lifetime;
-    try {
-      const { sceneRevision } = await this.options.source.manifest(signal);
-      signal.throwIfAborted();
-      if (sceneRevision !== this.revision && !this.loading) await this.load();
-    } catch {
-      // The scene that is already here stays usable. Anything missing reports its own failure.
-    }
+  get canPause(): boolean {
+    return this.phase === 'ready' && !this.engine.contextLost;
+  }
+
+  /** The revision of the resident scene, if the manifest has arrived. */
+  get sceneRevision(): number | null {
+    return this.sceneBounds ? this.revision : null;
   }
 
   /** Repeats what failed. Parts that are already shown stay. */
@@ -361,7 +360,6 @@ export class SceneViewer {
   }
 
   destroy(): void {
-    this.lifetime.abort();
     this.loading?.abort();
     this.clearTrails();
     this.sceneBounds = null;
@@ -374,6 +372,8 @@ export class SceneViewer {
   private async open(signal: AbortSignal): Promise<void> {
     const manifest = await this.options.source.manifest(signal);
     signal.throwIfAborted();
+    // Speculative preparation can finish after the page reads a newer plant revision.
+    if (manifest.sceneRevision < this.minimumRevision) throw new StaleSceneError();
     const { rig } = this.engine;
     this.sceneBounds = toBox(manifest.bounds);
     this.totalParts = manifest.rootAssemblies.reduce(

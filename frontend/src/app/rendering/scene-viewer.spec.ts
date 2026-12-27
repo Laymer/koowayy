@@ -710,38 +710,44 @@ describe('SceneViewer', () => {
     viewer.destroy();
   });
 
-  it('loads a kept scene again only if it has changed', async () => {
+  it('rejects a late speculative manifest older than the protected plant read', async () => {
     let revision = 1;
-    let offline = false;
-    const { viewer, chunk, statuses } = setup({
-      manifest: () => {
-        if (offline) throw new Error('offline');
-        return jointManifest(PLANT, revision);
-      },
-      chunk: () => jointChunk(PLANT, revision),
+    const { viewer, container, manifest, chunk } = setup({
+      manifest: () => jointManifest(PLANT, revision++),
+      chunk: () => jointChunk(PLANT, 2),
     });
-    await viewer.load();
-    await viewer.refresh();
-    expect(chunk).toHaveBeenCalledTimes(1);
-    revision = 2;
-    await viewer.refresh();
-    expect(chunk).toHaveBeenCalledTimes(2);
-    // What is already here stays usable.
-    offline = true;
-    await viewer.refresh();
-    expect(statuses.at(-1)).toMatchObject({ phase: 'ready', loadedParts: 35 });
+    const waiting = viewer.load();
+    viewer.attach(container, 2);
+    expect(viewer.canPause).toBe(false);
+    await waiting;
+    expect(viewer.sceneRevision).toBe(2);
+    expect(manifest).toHaveBeenCalledTimes(2);
+    expect(chunk).toHaveBeenCalledOnce();
     viewer.destroy();
   });
 
-  it('loads nothing any more when it is destroyed while it looks for changes', async () => {
-    let revision = 1;
-    const { viewer, chunk } = setup({ manifest: () => jointManifest(PLANT, revision) });
+  it('keeps only a healthy context for a later visit', async () => {
+    const { viewer, container } = setup();
     await viewer.load();
-    revision = 2;
-    const refreshed = viewer.refresh();
-    viewer.destroy(); // The answer has not arrived yet.
-    await refreshed;
-    expect(chunk).toHaveBeenCalledTimes(1);
+    expect(viewer.canPause).toBe(true);
+    container
+      .querySelector('canvas')
+      ?.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+    expect(viewer.canPause).toBe(false);
+    viewer.destroy();
+  });
+
+  it('keeps the manifest revision available until the resident scene is destroyed', async () => {
+    const { viewer } = setup({
+      manifest: () => jointManifest(PLANT, 7),
+      chunk: () => jointChunk(PLANT, 7),
+    });
+    expect(viewer.sceneRevision).toBeNull();
+    await viewer.load();
+    viewer.detach();
+    expect(viewer.sceneRevision).toBe(7);
+    viewer.destroy();
+    expect(viewer.sceneRevision).toBeNull();
     expect(viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
   });
 

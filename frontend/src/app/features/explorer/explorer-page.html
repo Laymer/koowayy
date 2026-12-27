@@ -51,7 +51,7 @@
 
     @if (webgl() !== false) {
       <kw-scene-viewport
-        [plantId]="plantId()"
+        [plant]="plant.value()"
         [selection]="selection()"
         [preview]="previewed()?.bounds ?? null"
         (pinned)="onPinned($event)"

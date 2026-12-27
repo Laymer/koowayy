@@ -115,6 +115,7 @@ export class ViewerEngine {
   private readonly workTimes = new RecentValues(MEASURED_FRAMES);
   private contextAvailable = true;
   private destroyed = false;
+  private paused = false;
 
   constructor(
     private readonly options: ViewerEngineOptions,
@@ -147,6 +148,7 @@ export class ViewerEngine {
   /** Shows the picture in a container and follows its size. */
   attach(container: HTMLElement): void {
     this.detach();
+    this.paused = false;
     this.container = container;
     container.append(this.canvas);
     this.resizeObserver.observe(container);
@@ -155,6 +157,8 @@ export class ViewerEngine {
 
   /** Takes the canvas out of the page. The engine keeps everything and can be attached again. */
   detach(): void {
+    this.paused = true;
+    this.cancelFrame();
     this.resizeObserver.disconnect();
     this.container = null;
     this.canvas.remove();
@@ -196,7 +200,8 @@ export class ViewerEngine {
   }
 
   readonly requestRender = (): void => {
-    if (this.destroyed || !this.contextAvailable || this.viewportHeight === 0) return;
+    if (this.paused || this.destroyed || !this.contextAvailable || this.viewportHeight === 0)
+      return;
     this.frameRequest ??= requestAnimationFrame(this.renderFrame);
   };
 
@@ -214,6 +219,10 @@ export class ViewerEngine {
     this.scene.clear();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
+  }
+
+  get contextLost(): boolean {
+    return !this.contextAvailable;
   }
 
   /** Height of the canvas in CSS pixels. */

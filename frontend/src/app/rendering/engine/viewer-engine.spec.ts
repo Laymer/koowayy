@@ -160,8 +160,13 @@ describe('ViewerEngine', () => {
   });
 
   it('keeps everything while it is taken out of the page', () => {
-    const { engine, canvas, container, renderer, resizeTo } = setup();
+    const { engine, canvas, container, renderer, resizeTo, pendingFrames, runFrames } = setup();
+    engine.requestRender();
+    expect(pendingFrames()).toBe(1);
     engine.detach();
+    engine.requestRender();
+    expect(runFrames()).toBe(0);
+    renderer.render.mockClear();
     expect(container.childElementCount).toBe(0);
     expect(observers.at(-1)?.disconnect).toHaveBeenCalled();
     resizeTo(1000, 500);
@@ -170,6 +175,7 @@ describe('ViewerEngine', () => {
 
     engine.attach(container);
     expect(canvas.parentElement).toBe(container);
+    expect(renderer.render).toHaveBeenCalledOnce();
     expect(renderer.setDrawingBufferSize).toHaveBeenLastCalledWith(1000, 500, 1);
     engine.destroy();
   });

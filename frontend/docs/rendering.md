@@ -33,10 +33,16 @@ page:
 - The list prepares the first facility when no viewer is ready. Returning to the list keeps the
   previous facility ready until the pointer or keyboard reaches another card's Open button. An
   address such as `/plants/{id}` prepares its facility while Angular starts.
-- A closed facility stays ready for five minutes. When it opens again, the viewer compares the scene
-  revision and loads the scene again only if it has changed.
-- Only one facility is kept. It is released when the session ends, when another one is opened or
-  prepared, and when the graphics context is lost. A guest gets a graphics context but no data.
+- Only one closed facility stays ready, for at most five minutes. Its canvas stays detached and draws
+  no frames. Leaving before loading finishes discards the viewer and cancels outstanding chunk requests.
+- Reopening waits for the protected plant response and a fresh `/auth/me` check in parallel. The server
+  must confirm the same user and plant before the page can read or display the paused scene. A changed
+  revision starts a new viewer. A failed check discards the old one.
+- Ending the session, switching facilities or losing the cached graphics context releases the viewer.
+  The cache also listens for page hide, freeze and memory pressure events. Browser support for these
+  signals varies, so the five-minute deadline also applies when timers run late.
+- A guest can prepare shaders without scene data. The first visit uses the protected plant response
+  to reject stale preparation, including a manifest that arrives late.
 
 The engine draws without a page as well. It assumes the size that the 3D view will have. Changing the
 size afterwards costs about 10 ms, so the page reserves the space of texts that appear later.
