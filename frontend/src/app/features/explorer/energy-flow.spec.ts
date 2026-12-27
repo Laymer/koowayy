@@ -14,6 +14,14 @@ describe('generation metadata', () => {
       { ...generation, unitCount: 1.5 },
       { ...generation, unitCount: 0 },
       { ...generation, unitCount: 1e9 },
+      { ...generation, cityId: {} },
+      { ...generation, plantId: 123 },
+      { ...generation, feeders: 'bad' },
+      { ...generation, feeders: [null] },
+      {
+        ...generation,
+        feeders: [{ id: 'a', name: 'Test', sector: 'residential', feeder: 1, demandMw: 0 }],
+      },
       { ...generation, netPowerPerUnitGw: -1 },
       { ...generation, netPowerPerUnitGw: Infinity },
     ]) {

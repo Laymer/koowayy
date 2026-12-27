@@ -40,7 +40,7 @@ The compact panel shows live output while power is flowing. Reduced motion keeps
 
 **Net output** takes four seconds to reach 20 GW from zero. Switching off brings it back to zero.
 **Session energy** in GWh includes both ramps. Collapsing the panel keeps the simulation running.
-Leaving the explorer resets it. All controls run locally and represent an illustrative animation.
+The direct links between Mátra and Harbor City preserve the session. Leaving the explorer resets it. All controls run locally and represent an illustrative animation.
 
 [Watch generation start and stop](guide/matra.webm).
 
@@ -51,19 +51,48 @@ on one of the ten generating units.
 
 ### Follow the energy to the data centre
 
-The strip below the 3D view shows the fictional network from left to right: the plant, the power grid
-and a data centre. Its first switch starts the plant and moves the camera back until everything is
-visible. **Whole network**, **Plant**, **Grid** and **Data centre** move the camera to each site.
+The controls below the 3D view show the plant, grid, data centre and Harbor City.
+The **Nuclear plant** switch starts generation and shows the network. The camera buttons
+move between the plant and the places it supplies.
 
-- The plant's output always equals the line losses, the data centre and the towns together. Losses
-  grow with the square of the power and reach 0.60 GW at 20 GW.
-- Switch the data centre off and the towns receive its share. More of their windows light up.
-- **Workload** changes how much the data centre consumes, from 1.5 GW when idle to about 5 GW. One
-  sixth of it is for cooling.
-- Switching the grid off ramps the plant down, because it has nowhere to send its power. Starting the
-  plant connects the grid again.
+- Plant output equals line losses plus the power supplied to the towns, data centre and city.
+  The losses grow with the square of the power and reach 0.60 GW at 20 GW.
+- **Workload** changes how much the data centre consumes, from 1.5 GW when idle to about 5 GW.
+  One sixth goes to cooling. Turn it off to free up electricity for the towns and city.
+- Switching off the grid ramps down the plant. Starting the plant connects the grid again.
 
-![The plant supplies the grid, the towns and the data centre](guide/energy-network.png)
+![The plant supplies the towns, data centre and Harbor City](guide/energy-network.png)
+
+## Inspect Harbor City
+
+[Watch the heatwave and reserve demonstration](guide/harbor-tour.webm).
+
+Choose **City** on the plant view for a preview across the grid. **Open Harbor City** loads
+the detailed model. You can also choose Harbor City on the Facilities page. Start generation
+and follow the illuminated routes from the river intake across the two banks.
+
+![Harbor City and its waterfront feeders](guide/harbor-city.png)
+
+- Open **City demand**. Select **Sectors** for the nine load groups, or **Districts** to
+  visit a particular neighbourhood. **What uses electricity?** lists the equipment behind the loads.
+- Select **Crown Square** and expand block 5 to find Crown Exchange. Use **Focus** or the
+  mouse wheel to see window bands and roof fittings. Expand a district substation to inspect
+  a mounting plate, washer or individual bolt.
+- Choose **Heatwave**, **16:00** and **100%** electrification. Leave **Demand response** off.
+  With the plant running, press **Use base only**, then **Enable reserve**. Watch the shortfall
+  appear and clear as the additional generation comes online. **Demand response** allows
+  flexible customers to put off some consumption.
+- Return with **Open Mátra**. Violet traces show the extra power from the modular units.
+  Expand **Grid export and transformers** and **Modular generation annex** to inspect them.
+
+[See the same hour with only the original 20 GW plant](guide/harbor-shortfall.png).
+
+![Heatwave demand and supply with automatic reserve](guide/harbor-demand.png)
+
+![One of the sixteen modules feeding the shared bus](guide/harbor-module.png)
+
+The [energy notes](../../docs/harbor-energy.md) explain the city scale, sessions, capacity
+and research behind the simulated upgrades.
 
 ## Find an assembly
 

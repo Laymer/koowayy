@@ -33,7 +33,7 @@ The deploy script builds the Compose Dockerfile, tags the image by build
 ID, and loads it into kind. It provisions the restricted namespace, Secrets,
 ConfigMaps and a PostgreSQL StatefulSet with a 4 GiB claim. PostgreSQL starts
 from the same digest and role bootstrap SQL as Compose. A one-shot migration
-Job installs Kőris and Mátra together using the `demo` fixture. The script waits for success before applying the
+Job installs Kőris, Mátra and Harbor City together using the `demo` fixture. The script waits for success before applying the
 Deployment. Each new application pod also checks for a published scene with
 the runtime login. Liveness tests the process and readiness includes the database.
 

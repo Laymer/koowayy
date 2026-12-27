@@ -224,10 +224,22 @@ public final class SceneBuilder {
         partition.manifest(
             roots,
             bounds,
-            roots.stream().anyMatch(a -> a.properties().has("energyFlow"))
-                ? panorama(bounds)
-                : frame(bounds));
+            roots.stream().anyMatch(a -> a.properties().has("cityGrid"))
+                ? cityView(bounds)
+                : roots.stream().anyMatch(a -> a.properties().has("energyFlow"))
+                    ? panorama(bounds)
+                    : frame(bounds));
     new SceneStore(jdbc, json).publish(manifest, partition.chunks(), assemblies, boxes);
+  }
+
+  private static Camera cityView(Bounds bounds) {
+    double span = bounds.max().x() - bounds.min().x();
+    double x = (bounds.min().x() + bounds.max().x()) / 2;
+    double z = (bounds.min().z() + bounds.max().z()) / 2;
+    return new Camera(
+        new Point(x + span * .19, span * .45, z + span * 1.10),
+        new Point(x + span * .02, 0, z + span * .16),
+        55);
   }
 
   private static Camera panorama(Bounds bounds) {

@@ -38,8 +38,8 @@ class SeedConfiguration {
                       "Use a separate Compose project for the joint fixture");
                 JointSeed.seed(jdbc);
               }
-              case "demo", "nuclear" ->
-                  StationWriter.installDemo(jdbc, fixture.equals("demo"), NuclearCampus.generate());
+              case "demo" -> StationWriter.installNetwork(jdbc);
+              case "nuclear" -> StationWriter.installDemo(jdbc, false, NuclearCampus.generate());
               case "station" -> StationWriter.install(jdbc);
               case "stress" -> StationWriter.installStress(jdbc);
               default -> throw new IllegalArgumentException("Unknown sample fixture " + fixture);
