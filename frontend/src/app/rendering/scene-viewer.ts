@@ -1,3 +1,4 @@
+import { CityFeeders } from './energy/harbor';
 import { EnergyTrails } from './energy-trails';
 import { EnergyNetwork, NetworkFlow, NetworkSite, NO_FLOW } from './energy/energy-network';
 import { Box3, BoxGeometry, InstancedMesh, MeshStandardMaterial, Raycaster, Vector3 } from 'three';
@@ -94,6 +95,8 @@ export class SceneViewer {
   private readonly pointer: PointerInput;
   private trails: EnergyTrails | null = null;
   private network: EnergyNetwork | null = null;
+  private feeders: CityFeeders | null = null;
+  cityGrid: unknown = null;
   energyFlow: unknown = null;
 
   setEnergyFlow(fraction: number): void {
@@ -103,6 +106,7 @@ export class SceneViewer {
 
   /** Shows how the grid and the data centre share the exported power. */
   setNetworkFlow(flow: NetworkFlow): void {
+    this.feeders?.setFlow(flow);
     this.network?.setFlow(flow);
     this.engine.requestRender();
   }
@@ -110,7 +114,7 @@ export class SceneViewer {
   /** Moves the camera to the facility, to what it supplies, or far enough away to see it all. */
   showSite(site: NetworkSite): void {
     const { network, surroundings } = this;
-    if (site === 'plant') this.showOverview();
+    if (site === 'plant' || this.cityGrid) this.showOverview();
     if (site === 'plant' || !network || !surroundings) return;
     this.engine.rig.frame(site === 'system' ? surroundings : network.boundsOf(site), {
       direction: NETWORK_DIRECTION,
@@ -121,6 +125,8 @@ export class SceneViewer {
   }
 
   private clearTrails(): void {
+    this.feeders?.dispose();
+    this.cityGrid = this.feeders = null;
     this.network?.dispose();
     this.network = null;
     this.surroundings = null;
@@ -173,7 +179,8 @@ export class SceneViewer {
           const now = performance.now();
           const trailsMove = this.trails?.update(now, options.animate);
           const networkMoves = this.network?.update(now, options.animate);
-          if (trailsMove || networkMoves) this.engine.requestRender();
+          const feedersMove = this.feeders?.update(now, options.animate);
+          if (trailsMove || networkMoves || feedersMove) this.engine.requestRender();
           this.view.beforeDrawing();
         },
       },
@@ -248,7 +255,8 @@ export class SceneViewer {
       pickP95Ms: this.pickTimes.p95,
       chunks: chunks.length,
       parts: this.streamer.loadedParts,
-      gpuBytes: engine.targetBytes + bufferBytes + (this.network?.bytes ?? 0),
+      gpuBytes:
+        engine.targetBytes + bufferBytes + (this.network?.bytes ?? 0) + (this.feeders?.bytes ?? 0),
     };
   }
 
@@ -362,6 +370,23 @@ export class SceneViewer {
       0,
     );
     this.revision = manifest.sceneRevision;
+    const grid = manifest.rootAssemblies.find((a) => a.properties?.['cityGrid'])?.properties?.[
+      'cityGrid'
+    ];
+    if (grid && typeof grid === 'object') {
+      const feeders = manifest.rootAssemblies
+        .filter((a) => a.properties?.['feeder'])
+        .map(({ id, name, code, properties }) => ({
+          ...properties,
+          id,
+          name,
+          code,
+          feeder: Number(properties?.['feeder']),
+        }))
+        .sort((a, b) => a.feeder - b.feeder);
+      this.cityGrid = { ...grid, feeders };
+      this.feeders = new CityFeeders(this.engine.content, grid as Record<string, unknown>);
+    }
     this.energyFlow =
       manifest.rootAssemblies.find((a) => a.properties?.['energyFlow'])?.properties?.[
         'energyFlow'
@@ -374,9 +399,10 @@ export class SceneViewer {
     if (this.network)
       this.surroundings
         .union(this.network.boundsOf('grid'))
-        .union(this.network.boundsOf('dataCentre'));
+        .union(this.network.boundsOf('dataCentre'))
+        .union(this.network.boundsOf('city'));
     this.streamer.open(manifest);
-    rig.setRecommendedView(manifest.camera, this.energyFlow ? 1.65 : 1);
+    rig.setRecommendedView(manifest.camera, this.energyFlow || this.cityGrid ? 1.65 : 1);
     this.engine.contentChanged(this.sceneBounds, this.surroundings);
     // Keep the camera when the scene is loaded again because it changed.
     if (!this.positioned) rig.showOverview(false);
