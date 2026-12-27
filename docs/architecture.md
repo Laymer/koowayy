@@ -95,10 +95,12 @@ checks the order of rotations and translations.
 ## Deterministic generation
 
 Set `KOOWAYY_SEED_ENABLED=true` on the initializer and choose
-`KOOWAYY_FIXTURE`. Compose selects `station` by default.
+`KOOWAYY_FIXTURE`. Compose selects `demo` by default.
 
 | Fixture | Inventory and purpose |
 | --- | --- |
+| `demo` | Kőris (10,937 parts), Mátra with its 16-module annex (182,933 parts) and Harbor City (75,973 parts), published in one transaction |
+| `nuclear` | Standalone Mátra with ten generating units and a shared export grid (181,524 parts) |
 | `joint` | 35 parts in one DN100 joint for integration tests |
 | `station` | Seven systems covering the heating circuits, heat transfer, pressure management, structure, instruments and maintenance |
 | `stress` | 100,000 parts (10 rows × 25 bays × 5 valve lines × 80 parts) for [scene benchmarks](scene-benchmark.md) |
