@@ -1,17 +1,57 @@
-import { Box3, Object3D, OrthographicCamera, Scene, Vector3 } from 'three';
-import { Lighting } from './lighting';
+import {
+  Box3,
+  BoxGeometry,
+  InstancedMesh,
+  Matrix4,
+  MeshStandardMaterial,
+  DirectionalLight,
+  Object3D,
+  OrthographicCamera,
+  Scene,
+  Vector3,
+  WebGLRenderTarget,
+  WebGLRenderer,
+} from 'three';
+import { CombinedMesh } from '../scene/combined-mesh';
+import { Lighting, ShadowCasters, ShadowGroup } from './lighting';
 
 function setup() {
-  const lighting = new Lighting(new Scene());
-  lighting.fit(new Box3(new Vector3(-12, 0, -12), new Vector3(12, 12, 12)));
+  const scene = new Scene();
+  const lighting = new Lighting(scene);
+  const sceneBounds = new Box3(new Vector3(-12, 0, -12), new Vector3(12, 12, 12));
+  lighting.fit(sceneBounds);
+  // Model Three's depth target and projection without creating a graphics context.
+  const allocate = () => {
+    const key = scene.children.find((child) => child instanceof DirectionalLight);
+    if (!key) throw new Error('Missing directional light');
+    scene.updateMatrixWorld();
+    key.shadow.updateMatrices(key);
+    const map = new WebGLRenderTarget(2048, 2048);
+    key.shadow.map = map;
+    return { map, matrix: key.shadow.matrix };
+  };
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
   camera.up.set(0, 0, -1);
-  const casters = new Map<Object3D, Box3>();
+  const casters = new ShadowCasters();
   const add = (x: number, y: number, z: number) => {
     const object = new Object3D();
     object.castShadow = true;
-    casters.set(object, new Box3(new Vector3(x, y, z), new Vector3(x + 0.01, y + 0.01, z + 0.01)));
+    const bounds = new Box3(new Vector3(x, y, z), new Vector3(x + 0.01, y + 0.01, z + 0.01));
+    casters.set(object, { bounds, batches: [{ mesh: new Object3D(), bounds }] });
     return object;
+  };
+  const group = (...objects: Object3D[]) => {
+    const chunk = new Object3D();
+    const result: ShadowGroup = { bounds: new Box3(), batches: [] };
+    for (const mesh of objects) {
+      const bounds = casters.get(mesh)?.bounds;
+      if (!bounds) throw new Error('Missing test caster');
+      casters.delete(mesh);
+      result.bounds.union(bounds);
+      result.batches.push({ mesh, bounds });
+    }
+    casters.set(chunk, result);
+    return chunk;
   };
   const draw = (x: number, dirty = false) => {
     camera.position.set(x, 15, 0);
@@ -19,7 +59,13 @@ function setup() {
     camera.updateMatrixWorld();
     return lighting.updateCasters(camera, casters, dirty);
   };
-  return { lighting, add, draw, camera };
+  const change = (object: Object3D) => {
+    const bounds = casters.get(object)?.bounds;
+    if (!bounds) throw new Error('Missing test caster');
+    casters.changes.add(bounds);
+    return bounds;
+  };
+  return { lighting, scene, add, draw, camera, group, casters, sceneBounds, allocate, change };
 }
 
 describe('Lighting', () => {
@@ -66,6 +112,164 @@ describe('Lighting', () => {
     camera.updateProjectionMatrix();
     expect(draw(0)).toBe(true);
     expect(object.castShadow).toBe(true);
+    lighting.dispose();
+  });
+
+  it('keeps shadows crossing into view from a second batch of a visible chunk', () => {
+    const { lighting, add, draw, group } = setup();
+    const near = add(0, 1, 0);
+    const above = add(3, 4, 2);
+    const far = add(4, 1, 0);
+    const chunk = group(near, above, far);
+    expect(draw(0, true)).toBe(true);
+    expect(chunk.castShadow).toBe(true);
+    expect(near.castShadow).toBe(true);
+    expect(above.castShadow).toBe(true);
+    expect(far.castShadow).toBe(false);
+    expect(draw(1)).toBe(false);
+    expect(draw(2.5)).toBe(true);
+    expect(far.castShadow).toBe(true);
+    expect(near.castShadow).toBe(false);
+    expect(draw(9, true)).toBe(true);
+    expect(chunk.castShadow).toBe(false);
+    expect(draw(0)).toBe(true);
+    expect(chunk.castShadow).toBe(true);
+    expect(near.castShadow).toBe(true);
+    expect(far.castShadow).toBe(false);
+    lighting.dispose();
+  });
+
+  it('scissors depth updates and redraws only the batches overlapping a removed caster', () => {
+    const { lighting, add, draw, group, casters, sceneBounds, allocate, change } = setup();
+    const lower = add(0, 0, 0);
+    const upper = add(0.6, 1, 0.35);
+    const adjacent = add(0.6, 0, 0.35);
+    const chunk = group(lower, adjacent);
+    const separate = add(-0.6, 0, 0.35);
+    const { map, matrix } = allocate();
+    expect(draw(0, true)).toBe(true);
+    expect(map.scissorTest).toBe(false);
+    expect([chunk, lower, upper, adjacent, separate].every((o) => o.castShadow)).toBe(true);
+
+    const box = change(upper).clone().applyMatrix4(matrix);
+    casters.delete(upper);
+    lighting.fit(sceneBounds.clone());
+    expect(draw(0, true)).toBe(true);
+    expect(casters.changes.size).toBe(0);
+    expect(map.scissorTest).toBe(true);
+    const { x, y, width, height } = map.scissor;
+    expect(x).toBeLessThan(box.min.x * map.width);
+    expect(y).toBeLessThan(box.min.y * map.height);
+    expect(x + width).toBeGreaterThan(box.max.x * map.width);
+    expect(y + height).toBeGreaterThan(box.max.y * map.height);
+    expect(width * height).toBeLessThan(32);
+    expect(chunk.castShadow).toBe(true);
+    expect(lower.castShadow).toBe(true);
+    expect(adjacent.castShadow).toBe(false);
+    expect(separate.castShadow).toBe(false);
+    expect(draw(0)).toBe(false);
+    lighting.dispose();
+  });
+
+  it('submits fewer instanced shadow triangles for a local change within a visible chunk', () => {
+    const { lighting, scene, draw, camera, casters, allocate } = setup();
+    allocate();
+    const geometry = new BoxGeometry(0.01, 0.01, 0.01);
+    const material = new MeshStandardMaterial();
+    const batches = [-0.8, -0.4, 0, 0.4, 0.8].map((x) => {
+      const mesh = new InstancedMesh(geometry, material, 1);
+      mesh.setMatrixAt(0, new Matrix4().makeTranslation(x, 0.5, 0));
+      mesh.castShadow = true;
+      mesh.computeBoundingBox();
+      if (!mesh.boundingBox) throw new Error('Missing bounds');
+      return { mesh, bounds: mesh.boundingBox, geometries: [geometry] };
+    });
+    const object = new CombinedMesh(batches);
+    const bounds = batches.reduce((box, batch) => box.union(batch.bounds), new Box3());
+    casters.set(object, { bounds, batches });
+    const submit = () => {
+      expect(draw(0, true)).toBe(true);
+      expect(object.castShadow).toBe(true);
+      const drawElementsInstanced = vi.fn();
+      const info = { render: { triangles: 0, calls: 0 } };
+      const renderer = {
+        info,
+        extensions: { has: () => false },
+        getContext: () => ({ drawElementsInstanced }),
+      } as unknown as WebGLRenderer;
+      object.onAfterShadow(renderer, scene, camera, camera, geometry, material, null as never);
+      return { calls: drawElementsInstanced.mock.calls.length, triangles: info.render.triangles };
+    };
+    expect(submit()).toEqual({ calls: 5, triangles: 60 });
+    casters.changes.add(
+      new Box3().setFromCenterAndSize(new Vector3(0, 0.5, 0), new Vector3(0.1, 0.1, 0.1)),
+    );
+    expect(submit()).toEqual({ calls: 1, triangles: 12 });
+    expect(batches.every(({ mesh }) => mesh.visible && mesh.count === 1)).toBe(true);
+    object.dispose();
+    geometry.dispose();
+    material.dispose();
+    lighting.dispose();
+  });
+
+  it('remembers omitted batches across unrelated partial updates and restores all entering shadows', () => {
+    const { lighting, add, draw, group, allocate, change } = setup();
+    const near = add(0, 1, 0);
+    const far = add(4, 1, 0);
+    const chunk = group(near, far);
+    const other = add(-0.8, 1, 0);
+    const arriving = add(3.2, 1, 0);
+    const { map } = allocate();
+    expect(draw(0, true)).toBe(true);
+    expect(far.castShadow).toBe(false);
+    expect(arriving.castShadow).toBe(false);
+    change(other);
+    expect(draw(0)).toBe(true);
+    expect(map.scissorTest).toBe(true);
+    expect(chunk.castShadow).toBe(false);
+    expect(other.castShadow).toBe(true);
+    expect(draw(2.5)).toBe(true);
+    expect(map.scissorTest).toBe(true);
+    expect(chunk.castShadow).toBe(true);
+    expect(far.castShadow).toBe(true);
+    expect(arriving.castShadow).toBe(true);
+    expect(near.castShadow).toBe(false);
+    change(other);
+    expect(draw(0, true)).toBe(true);
+    expect(near.castShadow).toBe(true);
+    expect(other.castShadow).toBe(true);
+    lighting.dispose();
+  });
+
+  it('redraws all visible casters on context recovery, light movement or unknown damage', () => {
+    const { lighting, add, draw, casters, sceneBounds, allocate, change } = setup();
+    const first = add(-0.9, 0, 0);
+    const second = add(0.9, 0, 0);
+    const { map } = allocate();
+    draw(0, true);
+    for (const reset of [
+      () => {
+        lighting.invalidate();
+      },
+      () => {
+        casters.unbounded = true;
+      },
+      () => {
+        lighting.fit(sceneBounds.clone().expandByScalar(1));
+      },
+    ]) {
+      change(first);
+      expect(draw(0, true)).toBe(true);
+      expect(map.scissorTest).toBe(true);
+      expect(second.castShadow).toBe(false);
+      change(first);
+      reset();
+      expect(draw(0, true)).toBe(true);
+      expect(map.scissorTest).toBe(false);
+      expect(second.castShadow).toBe(true);
+    }
+    expect(draw(0, true)).toBe(true);
+    expect(map.scissorTest).toBe(false);
     lighting.dispose();
   });
 });
