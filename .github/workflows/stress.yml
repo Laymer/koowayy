@@ -80,6 +80,16 @@ jobs:
           assert.match(single.firstCycleSha256, /^[0-9a-f]{64}$/);
           assert.equal(single.firstCycleSha256, concurrent.firstCycleSha256);
           JS
+      - name: Navigate distant fasteners and check viewer cleanup in Chromium
+        working-directory: e2e
+        env:
+          E2E_BASE_URL: http://127.0.0.1:8080
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          E2E_PASSWORD="$KOOWAYY_VIEWER_PASSWORD" BENCH_FIXTURE="$KOOWAYY_FIXTURE" \
+            ../scripts/browser-check.sh 2 npx playwright test --project=stress --trace=off \
+            --workers=1 --timeout=180000
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

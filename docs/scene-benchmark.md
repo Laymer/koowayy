@@ -210,6 +210,8 @@ initialize a fresh database twice, expect revision 1, check every part
 and require all four HTTP budget checks to pass. The million-part option
 also verifies all 100 tile identities and the washer count. Each run
 compares the first navigation cycle across one and twenty sessions.
+The workflow also runs the [Chromium stress journey](../e2e/README.md#stress-navigation-in-chromium)
+on that installation after timing the API clients. Browser checks are reported separately.
 Download the `stress-traversal` artifact within 30 days for all three reports.
 A failed run may have only a partial report. Runner timings show server
 regressions. Use a hardware-enabled browser for rendering measurements.

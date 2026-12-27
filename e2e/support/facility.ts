@@ -15,7 +15,7 @@ export function useDeployment(): void {
   test.use({ storageState: password === '' ? undefined : SESSION_FILE });
 }
 
-export type FixtureName = 'joint' | 'station' | 'nuclear' | 'city';
+export type FixtureName = 'joint' | 'station' | 'nuclear' | 'city' | 'stress' | 'stress-million';
 type Chunk = Schemas['SceneChunk'];
 type Part = Chunk['instances'][number] & { readonly definition: Schemas['Definition'] };
 
@@ -32,14 +32,13 @@ async function getJson<T>(page: Page, url: string): Promise<T> {
 export async function openDeployment(page: Page, fixture: FixtureName, { required = false } = {}) {
   const plants = await getJson<Schemas['Plant'][]>(page, '/api/v1/plants');
   const actual = identifyFixture(plants);
-  const installed = actual === fixture || (actual === 'demo' && fixture !== 'joint');
-  if (actual === 'stress' || actual === 'stress-million' || (required && !installed)) {
+  const installed =
+    actual === fixture || (actual === 'demo' && ['station', 'nuclear', 'city'].includes(fixture));
+  if (!installed && (required || actual === 'stress' || actual === 'stress-million')) {
     throw new Error(`Expected ${fixture}, found ${actual}`);
   }
   test.skip(!installed, `The ${fixture} is not installed`);
-  const code = { joint: 'KDH-001', station: 'KDH-001', nuclear: 'MNP-001', city: 'HBC-001' }[
-    fixture
-  ];
+  const code = fixture === 'nuclear' ? 'MNP-001' : fixture === 'city' ? 'HBC-001' : 'KDH-001';
   const plant = plants.find((item) => item.code === code);
   if (!plant) throw new Error(`Missing facility ${code}`);
   const api = `/api/v1/plants/${plant.id}`;
@@ -65,6 +64,7 @@ export async function openDeployment(page: Page, fixture: FixtureName, { require
     },
     /** For small fixtures only. Read the same chunks that the viewer uses. */
     allParts: async (): Promise<Part[]> => {
+      if (actual === 'stress' || actual === 'stress-million') throw new Error('Use direct lookups');
       const all: Part[] = [];
       let level = manifest.rootChunks;
       while (level.length > 0) {
