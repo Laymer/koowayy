@@ -436,7 +436,11 @@ export class SceneViewer {
     if (!this.sceneBounds) return;
     const { streamer } = this;
     if (streamer.update(this.engine.rig.camera, this.engine.viewportHeight)) {
-      this.engine.contentChanged(this.sceneBounds, this.surroundings ?? this.sceneBounds);
+      if (streamer.shadowsChanged) {
+        this.engine.contentChanged(this.sceneBounds, this.surroundings ?? this.sceneBounds);
+      } else {
+        this.engine.requestRender();
+      }
       this.markSelection();
       // The highlighted object may have been replaced.
       this.hovered = null;

@@ -80,6 +80,7 @@ export class SceneStreamer {
   private shared: readonly string[] = [];
   private updates = 0;
   private waiting = false;
+  private shadowChange = false;
   private failure: Error | null = null;
 
   constructor(private readonly options: SceneStreamerOptions) {}
@@ -87,6 +88,11 @@ export class SceneStreamer {
   /** True while something that the current view needs is missing. */
   get busy(): boolean {
     return this.waiting;
+  }
+
+  /** Whether the last update added or removed a possible shadow caster. */
+  get shadowsChanged(): boolean {
+    return this.shadowChange;
   }
 
   /** Why some needed chunks are missing. */
@@ -145,6 +151,7 @@ export class SceneStreamer {
   /** Adapts the scene to the camera. Returns whether the visible objects changed. */
   update(camera: PerspectiveCamera, viewportHeight: number): boolean {
     this.updates++;
+    this.shadowChange = false;
     const visibility = new Visibility(camera, viewportHeight);
     let missing: { group: ChunkGroup; priority: number }[] = [];
     let changed = false;
@@ -254,13 +261,32 @@ export class SceneStreamer {
     group.state = 'idle';
   }
 
+  /**
+   * Only additive L4 detail can change without affecting the shadow map. Root
+   * transitions may also toggle shared boxes, even when the group has no proxy.
+   */
+  private checkShadows(group: ChunkGroup): void {
+    if (
+      group.depth === 0 ||
+      group.proxy ||
+      group.views.some(
+        ({ chunk, object, proxies }) =>
+          chunk.chunk.level !== 'L4' || object.castShadow || proxies.meshes.length > 0,
+      )
+    ) {
+      this.shadowChange = true;
+    }
+  }
+
   private activate(group: ChunkGroup): void {
+    this.checkShadows(group);
     group.active = true;
     this.options.view.addChunks(group.views);
     group.proxy?.layer.setVisible(group.proxy.assemblyId, false);
   }
 
   private deactivate(group: ChunkGroup): void {
+    this.checkShadows(group);
     for (const child of group.children) {
       if (child.state === 'loading') this.cancel(child);
       if (child.active) this.deactivate(child);

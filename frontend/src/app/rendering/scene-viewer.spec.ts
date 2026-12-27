@@ -565,6 +565,31 @@ describe('SceneViewer', () => {
     viewer.destroy();
   });
 
+  it('draws additive fasteners without refreshing shadows or losing their hover targets', async () => {
+    const data = jointChunk(PLANT);
+    const root = { ...data.chunk, level: 'L2' as const, instanceCount: 0, geometricErrorM: 0.07 };
+    const detail = { ...data.chunk, id: 'fasteners' };
+    let first = true;
+    const { viewer, send, hovered, statuses } = setup({
+      manifest: () => ({ ...jointManifest(PLANT), rootChunks: [root] }),
+      chunk: () => {
+        if (!first) return { ...data, chunk: detail };
+        first = false;
+        return { ...data, chunk: root, instances: [], children: [detail] };
+      },
+    });
+    const { engine } = internals(viewer);
+    const changed = vi.spyOn(engine, 'contentChanged');
+    await viewer.load();
+    // Initial lighting and replacement of the root box each need a shadow pass.
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(statuses.at(-1)).toMatchObject({ phase: 'ready', loadedParts: 35 });
+    send('pointermove', boltHead(0));
+    expect(hovered()?.id).toBe(BOLT_IDS[0]);
+    viewer.destroy();
+    expect(viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
+  });
+
   it('starts again when the scene revision changed', async () => {
     let revision = 1;
     const { viewer, statuses, manifest } = setup({

@@ -124,8 +124,8 @@ geometry. Their GPU buffers are included in diagnostics.
   It is always sharp when the camera stops.
 - **Fasteners:** threads and other small details are drawn only while at least one part of a batch is
   60 pixels large. Other batches use a simpler geometry with about 30 times fewer triangles per bolt.
-- **Shadows:** parts of level L4 cast none, because they would double the triangles of every shadow
-  update without a visible difference.
+- **Shadows:** level L4 fasteners receive shadows and cast none. Adding or removing only those
+  details reuses the shadow map. A change to a caster, a proxy box or a root group still updates it.
 - **No workers:** the 182 generated shapes of the station take 61 ms together and at most 8 ms each, so
   creating them does not interrupt the camera.
 

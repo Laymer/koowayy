@@ -166,6 +166,57 @@ describe('SceneStreamer', () => {
     expect(view.partCount).toBe(JOINT_PARTS + FASTENERS);
   });
 
+  it('reuses shadows only for additive detail and preserves a simultaneous caster change', async () => {
+    const { look, open, streamer, visible } = setup();
+    const target = joint(1, 0);
+    await look(target, 0.6);
+    await open[0]?.answer();
+    expect(streamer.shadowsChanged).toBe(true);
+    // Keep the joint in view as its fasteners cross their size threshold.
+    await open[0]?.answer((data) => ({
+      ...data,
+      chunk: { ...data.chunk, geometricErrorM: 0.003 },
+    }));
+    expect(streamer.shadowsChanged).toBe(true);
+    expect(visible().parts).toBe(JOINT_PARTS);
+    await look(target, 0.3);
+    await open[0]?.answer();
+    expect(visible().parts).toBe(JOINT_PARTS + FASTENERS);
+    expect(streamer.shadowsChanged).toBe(false);
+    await look(target, 0.6);
+    expect(visible().parts).toBe(JOINT_PARTS);
+    expect(streamer.shadowsChanged).toBe(false);
+
+    await look(target, 400);
+    expect(streamer.shadowsChanged).toBe(true);
+    await look(target, 0.3);
+    expect(visible().parts).toBe(JOINT_PARTS + FASTENERS);
+    expect(streamer.shadowsChanged).toBe(true);
+
+    // A future shadow-casting L4 mesh would also invalidate the map.
+    const detail = streamer.loadedChunks.find(({ chunk }) => chunk.chunk.level === 'L4');
+    if (!detail) throw new Error('Missing fasteners');
+    detail.object.castShadow = true;
+    await look(target, 0.6);
+    expect(streamer.shadowsChanged).toBe(true);
+    streamer.close();
+  });
+
+  it('redraws shadows when an additive chunk brings its own boxes', async () => {
+    const { look, open, streamer, station } = setup();
+    await look(joint(1, 0), 0.6);
+    await open[0]?.answer();
+    await open[0]?.answer();
+    const other = station.manifest();
+    await open[0]?.answer((data) => ({
+      ...data,
+      proxies: other.proxies,
+      assemblies: other.rootAssemblies,
+    }));
+    expect(streamer.shadowsChanged).toBe(true);
+    streamer.close();
+  });
+
   it('shows the box until everything that replaces it is ready', async () => {
     const { look, open, visible } = setup();
     await look(joint(0, 0), 6);
