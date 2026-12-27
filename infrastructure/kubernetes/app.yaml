@@ -104,9 +104,9 @@ spec:
             httpGet:
               path: /actuator/health/liveness
               port: http
-            periodSeconds: 3
+            periodSeconds: 1
             timeoutSeconds: 3
-            failureThreshold: 60
+            failureThreshold: 180
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness

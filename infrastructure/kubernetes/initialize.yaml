@@ -24,6 +24,7 @@ spec:
       containers:
         - name: initialize
           image: koowayy:local
+          args: ["-jar", "app.jar"]
           imagePullPolicy: Never
           securityContext:
             allowPrivilegeEscalation: false

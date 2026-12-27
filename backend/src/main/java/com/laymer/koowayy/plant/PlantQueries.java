@@ -5,13 +5,12 @@ import com.laymer.koowayy.catalogue.Definition;
 import com.laymer.koowayy.reliability.EffectiveProbability;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -69,12 +68,20 @@ class PlantQueries {
     this.catalogue = catalogue;
   }
 
+  // Each publication stores the totals of every assembly, so the root assemblies are enough here.
+  // Without them there are no bounds, which gives a 503.
   private static final String PLANTS =
       """
-      SELECT p.id, p.code, p.name, p.description, p.scene_revision, p.bounds,
-             (SELECT count(*) FROM assembly WHERE plant_id = p.id) AS assembly_count,
-             (SELECT count(*) FROM part_instance WHERE plant_id = p.id) AS part_count
-      FROM plant p
+      SELECT p.id, p.code, p.name, p.description, p.scene_revision, c.assembly_count, c.part_count,
+             CASE WHEN c.complete THEN p.bounds END AS bounds
+      FROM plant p CROSS JOIN LATERAL (
+        SELECT count(*) + sum(s.descendant_assembly_count) AS assembly_count,
+               sum(s.descendant_part_count) AS part_count,
+               bool_and(s.assembly_id IS NOT NULL) AS complete
+        FROM assembly a
+        LEFT JOIN assembly_summary s ON s.assembly_id = a.id AND s.scene_revision = p.scene_revision
+        WHERE a.plant_id = p.id AND a.parent_assembly_id IS NULL
+      ) c
       """;
 
   List<Plant> plants() {
@@ -101,54 +108,49 @@ class PlantQueries {
         bounds(row));
   }
 
-  // Walk only the requested subtrees. Each starting assembly counts its own parts as well
-  // as those on descendant assemblies. The direct child count excludes physical parts.
+  // Each assembly counts its own parts as well as those on descendant assemblies. The direct child
+  // count excludes physical parts. Without a summary there are no bounds, which gives a 503.
   private static final String ASSEMBLIES =
       """
-      WITH RECURSIVE selected AS (
-        SELECT id, plant_id, parent_assembly_id, code, name, description, assembly_type,
-               position_x, position_y, position_z, rotation_x, rotation_y, rotation_z,
-               bounds, properties, sort_order
-        FROM assembly WHERE plant_id = :plant AND %s
-      ), subtree(root, id) AS (
-        SELECT id, id FROM selected
-        UNION ALL
-        SELECT s.root, a.id FROM subtree s
-        JOIN assembly a ON a.plant_id = :plant AND a.parent_assembly_id = s.id
-      ), counts AS (
-        SELECT s.root, count(i.id) AS part_count FROM subtree s
-        LEFT JOIN part_instance i ON i.plant_id = :plant AND i.parent_assembly_id = s.id
-        GROUP BY s.root
-      )
-      SELECT a.*, c.part_count,
-             (SELECT count(*) FROM assembly
-              WHERE plant_id = :plant AND parent_assembly_id = a.id) AS child_count
-      FROM selected a JOIN counts c ON c.root = a.id
+      SELECT a.id, a.plant_id, a.parent_assembly_id, a.code, a.name, a.description, a.assembly_type,
+             a.position_x, a.position_y, a.position_z, a.rotation_x, a.rotation_y, a.rotation_z,
+             a.properties, a.sort_order, s.bounds, s.direct_child_count, s.descendant_part_count
+      FROM plant p %s
+      LEFT JOIN assembly_summary s ON s.assembly_id = a.id AND s.scene_revision = p.scene_revision
+      WHERE p.id = :plant
       ORDER BY a.sort_order, a.id
       """;
 
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   List<Assembly> assemblies(UUID plant, UUID parent) {
-    var predicate = parent == null ? "parent_assembly_id IS NULL" : "parent_assembly_id = :parent";
-    var query = jdbc.sql(ASSEMBLIES.formatted(predicate)).param("plant", plant);
-    if (parent != null) {
-      query.param("parent", parent);
-    }
-    var results = query.query(this::readAssembly).list();
-    if (results.isEmpty()) {
-      // A leaf and a missing or cross-plant parent both yield zero rows.
-      var exists =
-          parent == null
-              ? jdbc.sql("SELECT 1 FROM plant WHERE id = ?").param(plant)
-              : jdbc.sql("SELECT 1 FROM assembly WHERE plant_id = ? AND id = ?")
-                  .params(plant, parent);
-      exists.query(Integer.class).optional().orElseThrow(PlantQueries::notFound);
-    }
-    return results;
+    // A leaf gives one empty row. A missing or cross-plant parent gives none.
+    var query =
+        parent == null
+            ? jdbc.sql(
+                ASSEMBLIES.formatted(
+                    "LEFT JOIN assembly a ON a.plant_id = p.id AND a.parent_assembly_id IS NULL"))
+            : jdbc.sql(
+                    ASSEMBLIES.formatted(
+                        """
+                        JOIN assembly parent ON parent.plant_id = p.id AND parent.id = :parent
+                        LEFT JOIN assembly a ON a.plant_id = p.id AND a.parent_assembly_id = parent.id
+                        """))
+                .param("parent", parent);
+    return query
+        .param("plant", plant)
+        .query(rows -> {
+          if (!rows.next()) throw notFound();
+          var results = new ArrayList<Assembly>();
+          if (rows.getObject("id") != null) {
+            do results.add(readAssembly(rows, results.size()));
+            while (rows.next());
+          }
+          return results;
+        });
   }
 
   Assembly assembly(UUID plant, UUID assembly) {
-    return jdbc.sql(ASSEMBLIES.formatted("id = :assembly"))
+    return jdbc.sql(
+            ASSEMBLIES.formatted("JOIN assembly a ON a.plant_id = p.id AND a.id = :assembly"))
         .param("plant", plant)
         .param("assembly", assembly)
         .query(this::readAssembly)
@@ -170,22 +172,23 @@ class PlantQueries {
         bounds(row),
         json.readTree(row.getString("properties")),
         row.getInt("sort_order"),
-        row.getLong("child_count"),
-        row.getLong("part_count"));
+        row.getLong("direct_child_count"),
+        row.getLong("descendant_part_count"));
   }
 
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   Part part(UUID plant, UUID part) {
     return jdbc.sql(
             """
-            SELECT parent_assembly_id, instance_code, definition_id, properties,
-                   position_x, position_y, position_z, rotation_x, rotation_y, rotation_z,
-                   failure_percent_override, failure_period_override
-            FROM part_instance WHERE plant_id = ? AND id = ?
-            """)
+            SELECT i.parent_assembly_id, i.instance_code, i.properties,
+                   i.position_x, i.position_y, i.position_z, i.rotation_x, i.rotation_y, i.rotation_z,
+                   i.failure_percent_override, i.failure_period_override, %s
+            FROM part_instance i JOIN (%s) ON d.id = i.definition_id
+            WHERE i.plant_id = ? AND i.id = ?
+            """
+                .formatted(CatalogueQueries.DEFINITION_COLUMNS, CatalogueQueries.DEFINITION_TABLES))
         .params(plant, part)
         .query((row, index) -> {
-          var definition = catalogue.definition(row.getObject("definition_id", UUID.class));
+          var definition = catalogue.mapDefinition(row, index);
           var defaults = definition.defaultFailureProbability();
           var effective =
               EffectiveProbability.resolve(

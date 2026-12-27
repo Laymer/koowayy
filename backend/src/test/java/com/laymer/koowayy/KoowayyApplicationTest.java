@@ -12,6 +12,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -119,6 +120,8 @@ class KoowayyApplicationTest {
                 KoowayyApplication.class,
                 "--server.address=127.0.0.1",
                 "--server.port=0",
+                // Exercise compression even with the tiny static test bundle.
+                "--server.compression.min-response-size=1",
                 "--KOOWAYY_SESSION_TIMEOUT=2m",
                 "--spring.datasource.url=" + url,
                 "--spring.datasource.username=" + user,
@@ -151,9 +154,10 @@ class KoowayyApplicationTest {
         assertThat(response.statusCode()).as(path).isEqualTo(200);
         assertThat(response.body()).contains("<kw-root>");
       }
-      assertThat(get(http, root.resolve("/main-test.js")).body()).contains("// frontend bundle");
+      verifyProgramFiles(http, root);
       for (String path :
           new String[] {
+            "/main-test.js.br",
             "/plants/part.glb",
             "/catalogue/part.js",
             "/api",
@@ -174,8 +178,79 @@ class KoowayyApplicationTest {
       sessions.verify(
           http,
           viewerPassword,
-          new ModelChecks(jdbc, context.getBean(ModelQueries.class), modelContent));
+          new ModelChecks(jdbc, context.getBean(ModelQueries.class), modelContent),
+          new PublicationChecks(context.getBean(DataSource.class)));
     }
+  }
+
+  private void verifyProgramFiles(HttpClient http, URI root) throws Exception {
+    // The page names the current files and is never stored. Each file can be kept for good.
+    var page = get(http, root.resolve("/plants"));
+    assertThat(page.headers().firstValue("Cache-Control").orElseThrow()).contains("no-store");
+    // Alternate preferences on the same URL. Several requests name the same encodings, but
+    // prefer different copies, so using only their names for the cache key would serve wrong bytes.
+    record Copy(String accepted, String coding) {}
+    for (var copy :
+        List.of(
+            new Copy("gzip, deflate, br, zstd", "br"),
+            new Copy("br;q=0, gzip", "gzip"),
+            new Copy("identity", "identity"),
+            new Copy("br, gzip", "br"),
+            new Copy("gzip, br;q=0", "gzip"),
+            new Copy("gzip;q=0", "identity"),
+            new Copy("br;q=0.1, GZIP; q=0.7", "gzip"),
+            new Copy("gzip;q=0.3, br;q=0.6", "br"),
+            new Copy("br;q=0.1, gzip;q=0.2, identity;q=0.9", "identity"),
+            new Copy("br;q=0, *;q=1", "gzip"),
+            new Copy("*;q=0, identity", "identity"),
+            new Copy("gzip, deflate", "gzip"),
+            new Copy("", "identity"))) {
+      var request =
+          HttpRequest.newBuilder(root.resolve("/main-test.js"))
+              .timeout(Duration.ofSeconds(10))
+              .header("Accept-Encoding", copy.accepted())
+              .build();
+      var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+      assertThat(response.statusCode()).as(copy.accepted()).isEqualTo(200);
+      assertThat(response.headers().firstValue("Cache-Control"))
+          .hasValue("max-age=31536000, public, immutable");
+      assertThat(response.headers().firstValue("Content-Encoding").orElse("identity"))
+          .as(copy.accepted())
+          .isEqualTo(copy.coding());
+      assertThat(response.headers().allValues("Vary"))
+          .as(copy.accepted())
+          .usingElementComparator(String.CASE_INSENSITIVE_ORDER)
+          .containsOnlyOnce("Accept-Encoding");
+      assertThat(response.body())
+          .contains(copy.coding().equals("identity") ? "// frontend bundle" : copy.coding());
+    }
+    // Vary also belongs on conditional responses and on a bundle missing its precompressed files.
+    var original = get(http, root.resolve("/main-test.js"));
+    assertThat(original.headers().allValues("Vary")).contains("Accept-Encoding");
+    var conditional =
+        HttpRequest.newBuilder(root.resolve("/main-test.js"))
+            .header(
+                "If-Modified-Since", original.headers().firstValue("Last-Modified").orElseThrow())
+            .build();
+    var unchanged = http.send(conditional, HttpResponse.BodyHandlers.discarding());
+    assertThat(unchanged.statusCode()).isEqualTo(304);
+    assertThat(unchanged.headers().allValues("Vary")).contains("Accept-Encoding");
+    var css =
+        HttpRequest.newBuilder(root.resolve("/styles-test.css"))
+            .header("Accept-Encoding", "br, gzip")
+            .build();
+    var fallback = http.send(css, HttpResponse.BodyHandlers.ofString());
+    assertThat(fallback.statusCode()).isEqualTo(200);
+    assertThat(fallback.headers().allValues("Vary")).contains("Accept-Encoding");
+    assertThat(fallback.headers().firstValue("Content-Encoding")).isEmpty();
+    assertThat(fallback.body()).contains("test stylesheet");
+    assertThat(get(http, root.resolve("/missing-test.css")).statusCode()).isEqualTo(404);
+    var refused =
+        HttpRequest.newBuilder(root.resolve("/main-test.js"))
+            .header("Accept-Encoding", "gzip;q=0, br;q=0, identity;q=0")
+            .build();
+    assertThat(http.send(refused, HttpResponse.BodyHandlers.discarding()).statusCode())
+        .isEqualTo(406);
   }
 
   private void verifyProjectionRepair(DataSource source, JdbcClient jdbc, long revision) {

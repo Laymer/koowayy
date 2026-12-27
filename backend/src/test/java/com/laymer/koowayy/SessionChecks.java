@@ -19,7 +19,9 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Exercises the deployed security filters over HTTP, including real servlet session cookies. */
 record SessionChecks(URI api, ObjectMapper json) {
-  void verify(HttpClient anonymous, String password, ModelChecks models) throws Exception {
+  void verify(
+      HttpClient anonymous, String password, ModelChecks models, PublicationChecks publication)
+      throws Exception {
     String plant = "plants/" + UUID.randomUUID();
     String part = plant + "/parts/" + UUID.randomUUID();
     String definition = "catalogue/definitions/" + UUID.randomUUID();
@@ -100,7 +102,9 @@ record SessionChecks(URI api, ObjectMapper json) {
       }
       problem(send(browser, request("unknown-resource")), 404, "NOT_FOUND");
       new CatalogueChecks(api, json, browser).verify();
-      new SceneChecks(api, json, browser).verify();
+      var scene = new SceneChecks(api, json, browser);
+      scene.verify();
+      publication.verify(scene);
       for (String name :
           new String[] {
             "application.started.time",

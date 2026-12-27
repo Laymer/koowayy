@@ -1,0 +1,69 @@
+run,request,bytes,median_ms,p95_ms,loopback_median_ms,requests_per_second,loopback_requests_per_second
+city-1,Page,1002,0.71,0.86,0.25,7814,10203
+city-1,Main program,90569,7.92,8.36,0.23,2106,6694
+city-1,Three.js,200843,16.94,20.87,0.24,1016,5892
+city-1,"Signed-in user, without database",84,0.47,0.56,0.19,8530,10910
+city-1,Facilities,932,9.93,13.13,0.2,651,10917
+city-1,One facility,345,7.14,8.17,0.21,931,12032
+city-1,Scene manifest,4183,1.38,1.71,0.2,6351,10584
+city-1,Largest chunk,22351,4.34,5.28,0.21,3379,9402
+city-1,3D model,231592,0.81,1.17,0.24,4503,5611
+city-1,"Assemblies, first level",3595,50.02,58.79,0.29,141,9383
+city-1,"Assemblies, second level",1157,5.67,7.71,0.2,1255,10233
+city-1,One part,652,1.45,1.7,0.19,6224,10178
+city-1,Location of a part,741,0.71,1.02,0.19,8395,9026
+city-1,Categories,1304,0.72,0.96,0.19,8038,11604
+city-1,Materials,1577,0.7,0.93,0.19,8276,13798
+city-1,Component list,2347,1.22,1.51,0.19,7103,11298
+city-1,Occurrences,1277,0.81,1.13,0.19,7771,12063
+combined-1,Page,1002,0.67,0.87,0.25,7700,16510
+combined-1,Main program,79773,0.54,0.73,0.22,7083,8612
+combined-1,Three.js,166697,0.56,0.79,0.22,6157,6182
+combined-1,"Signed-in user, without database",84,0.46,0.62,0.19,10558,12251
+combined-1,Facilities,932,0.73,0.99,0.19,8134,11124
+combined-1,One facility,345,0.66,0.89,0.19,9775,13131
+combined-1,Scene manifest,4126,0.61,0.8,0.19,9188,12186
+combined-1,Largest chunk,20956,0.69,0.91,0.22,8421,10921
+combined-1,3D model,52380,0.65,0.83,0.2,8010,11324
+combined-1,"Assemblies, first level",3595,1.39,1.85,0.19,7113,12125
+combined-1,"Assemblies, second level",1157,0.78,1,0.19,8320,12667
+combined-1,One part,652,0.71,1.04,0.19,8919,11724
+combined-1,Location of a part,741,0.69,1.08,0.18,8516,16370
+combined-1,Categories,1304,0.71,0.86,0.19,8625,11140
+combined-1,Materials,1577,0.73,1,0.19,8839,10503
+combined-1,Component list,2347,1.24,1.55,0.19,7503,11808
+combined-1,Occurrences,1277,0.83,1.2,0.19,8575,11439
+combined-2,Page,1002,0.59,0.75,0.25,8314,12068
+combined-2,Main program,79773,0.52,0.7,0.22,7073,9071
+combined-2,Three.js,166697,0.55,0.82,0.22,6279,6198
+combined-2,"Signed-in user, without database",84,0.44,0.59,0.19,11143,12161
+combined-2,Facilities,932,0.68,0.83,0.18,9115,16236
+combined-2,One facility,345,0.65,0.82,0.19,9538,13908
+combined-2,Scene manifest,4126,0.67,0.94,0.21,9310,14034
+combined-2,Largest chunk,20956,0.62,0.75,0.2,8195,9330
+combined-2,3D model,52380,0.63,0.79,0.2,7620,9345
+combined-2,"Assemblies, first level",3595,1.35,1.64,0.19,7281,12617
+combined-2,"Assemblies, second level",1157,0.76,0.97,0.19,8528,12496
+combined-2,One part,652,0.69,0.88,0.19,8443,11996
+combined-2,Location of a part,741,0.7,0.88,0.19,8681,11848
+combined-2,Categories,1304,0.71,0.89,0.19,8483,11409
+combined-2,Materials,1577,0.7,0.89,0.19,8899,11645
+combined-2,Component list,2347,1.21,1.47,0.19,7713,11810
+combined-2,Occurrences,1277,0.81,1,0.19,8067,12007
+city-2,Page,1002,0.61,0.72,0.25,8182,10291
+city-2,Main program,90569,8.18,9.61,0.23,1932,7104
+city-2,Three.js,200843,17.39,20.52,0.26,963,5804
+city-2,"Signed-in user, without database",84,0.44,0.53,0.19,10609,11389
+city-2,Facilities,932,11.17,13.52,0.21,667,14689
+city-2,One facility,345,7.27,8.59,0.21,941,13493
+city-2,Scene manifest,4183,1.37,1.69,0.2,7000,11150
+city-2,Largest chunk,22351,3.75,4.42,0.21,3498,8234
+city-2,3D model,231592,0.79,1.04,0.23,4264,5530
+city-2,"Assemblies, first level",3595,48.6,59.39,0.28,144,10804
+city-2,"Assemblies, second level",1157,5.57,6.76,0.2,1312,10289
+city-2,One part,652,1.37,1.65,0.19,6366,9733
+city-2,Location of a part,741,0.67,0.84,0.19,8492,11034
+city-2,Categories,1304,0.71,0.85,0.19,7912,10951
+city-2,Materials,1577,0.69,0.83,0.19,7901,11574
+city-2,Component list,2347,1.19,1.43,0.19,7137,10419
+city-2,Occurrences,1277,0.8,0.96,0.19,7874,11694

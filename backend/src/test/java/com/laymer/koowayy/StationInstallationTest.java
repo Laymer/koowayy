@@ -318,6 +318,9 @@ class StationInstallationTest {
       assertThat(systems)
           .containsExactlyInAnyOrder(
               "SYS-100", "SYS-200", "SYS-300", "SYS-400", "SYS-500", "SYS-600", "SYS-700");
+      var tree = new ArrayList<String>();
+      for (var root : api.get(plant + "/assemblies")) tree.add(root.get("code").asString());
+      assertThat(tree).isEqualTo(systems);
       traverse(api, jdbc, inventory, manifest, "J-101-B01");
       var nuclearPath = "plants/" + nuclear.plant();
       var nuclearScene = api.get(nuclearPath + "/scene");

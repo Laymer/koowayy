@@ -2,14 +2,15 @@
 
 Run `npm ci` in `frontend` and `e2e`, and `npx playwright install chromium` first.
 
-| Command                 | Tests                                                           |
-| ----------------------- | --------------------------------------------------------------- |
-| `npm test`              | Everything in Chromium, with a simulated API and a local server |
-| `npm run test:browsers` | Signing in and the catalogue in Firefox and WebKit              |
-| `npm run test:visual`   | Approved pictures of the 3D view, see below                     |
-| `node benchmark.mjs`    | Speed of the 3D view on graphics hardware, see below            |
-| `node limits.mjs`       | How far each step is from its shortest possible time, see below |
-| `npm run typecheck`     | Types of the tests                                              |
+| Command                   | Tests                                                           |
+| ------------------------- | --------------------------------------------------------------- |
+| `npm test`                | Everything in Chromium, with a simulated API and a local server |
+| `npm run test:browsers`   | Signing in and the catalogue in Firefox and WebKit              |
+| `npm run test:visual`     | Approved pictures of the 3D view, see below                     |
+| `node benchmark.mjs`      | Speed of the 3D view on graphics hardware, see below            |
+| `node limits.mjs`         | Viewer actions compared with local reference timings            |
+| `node request-limits.mjs` | Application requests compared with loopback responses              |
+| `npm run typecheck`       | Types of the tests                                              |
 
 ## Against a deployment
 
@@ -117,14 +118,22 @@ contain the password.
 ## Limits
 
 `limits.mjs` takes about 40 seconds and needs the same variables and hardware as the benchmark. It
-measures how long opening, turning and pointing take, and the shortest time that is possible for each
-step in the same browser:
+compares opening, turning and pointing with reference timings in the same browser.
 
-- **Opening** ends when the graphics card has finished the first picture with the complete overview. Its
-  lower limit is an empty page with the same graphics context and shaders, or half a frame if the 3D view
-  is ready before the click.
-- **Turning and pointing** cannot be faster than the display. "Frame without display limit" switches
-  that limit off and compares the viewer with an empty picture. This value varies by a quarter.
+- **Opening** ends when the graphics card finishes the first picture of the complete overview.
+  The reference uses an empty page with the same graphics context and shaders, or half a frame
+  if the 3D view is ready before the click.
+- **Turning and pointing** depend on the refresh rate. With uniformly timed input, the average
+  wait for the next picture is half a frame. "Frame without display limit" switches off the
+  display cap and compares the viewer with an empty picture.
+
+`BENCH_PLANT=MNP-001 node request-limits.mjs` needs no graphics card. On deployments
+with multiple plants, specify the plant code. Use a disposable deployment since the
+test makes 300 timed requests per route, then sends traffic over 32 connections.
+Throughput includes the time to finish outstanding requests. A separate loopback
+server returns the same byte count without authentication or application work.
+Its results are an empirical reference for this client and machine. The script
+keeps credentials on the application origin and signs out when finished.
 
 `frontend/docs/performance.md` contains and explains the results.
 
