@@ -570,7 +570,10 @@ describe('SceneViewer', () => {
     const { viewer, statuses, manifest } = setup({
       manifest: () => jointManifest(PLANT, revision),
       chunk: () => {
-        if (revision++ === 1) throw new StaleSceneError();
+        if (revision === 1) {
+          revision++;
+          throw new StaleSceneError();
+        }
         return jointChunk(PLANT, revision);
       },
     });

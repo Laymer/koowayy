@@ -4,6 +4,7 @@ import { GeometryCache } from '../geometry/geometry-cache';
 import { ProceduralGeometryProvider } from '../geometry/generators';
 import { MaterialRegistry } from '../materials/material-registry';
 import { BoxMesh } from '../scene/box-mesh';
+import { ChunkView } from '../scene/chunk-view';
 import { CombinedMesh } from '../scene/combined-mesh';
 import { SceneView } from '../scene/scene-view';
 import {
@@ -12,6 +13,7 @@ import {
   stationJointPosition,
   StationScene,
   systemChunkId,
+  systemId,
 } from '../testing/station-scene';
 import { StaleSceneError } from './scene-source';
 import { SceneStreamer } from './scene-streamer';
@@ -24,11 +26,11 @@ const FASTENERS = 32;
 interface Request {
   readonly id: string;
   readonly signal: AbortSignal;
-  readonly answer: () => Promise<void>;
+  readonly answer: (change?: (chunk: SceneChunk) => SceneChunk) => Promise<void>;
   readonly fail: (error?: Error) => Promise<void>;
 }
 
-function setup({ size = SIZE, maxLoadedParts = 100_000 } = {}) {
+function setup({ size = SIZE, maxLoadedParts = 100_000, ignoreAbort = false } = {}) {
   const station = new StationScene('plant', size);
   const geometries = new GeometryCache([new ProceduralGeometryProvider()]);
   const materials = new MaterialRegistry();
@@ -45,7 +47,12 @@ function setup({ size = SIZE, maxLoadedParts = 100_000 } = {}) {
       model: () => Promise.reject(new Error('unused')),
       chunk: (id, _revision, signal) =>
         new Promise<SceneChunk>((resolve, reject) => {
+          const abort = () => {
+            open.splice(open.indexOf(request), 1);
+            reject(new Error('aborted'));
+          };
           const finish = async (action: () => void) => {
+            signal.removeEventListener('abort', abort);
             open.splice(open.indexOf(request), 1);
             action();
             await flush();
@@ -53,10 +60,10 @@ function setup({ size = SIZE, maxLoadedParts = 100_000 } = {}) {
           const request: Request = {
             id,
             signal,
-            answer: () =>
+            answer: (change) =>
               finish(() => {
                 const chunk = station.chunk(id);
-                if (chunk) resolve(chunk);
+                if (chunk) resolve(change ? change(chunk) : chunk);
                 else reject(new Error(`Unknown chunk ${id}`));
               }),
             fail: (error = new Error('offline')) =>
@@ -64,10 +71,7 @@ function setup({ size = SIZE, maxLoadedParts = 100_000 } = {}) {
                 reject(error);
               }),
           };
-          signal.addEventListener('abort', () => {
-            open.splice(open.indexOf(request), 1);
-            reject(new Error('aborted'));
-          });
+          if (!ignoreAbort) signal.addEventListener('abort', abort);
           open.push(request);
           requested.push(id);
           mostOpen = Math.max(mostOpen, open.length);
@@ -120,6 +124,24 @@ const joint = (system: number, index: number, size = SIZE) => {
   const { x, y, z } = stationJointPosition(size, system, index);
   return new Vector3(x, y, z);
 };
+
+/** One assembly with more physical chunks than available slots, all behind a single box. */
+function siblings(ignoreAbort = false) {
+  const size = { systems: 1, jointsPerSystem: 8 };
+  const scene = setup({ size, ignoreAbort });
+  const { station, streamer } = scene;
+  const root = station.chunk(systemChunkId(0));
+  if (!root) throw new Error('Missing system');
+  const chunks = root.children.map((child) => ({ ...child, assemblyId: systemId(0) }));
+  const original = station.chunk.bind(station);
+  vi.spyOn(station, 'chunk').mockImplementation((id) => {
+    const data = original(id);
+    const chunk = chunks.find((entry) => entry.id === id);
+    return data && chunk ? { ...data, chunk, children: [] } : undefined;
+  });
+  streamer.open({ ...station.manifest(), rootChunks: chunks });
+  return { ...scene, chunks, target: joint(0, 0, size) };
+}
 
 describe('SceneStreamer', () => {
   it('requests nothing while every system looks small', async () => {
@@ -196,7 +218,7 @@ describe('SceneStreamer', () => {
   });
 
   it('ignores the answer to a cancelled request', async () => {
-    const { look, open, streamer, visible, station } = setup();
+    const { look, open, streamer, visible, station } = setup({ ignoreAbort: true });
     await look(joint(0, 0), 6);
     const [request] = open;
     streamer.close();
@@ -204,6 +226,111 @@ describe('SceneStreamer', () => {
     streamer.open(station.manifest());
     expect(visible()).toEqual({ boxes: 3, parts: 0 });
     expect(streamer.error).toBeNull();
+  });
+
+  it('publishes siblings together in manifest order even after repeated camera updates', async () => {
+    const { look, open, visible, target, streamer, requested, chunks, mostOpen, settle } =
+      siblings();
+    await look(target, 6);
+    expect(open).toHaveLength(4);
+    await open[2]?.answer();
+    await look(target, 5);
+    while (open.length > 1) await open[1]?.answer();
+    expect(streamer.busy).toBe(true);
+    expect(visible()).toEqual({ boxes: 1, parts: 0 });
+    await settle();
+    expect(streamer.busy).toBe(false);
+    expect(mostOpen()).toBe(4);
+    expect(requested).toEqual(chunks.map(({ id }) => id));
+    expect(streamer.loadedChunks.map(({ chunk }) => chunk.chunk.id)).toEqual(requested);
+    expect(visible()).toEqual({ boxes: 0, parts: JOINT_PARTS * chunks.length });
+    streamer.close();
+  });
+
+  it('keeps cancelled slots occupied until a slow source settles and rejects its late results', async () => {
+    const { look, open, requested, target, streamer, settle, chunks, mostOpen, visible } =
+      siblings(true);
+    await look(target, 6);
+    const previous = [...open];
+    await look(target, 400);
+    expect(previous.every(({ signal }) => signal.aborted)).toBe(true);
+    expect(streamer.busy).toBe(false);
+    await look(target, 6);
+    expect(streamer.busy).toBe(true);
+    expect(requested).toHaveLength(4);
+    await previous[0]?.fail(new StaleSceneError());
+    expect(requested).toHaveLength(5);
+    expect(streamer.error).toBeNull();
+    await settle();
+    expect(mostOpen()).toBe(4);
+    expect(requested.slice(4)).toEqual(chunks.map(({ id }) => id));
+    expect(visible()).toEqual({ boxes: 0, parts: JOINT_PARTS * chunks.length });
+    streamer.close();
+  });
+
+  it('holds a slot during geometry creation and releases the late result after cancellation', async () => {
+    const { look, open, requested, target, streamer, geometries, materials } = siblings();
+    const create = ChunkView.create.bind(ChunkView);
+    let resume: () => void = () => undefined;
+    const pending = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const spy = vi.spyOn(ChunkView, 'create').mockImplementationOnce(async (...args) => {
+      const view = await create(...args);
+      await pending;
+      return view;
+    });
+    try {
+      await look(target, 6);
+      await open[0]?.answer();
+      expect(geometries.size).toBeGreaterThan(0);
+      expect(requested).toHaveLength(4);
+      expect(open).toHaveLength(3);
+      streamer.close();
+      resume();
+      await flush();
+      expect(requested).toHaveLength(4);
+      expect(geometries.size).toBe(0);
+      expect(materials.size).toBe(0);
+      expect(streamer.error).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('aborts unfinished siblings, discards staged geometry on failure and retries together', async () => {
+    const { look, open, requested, visible, target, streamer, geometries, settle, chunks } =
+      siblings();
+    await look(target, 6);
+    await open[2]?.answer();
+    expect(geometries.size).toBeGreaterThan(0);
+    await open[0]?.fail();
+    expect(streamer.error?.message).toBe('offline');
+    expect(open).toHaveLength(0);
+    expect(requested).toHaveLength(5);
+    expect(geometries.size).toBe(0);
+    expect(visible()).toEqual({ boxes: 1, parts: 0 });
+    streamer.retry();
+    await look(target, 6);
+    await settle();
+    expect(streamer.error).toBeNull();
+    expect(visible()).toEqual({ boxes: 0, parts: JOINT_PARTS * chunks.length });
+    streamer.close();
+  });
+
+  it('rejects successful responses from a different plant, chunk or revision', async () => {
+    const { look, open, streamer, visible } = setup();
+    await look(joint(0, 0), 6);
+    await open[0]?.answer((data) => ({ ...data, plantId: 'other' }));
+    expect(streamer.error?.message).toContain('different scene chunk');
+    await look(joint(1, 0), 6);
+    await open[0]?.answer((data) => ({ ...data, chunk: { ...data.chunk, id: 'other' } }));
+    expect(streamer.error?.message).toContain('different scene chunk');
+    await look(joint(2, 0), 6);
+    await open[0]?.answer((data) => ({ ...data, sceneRevision: 2 }));
+    expect(streamer.error).toBeInstanceOf(StaleSceneError);
+    expect(streamer.loadedChunks).toHaveLength(0);
+    expect(visible()).toEqual({ boxes: 3, parts: 0 });
   });
 
   it('switches back at a smaller size than it switched at', async () => {

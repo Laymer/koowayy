@@ -1,19 +1,36 @@
-type Limiter = <T>(task: () => Promise<T>) => Promise<T>;
+/**
+ * Pulls work only when a slot is free. Replacing the iterator discards work that hasn't
+ * started yet. Tasks already in flight keep their slots until they settle, even on abort.
+ */
+export class TaskPool {
+  private running = 0;
+  private waiting: Iterator<() => Promise<void>> | null = null;
 
-/** Runs at most `limit` tasks at the same time, in the order they were added. */
-export function limitConcurrency(limit: number): Limiter {
-  const waiting: (() => void)[] = [];
-  let running = 0;
-  return async (task) => {
-    if (running >= limit) await new Promise<void>((start) => waiting.push(start));
-    else running++;
-    try {
-      return await task();
-    } finally {
-      // Hand the slot over directly, so that a new task cannot take it first.
-      const next = waiting.shift();
-      if (next) next();
-      else running--;
+  constructor(private readonly limit: number) {}
+
+  replace(tasks: Iterable<() => Promise<void>>): void {
+    this.waiting = tasks[Symbol.iterator]();
+    this.fill();
+  }
+
+  private fill(): void {
+    while (this.waiting && this.running < this.limit) {
+      const next = this.waiting.next();
+      if (next.done) {
+        this.waiting = null;
+        return;
+      }
+      this.running++;
+      void this.run(next.value);
     }
-  };
+  }
+
+  private async run(task: () => Promise<void>): Promise<void> {
+    try {
+      await task();
+    } finally {
+      this.running--;
+      this.fill();
+    }
+  }
 }

@@ -68,9 +68,14 @@ enough: 120 CSS pixels for a system, 180 for an assembly inside it. Fasteners ap
 larger than 8 pixels. The box stays until its replacement is complete, and it returns when the
 assembly becomes 20 % smaller than these sizes. The meaning of chunks is described in issue #22.
 
-At most four requests run at the same time, the largest and most central assemblies first. Requests
-stop when the camera turns away. Parts that are not needed stay in memory up to 25,000 parts. Above
-that, those that were unused for the longest time are removed.
+Four slots cover chunk requests and geometry preparation. Each free slot takes the next chunk
+from the largest and most central assemblies in the current view. A camera change replaces the
+queue and cancels obsolete requests. Chunks for a single box appear together, in manifest order.
+A failed or cancelled group releases its prepared geometry and leaves the box in place. The viewer
+checks the plant, chunk ID and revision before creating geometry.
+
+Unused parts stay in memory up to 25,000 parts. Above that, the viewer removes the parts that have
+been unused for the longest time.
 
 ## Power grid, data centre and city
 

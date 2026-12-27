@@ -5,7 +5,7 @@ import { toBox } from '../scene/bounds';
 import { ChunkView, SceneResources } from '../scene/chunk-view';
 import { ProxyLayer } from '../scene/proxy-layer';
 import { SceneView } from '../scene/scene-view';
-import { limitConcurrency } from './concurrency';
+import { TaskPool } from './concurrency';
 import { SceneSource, StaleSceneError } from './scene-source';
 import { Visibility } from './visibility';
 
@@ -18,6 +18,24 @@ const DETAIL_SIZE = 8;
 const HYSTERESIS = 0.8;
 /** Requests continue while the group is only slightly outside the view. */
 const CANCEL_MARGIN = 0.25;
+
+/** Siblings can finish out of order. Keep the results private until the whole group is ready. */
+class ChunkRequest extends AbortController {
+  completed = 0;
+  readonly views: ChunkView[] = [];
+
+  constructor(readonly remaining: IterableIterator<[number, ChunkDescriptor]>) {
+    super();
+  }
+
+  override abort(): void {
+    super.abort();
+    this.views.forEach((view) => {
+      view.dispose();
+    });
+    this.views.length = 0;
+  }
+}
 
 /** Chunks that together replace one proxy, or that together add small parts to their parent. */
 interface ChunkGroup {
@@ -33,7 +51,7 @@ interface ChunkGroup {
   active: boolean;
   views: readonly ChunkView[];
   children: readonly ChunkGroup[];
-  request: AbortController | null;
+  request: ChunkRequest | null;
   /** Last update in which the group was needed. */
   lastNeeded: number;
 }
@@ -53,14 +71,14 @@ export interface SceneStreamerOptions {
  * children and proxies. A proxy stays visible until everything that replaces it is ready.
  */
 export class SceneStreamer {
-  private readonly limit = limitConcurrency(MAX_CONCURRENT_REQUESTS);
+  private readonly requests = new TaskPool(MAX_CONCURRENT_REQUESTS);
+  private plantId = '';
   private revision = 0;
   private layer: ProxyLayer | null = null;
   private roots: readonly ChunkGroup[] = [];
   /** Root assemblies without a chunk. Their parts are in the chunks of other root assemblies. */
   private shared: readonly string[] = [];
   private updates = 0;
-  private openRequests = 0;
   private waiting = false;
   private failure: Error | null = null;
 
@@ -89,6 +107,7 @@ export class SceneStreamer {
 
   open(manifest: SceneManifest): void {
     this.close();
+    this.plantId = manifest.plantId;
     this.revision = manifest.sceneRevision;
     this.layer = new ProxyLayer(
       { ...manifest, assemblies: manifest.rootAssemblies },
@@ -103,6 +122,7 @@ export class SceneStreamer {
   }
 
   close(): void {
+    this.requests.replace([]);
     for (const group of this.roots) this.unload(group);
     this.roots = [];
     if (this.layer) {
@@ -147,7 +167,7 @@ export class SceneStreamer {
         if (group.state === 'loaded' && !group.active) {
           this.activate(group);
           changed = true;
-        } else if (group.state === 'idle') {
+        } else if (group.state === 'idle' || group.state === 'loading') {
           // Compare both kinds of groups by how far they exceed the size that they need.
           const priority =
             (size / required) * (1 - 0.5 * visibility.distanceFromCenter(group.bounds));
@@ -167,67 +187,60 @@ export class SceneStreamer {
     for (const assemblyId of this.shared) this.layer?.setVisible(assemblyId, !complete);
 
     missing.sort((a, b) => b.priority - a.priority);
-    for (const { group } of missing) {
-      if (this.openRequests >= MAX_CONCURRENT_REQUESTS) break;
-      void this.load(group);
-    }
-    this.waiting =
-      missing.length > 0 ||
-      this.groups().some(({ state, active }) => state === 'loading' && !active);
+    this.waiting = missing.length > 0;
+    this.requests.replace(this.tasks(missing));
     const evicted = this.evict();
     this.options.view.updateDetail((sizeM, bounds) => visibility.projectedDetail(sizeM, bounds));
     return evicted || changed;
   }
 
-  private async load(group: ChunkGroup): Promise<void> {
-    const request = new AbortController();
-    group.request = request;
-    group.state = 'loading';
-    this.openRequests += group.chunks.length;
-    const { source, resources } = this.options;
-    const { signal } = request;
-    const results = await Promise.allSettled(
-      group.chunks.map(async ({ id }) => {
-        try {
-          const chunk = await this.limit(() => {
-            signal.throwIfAborted();
-            return source.chunk(id, this.revision, signal);
-          });
-          signal.throwIfAborted();
-          return await ChunkView.create(chunk, resources);
-        } finally {
-          this.openRequests--;
-        }
-      }),
-    );
-    const views = results.flatMap((result) =>
-      result.status === 'fulfilled' ? [result.value] : [],
-    );
-    const errors = results.flatMap((result) =>
-      result.status === 'rejected' ? [toError(result.reason)] : [],
-    );
-    if (errors.length > 0 || signal.aborted) {
-      // A cancelled group may already be loading again, so leave its state alone.
-      views.forEach((view) => {
-        view.dispose();
-      });
-      if (!signal.aborted) {
-        group.state = 'failed';
-        group.request = null;
-        // A changed scene has to be loaded again, so it matters more than any other failure.
-        this.failure =
-          errors.find((error) => error instanceof StaleSceneError) ??
-          this.failure ??
-          errors[0] ??
-          null;
+  /** A camera update replaces this iterator. Each group retains its own position. */
+  private *tasks(missing: { group: ChunkGroup }[]): Generator<() => Promise<void>> {
+    for (const { group } of missing) {
+      const request = (group.request ??= new ChunkRequest(group.chunks.entries()));
+      group.state = 'loading';
+      for (const [index, { id }] of request.remaining) {
+        if (request.signal.aborted) break;
+        yield () => this.load(group, request, id, index);
       }
-    } else {
-      group.state = 'loaded';
-      group.request = null;
-      group.views = views;
-      group.children = views.flatMap(({ chunk, proxies }) =>
+    }
+  }
+
+  private async load(
+    group: ChunkGroup,
+    request: ChunkRequest,
+    id: string,
+    index: number,
+  ): Promise<void> {
+    const { signal } = request;
+    try {
+      const chunk = await this.options.source.chunk(id, this.revision, signal);
+      signal.throwIfAborted();
+      if (chunk.sceneRevision !== this.revision) throw new StaleSceneError();
+      if (chunk.plantId !== this.plantId || chunk.chunk.id !== id) {
+        throw new Error('The server returned a different scene chunk.');
+      }
+
+      // Geometry resolution can outlive the camera position or even the entire scene.
+      const view = await ChunkView.create(chunk, this.options.resources);
+      if (signal.aborted) {
+        view.dispose();
+        return;
+      }
+      request.views[index] = view;
+      if (++request.completed < group.chunks.length) return;
+      group.children = request.views.flatMap(({ chunk, proxies }) =>
         groupChunks(chunk.children, proxies, group.depth + 1, chunk.chunk.geometricErrorM),
       );
+      group.views = request.views;
+      group.state = 'loaded';
+      group.request = null;
+    } catch (error) {
+      // Cancellation may already have been followed by a fresh request for this same group.
+      if (signal.aborted) return;
+      this.cancel(group);
+      group.state = 'failed';
+      if (error instanceof StaleSceneError || !this.failure) this.failure = toError(error);
     }
     this.options.onProgress();
   }
