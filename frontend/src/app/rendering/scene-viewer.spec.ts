@@ -80,8 +80,8 @@ const marks = (viewer: SceneViewer) =>
 
 function setup(
   source: Partial<{
-    manifest: () => SceneManifest;
-    chunk: () => SceneChunk;
+    manifest: () => SceneManifest | Promise<SceneManifest>;
+    chunk: (id: string, revision: number, signal: AbortSignal) => SceneChunk | Promise<SceneChunk>;
     model: ModelSource;
   }> = {},
 ) {
@@ -108,7 +108,7 @@ function setup(
       source: {
         manifest: () => Promise.resolve().then(manifest),
         model: source.model ?? (() => Promise.reject(new Error('This scene has no models'))),
-        chunk: () => Promise.resolve().then(chunk),
+        chunk: (id, revision, signal) => Promise.resolve().then(() => chunk(id, revision, signal)),
       },
       backgroundColor: '#1b2024',
       highlightColors: { hover: '#3cc4b4', selection: '#f2b33d' },
@@ -753,8 +753,7 @@ describe('SceneViewer', () => {
   it('shows the assembly as a box until its parts are loaded', async () => {
     let deliver: (chunk: SceneChunk) => void = () => undefined;
     const { viewer, send, hovered } = setup({
-      chunk: () =>
-        new Promise<SceneChunk>((resolve) => (deliver = resolve)) as unknown as SceneChunk,
+      chunk: () => new Promise<SceneChunk>((resolve) => (deliver = resolve)),
     });
     const loaded = viewer.load();
     await new Promise((resolve) => setTimeout(resolve));
@@ -918,6 +917,117 @@ describe('SceneViewer', () => {
     expect(hovered()?.id).toBe(BOLT_IDS[0]);
     viewer.destroy();
     expect(viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
+  });
+
+  it.each([
+    { changes: 1, expected: 'ready' },
+    { changes: 4, expected: 'failed' },
+  ])(
+    'cancels obsolete first-load requests and reaches $expected after $changes changes',
+    async ({ changes, expected }) => {
+      let revision = 0;
+      const pending: AbortSignal[] = [];
+      const { viewer, manifest, draw } = setup({
+        manifest: () => {
+          const scene = jointManifest(PLANT, ++revision);
+          if (revision > changes) return scene;
+          const [root] = scene.rootChunks;
+          if (!root) throw new Error('Missing joint root');
+          // A separate group has its own request and does not share the failed signal.
+          const blocked = { ...root, id: 'blocked', assemblyId: 'other' };
+          return { ...scene, rootChunks: [root, blocked] };
+        },
+        chunk: (id, version, signal) => {
+          if (id === 'blocked') {
+            pending.push(signal);
+            return new Promise<SceneChunk>((_, reject) => {
+              signal.addEventListener(
+                'abort',
+                () => {
+                  reject(new Error('Aborted'));
+                },
+                { once: true },
+              );
+            });
+          }
+          if (version <= changes) throw new StaleSceneError();
+          return jointChunk(PLANT, version);
+        },
+      });
+      const loading = viewer.load();
+      try {
+        await vi.waitFor(() => {
+          expect(viewer.phase).toBe(expected);
+        });
+        await loading;
+        draw();
+        expect(pending).toHaveLength(changes);
+        expect(pending.every((signal) => signal.aborted)).toBe(true);
+        expect(manifest).toHaveBeenCalledTimes(Math.min(4, changes + 1));
+        expect(viewer.sceneRevision).toBe(expected === 'ready' ? 2 : null);
+        expect(internals(viewer).streamer.busy).toBe(false);
+        if (expected === 'failed') {
+          expect(viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
+          expect(internals(viewer).streamer.reserved).toEqual({ parts: 0, chunks: 0, bytes: 0 });
+        }
+      } finally {
+        viewer.destroy();
+        await loading;
+      }
+    },
+  );
+
+  it('ignores a late stale manifest after a newer load has settled', async () => {
+    let fail: () => void = () => undefined;
+    const old = new Promise<SceneManifest>((_, reject) => {
+      fail = () => {
+        reject(new StaleSceneError());
+      };
+    });
+    const manifests = vi
+      .fn(() => Promise.resolve(jointManifest(PLANT, 2)))
+      .mockReturnValueOnce(old);
+    const { viewer, statuses, manifest } = setup({
+      manifest: manifests,
+      chunk: () => jointChunk(PLANT, 2),
+    });
+    const obsolete = viewer.load();
+    await Promise.resolve();
+    await viewer.load();
+    const count = statuses.length;
+    fail();
+    await obsolete;
+    expect(manifest).toHaveBeenCalledTimes(2);
+    expect(viewer.sceneRevision).toBe(2);
+    expect(viewer.phase).toBe('ready');
+    expect(statuses).toHaveLength(count);
+    viewer.destroy();
+  });
+
+  it('refreshes a ready overview when the first zoom reveals a stale chunk', async () => {
+    let revision = 0;
+    const { viewer, chunk, draw } = setup({
+      manifest: () => {
+        const scene = jointManifest(PLANT, ++revision);
+        return { ...scene, camera: { ...scene.camera, position: { x: 25, y: 40, z: 30 } } };
+      },
+      chunk: (_, version) => {
+        if (version === 1) throw new StaleSceneError();
+        return jointChunk(PLANT, version);
+      },
+    });
+    await viewer.load();
+    expect(viewer.phase).toBe('ready');
+    expect(chunk).not.toHaveBeenCalled();
+    viewer.select({ kind: 'assembly', id: JOINT_ID, bounds: jointManifest(PLANT).bounds });
+    expect(viewer.focusSelection()).toBe(true);
+    draw();
+    await vi.waitFor(() => {
+      expect(viewer.sceneRevision).toBe(2);
+      expect(viewer.phase).toBe('ready');
+    });
+    expect(chunk).toHaveBeenCalledTimes(2);
+    viewer.destroy();
   });
 
   it('starts again when the scene revision changed', async () => {
@@ -1123,8 +1233,7 @@ describe('SceneViewer', () => {
   it('removes the tint of a box that is replaced under the pointer', async () => {
     let deliver: (chunk: SceneChunk) => void = () => undefined;
     const { viewer, send, draw, hovered } = setup({
-      chunk: () =>
-        new Promise<SceneChunk>((resolve) => (deliver = resolve)) as unknown as SceneChunk,
+      chunk: () => new Promise<SceneChunk>((resolve) => (deliver = resolve)),
     });
     const tints = () => {
       let count = 0;

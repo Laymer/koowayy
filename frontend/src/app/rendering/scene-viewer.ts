@@ -167,8 +167,6 @@ export class SceneViewer {
   /** The facility together with the grid and the data centre. */
   private surroundings: Box3 | null = null;
   private totalParts = 0;
-  /** The scene kept changing while it was loaded. Only the user starts again. */
-  private gaveUp = false;
   private status: SceneStatus | null = null;
   private readonly pickTimes = new RecentValues(120);
   private readonly settled: (() => void)[] = [];
@@ -291,7 +289,6 @@ export class SceneViewer {
     this.loading?.abort();
     const loading = new AbortController();
     this.loading = loading;
-    this.gaveUp = false;
     const { signal } = loading;
     try {
       for (let retries = 0; ; retries++) {
@@ -307,13 +304,23 @@ export class SceneViewer {
           this.engine.prepareShaders(this.view.highlightSamples);
           return;
         } catch (error) {
-          if (!(error instanceof StaleSceneError) || retries >= MAX_REVISION_RETRIES) throw error;
+          // A superseded manifest may reject late. Its retry would close the newer scene.
+          if (
+            !(error instanceof StaleSceneError) ||
+            retries >= MAX_REVISION_RETRIES ||
+            signal.aborted
+          )
+            throw error;
         }
       }
     } catch (error) {
       if (signal.aborted) return;
       this.loading = null;
-      this.gaveUp = error instanceof StaleSceneError;
+      if (error instanceof StaleSceneError) {
+        // The last failed attempt can still own pending groups. Only the user starts again.
+        this.close();
+        this.engine.requestRender();
+      }
       this.report('failed', toError(error));
     }
   }
@@ -329,7 +336,7 @@ export class SceneViewer {
 
   /** Repeats what failed. Parts that are already shown stay. */
   retry(): void {
-    if (this.sceneBounds && !this.gaveUp) {
+    if (this.sceneBounds) {
       this.streamer.retry();
       this.stream();
     } else {
@@ -494,11 +501,14 @@ export class SceneViewer {
       this.hovered = null;
       if (!this.previewed) this.view.highlight('hover', null);
     }
-    if (streamer.error instanceof StaleSceneError && !this.loading && !this.gaveUp) {
+    const stale = streamer.error instanceof StaleSceneError;
+    if (stale && !this.loading) {
       void this.load();
       return;
     }
-    if (!streamer.busy)
+    // Wake the load loop as soon as its revision is obsolete. Closing the scene
+    // aborts every other group, including requests that might never finish.
+    if (stale || !streamer.busy)
       this.settled.splice(0).forEach((resolve) => {
         resolve();
       });
