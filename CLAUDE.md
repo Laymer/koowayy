@@ -7,6 +7,8 @@ must leave NPP tasks and branches untouched, continue only its existing
 performance assignments and coordinate shared files with the integration owner.
 This exception overrides older assignments for this track only.
 
+Codex also owns the [Harbor City and modular generation extension](CITY_IMPLEMENTATION_PLAN.md). Keep Claude’s shared grid, towns and data centre work on its own branch and coordinate integration through the dependent PR.
+
 ## Assignment from 27 December 2026
 
 **Leave every task that had not started at the handoff to Codex.** This

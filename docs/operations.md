@@ -66,7 +66,7 @@ The Playwright command above starts a dev server on port 4273. Tests that
 require credentials skip when `E2E_PASSWORD` is absent. CI starts with a
 separate joint fixture. It runs Chromium on pull requests and adds Firefox
 and WebKit authentication and catalogue coverage on pushes to main. It then
-upgrades that joint to Kőris and adds Mátra. To repeat the Chromium checks, use the
+upgrades that joint to Kőris and adds Mátra and Harbor City. To repeat the Chromium checks, use the
 same disposable password for initialization and sign-in.
 
 ```bash
@@ -88,14 +88,14 @@ same disposable password for initialization and sign-in.
 The last command also works with a [kind port forward](kubernetes.md).
 Set `E2E_BASE_URL` to the forwarded origin and supply the viewer password
 as above. Install the contracts and browser dependencies first. The script
-checks the live API, both facility inventories, metrics and deployed Chromium
+checks the live API, all three facility inventories, metrics and deployed Chromium
 journeys, including refreshed deep links and the protected model checksum.
 The [deployment comparison](../e2e/DEPLOYMENT.md) explains how to replay
 a saved visit after an application restart. Run those two optional stages
 on disposable deployments. Keep `e2e/.auth` private and remove the saved
 session after use.
 
-Compose CI also compares six Kőris views and ten Mátra views in a pinned browser container.
+Compose CI also compares six Kőris, ten Mátra and three Harbor City views in a pinned browser container.
 See the [browser guide](../e2e/README.md) for reproduction. When a comparison
 fails, CI keeps the expected, actual and difference images for seven days.
 Only simulated tests with empty credentials may upload traces or HTML reports.
@@ -128,7 +128,7 @@ curl -fsS http://127.0.0.1:8080/actuator/health/readiness
   Exit code 0 is normal. If it fails, inspect its logs before retrying.
   The web server starts after initialization succeeds. Readiness includes a
   database check. Liveness at `/actuator/health/liveness` checks the process.
-- Compose defaults to `demo`, which installs both facilities. Upgrading
+- Compose defaults to `demo`, which installs all three facilities. Upgrading
   from `joint` or `station` preserves IDs. Use a separate project to run
   just `station`, `nuclear`, `joint` or `stress`.
   See [scene benchmarks](scene-benchmark.md) for the 100,000-part fixture.

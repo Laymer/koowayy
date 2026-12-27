@@ -10,9 +10,9 @@ size do not determine their consumption. The meters describe the whole city.
    connected. Move **Workload** to 100%.
 2. Open **City demand**. Select **16:00**, **Heatwave**, **100%** electrification and leave
    **Demand response** off. The city requests **13.42 GW**.
-3. Switch **Automatic reserve** off to run the original ten units. The city receives roughly
+3. Select **Use base only** to run the original ten units. The city receives roughly
    10.7–10.9 GW. The exact amount varies with computer activity.
-4. Switch the reserve back on. Watch the extra generators, net output, losses and city shortfall.
+4. Press **Enable reserve**. Watch the extra generators, net output, losses and city shortfall.
    At steady supply the shortfall returns to zero. Switch back to mild weather and no added
    electrification to watch the reserve return to standby.
 5. Use **Open Harbor City** to keep the session running. In **City demand** select **Districts**

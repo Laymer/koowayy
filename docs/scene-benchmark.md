@@ -21,13 +21,14 @@ node scripts/scene-benchmark.mjs http://127.0.0.1:8081 > stress.json
 unset KOOWAYY_VIEWER_PASSWORD
 ```
 
-Use `BENCH_FIXTURE=demo` on the default two-facility installation. The script
-checks the identity and inventory of both Kőris and Mátra before traversal.
+Use `BENCH_FIXTURE=demo` on the default three-facility installation. The script
+checks the identity and inventory of Kőris, Mátra and Harbor City before traversal.
 For a single fixture, choose `joint`, `station`, `nuclear` or `stress`.
 
 ```bash
 BENCH_FIXTURE=demo node scripts/scene-benchmark.mjs http://127.0.0.1:8080 > demo.json
 BENCH_FIXTURE=demo node scripts/scene-benchmark.mjs http://127.0.0.1:8080 MNP-001 > matra.json
+BENCH_FIXTURE=demo node scripts/scene-benchmark.mjs http://127.0.0.1:8080 HBC-001 > harbor.json
 ```
 
 Supply an optional second argument after the origin to select a single plant
