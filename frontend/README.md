@@ -11,6 +11,7 @@ Use the Node.js version in `.node-version`. Node 24.15 or later in the 24.x line
 npm ci
 npm start          # http://localhost:4200
 npm run lint       # ESLint and Prettier check
+node --test architecture.test.mjs
 npm run test:ci    # Vitest, single run
 npm run build      # production build in dist/koowayy/browser
 ```
@@ -55,10 +56,12 @@ the current page. Engineering data must therefore belong to a page. The only exc
 | ------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `core/`             | Application-wide services: errors, configuration, authentication, HTTP and contracts, plus the page layout |
 | `features/`         | One lazy-loaded folder per screen                                                                          |
-| `rendering/`        | 3D engine. ESLint rejects imports of Angular, `core/` and `features/` here                                 |
+| `rendering/`        | 3D engine, independent of Angular and feature pages                                                        |
 | `shared/`           | Presentation reused between features                                                                       |
 
-Folders from plan section 6.4 are added with the first file that needs them.
+The [dependency rules](../docs/adr/0003-frontend-dependencies.md) cover type imports,
+re-exports and lazy imports as well as direct imports. Folders from plan section 6.4 are
+added with the first file that needs them.
 
 Design tokens are in `src/styles/tokens.css`. Components use the tokens instead of raw colours.
 Fonts and other assets must be served by the application, never by an external host.
