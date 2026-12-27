@@ -116,10 +116,13 @@ describe('App', () => {
       'Open facility East',
       'Open facility West',
     ]);
-    expect(prepare).toHaveBeenCalledWith('a', 'idle');
+    await vi.waitFor(() => {
+      expect(prepare).toHaveBeenCalledWith('a', 'idle');
+    });
     cards[1]?.focus();
-    await settle();
-    expect(prepare).toHaveBeenLastCalledWith('b', 'chosen');
+    await vi.waitFor(() => {
+      expect(prepare).toHaveBeenLastCalledWith('b', 'chosen');
+    });
     cards[1]?.click();
     await settle();
     expect(router.url).toBe('/plants/b');
