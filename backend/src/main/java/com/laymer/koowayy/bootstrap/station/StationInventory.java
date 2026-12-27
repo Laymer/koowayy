@@ -46,10 +46,11 @@ record StationInventory(
           "NPP-1000");
 
   static StationInventory inspect(Station station) {
+    boolean campus = station.properties("GRID").containsKey("energyFlow");
     var requiredSystems =
         switch (station.plantCode()) {
           case Station.CODE -> HEATING_SYSTEMS;
-          case Station.NUCLEAR -> NUCLEAR_SYSTEMS;
+          case Station.NUCLEAR -> campus ? NuclearCampus.ROOTS : NUCLEAR_SYSTEMS;
           default -> throw new IllegalArgumentException("Unknown station " + station.plantCode());
         };
     var digest = sha256Digest();
@@ -72,7 +73,8 @@ record StationInventory(
     var systems = new HashMap<String, String>();
     var counts = new TreeMap<String, Integer>();
     var worlds = new HashMap<String, double[]>();
-    var connections = new Connections(station.plantCode().equals(Station.CODE));
+    var sectors = new HashMap<String, Connections>();
+    var areas = new HashMap<String, String>();
     var entities = new TreeMap<String, Object>();
     for (var a : hierarchy) {
       require(codes.add(a.code()), "Duplicate identifier " + a.code());
@@ -82,6 +84,10 @@ record StationInventory(
               && (root ? requiredSystems.contains(a.code()) : systems.containsKey(a.parent())),
           "Unreachable assembly " + a.code());
       systems.put(a.code(), root ? a.code() : systems.get(a.parent()));
+      String sector = campus ? systems.get(a.code()) : station.plantCode();
+      var connections =
+          sectors.computeIfAbsent(sector, k -> new Connections(k.equals(Station.CODE)));
+      areas.put(a.code(), root || a.type().equals("GROUP") ? a.code() : areas.get(a.parent()));
       double[] world = transform(worlds.get(a.parent()), a.pose());
       worlds.put(a.code(), world);
       entities.put(a.code(), List.of(station.assemblyId(a.code()), a));
@@ -107,18 +113,27 @@ record StationInventory(
               p.item().code(),
               p.pose(),
               override == null ? "inherit" : override));
-      connections.add(p, transform(worlds.get(p.parent()), p.pose()), system);
+      sectors
+          .get(campus ? system : station.plantCode())
+          .add(p, transform(worlds.get(p.parent()), p.pose()), areas.get(p.parent()));
     }
 
     require(used.equals(stock.keySet()), "Unused definitions");
     require(counts.keySet().equals(requiredSystems), "Missing or empty system " + counts.keySet());
     require(
-        parts.size() >= 10000 && parts.size() <= 25000, "Invalid instance count " + parts.size());
-    connections.verify();
+        campus
+            ? parts.size() >= 150000 && parts.size() <= 250000
+            : parts.size() >= 10000 && parts.size() <= 25000,
+        "Invalid instance count " + parts.size());
+    sectors.values().forEach(Connections::verify);
     // Sort keys recursively, including geometry maps. Keep poses local and hash definitions once.
     digest.update(JSON.writeValueAsBytes(stock));
     for (var item : stock.values()) digest.update(JSON.writeValueAsBytes(Ratings.of(item)));
-    digest.update(JSON.writeValueAsBytes(entities));
+    if (campus) {
+      digest.update(JSON.writeValueAsBytes(station.properties("GRID")));
+      entities.forEach(
+          (code, entry) -> digest.update(JSON.writeValueAsBytes(List.of(code, entry))));
+    } else digest.update(JSON.writeValueAsBytes(entities));
     return new StationInventory(
         parts.size(),
         stock.size(),
@@ -242,7 +257,7 @@ record StationInventory(
       }
       clearance.add(p, w);
       if (item.modelId() != null) return;
-      boolean workshop = system.equals(heating ? Layout.MAINTENANCE : "NPP-1000");
+      boolean workshop = heating ? system.equals(Layout.MAINTENANCE) : system.endsWith("NPP-1000");
       if (workshop && item.generator().equals("flange") && !joints.containsKey(p.parent())) return;
       switch (item.generator()) {
         case "flange", "blind-flange" -> {

@@ -65,8 +65,12 @@ export class SceneViewport {
     return `${loaded} parts shown${failed}`;
   });
   constructor() {
+    let settledId: string | null = null; // Selection that needs no camera movement any more.
     effect((onCleanup) => {
       const plantId = this.plantId();
+      this.hovered.set(null);
+      this.pinnedHere = null;
+      settledId = null;
       const container = this.container().nativeElement;
       const viewer = untracked(() => this.openViewer(container, plantId));
       this.viewer.set(viewer);
@@ -76,7 +80,6 @@ export class SceneViewport {
       });
     });
 
-    let settledId: string | null = null; // Selection that needs no camera movement any more.
     effect(() => {
       const viewer = this.viewer();
       const selection = this.selection();

@@ -204,7 +204,13 @@ public final class StationWriter {
   }
 
   private record AssemblyRow(
-      UUID id, UUID parent, String code, String name, String kind, Pose pose) {}
+      UUID id,
+      UUID parent,
+      String code,
+      String name,
+      String kind,
+      Pose pose,
+      java.util.Map<String, Object> properties) {}
 
   private record PartRow(
       UUID id, UUID parent, UUID definition, String code, Pose pose, BigDecimal probability) {}
@@ -219,21 +225,22 @@ public final class StationWriter {
                     a.code(),
                     a.name(),
                     a.type(),
-                    a.pose()))
+                    a.pose(),
+                    s.properties(a.code())))
             .toList();
     // Insert the hierarchy in one statement so the cycle trigger sees every new edge.
     int count =
         jdbc.sql(
                 """
                 INSERT INTO assembly(id,plant_id,parent_assembly_id,code,name,assembly_type,
-                position_x,position_y,position_z,rotation_x,rotation_y,rotation_z,sort_order)
-                SELECT r.id,?,r.parent,r.code,r.name,r.kind,p.x/1000,p.y/1000,p.z/1000,p.rx,p.ry,p.rz,? + r.ordinality
-                FROM ROWS FROM (jsonb_to_recordset(?::jsonb) AS (id uuid,parent uuid,code text,name text,kind text,pose jsonb)) WITH ORDINALITY AS r
+                position_x,position_y,position_z,rotation_x,rotation_y,rotation_z,sort_order,properties)
+                SELECT r.id,?,r.parent,r.code,r.name,r.kind,p.x/1000,p.y/1000,p.z/1000,p.rx,p.ry,p.rz,? + r.ordinality,r.properties
+                FROM ROWS FROM (jsonb_to_recordset(?::jsonb) AS (id uuid,parent uuid,code text,name text,kind text,pose jsonb,properties jsonb)) WITH ORDINALITY AS r
                 CROSS JOIN LATERAL jsonb_to_record(r.pose) p(x float8,y float8,z float8,rx float8,ry float8,rz float8)
                 ON CONFLICT(id) DO UPDATE SET parent_assembly_id=EXCLUDED.parent_assembly_id,name=EXCLUDED.name,
                   assembly_type=EXCLUDED.assembly_type,position_x=EXCLUDED.position_x,position_y=EXCLUDED.position_y,
                   position_z=EXCLUDED.position_z,rotation_x=EXCLUDED.rotation_x,rotation_y=EXCLUDED.rotation_y,
-                  rotation_z=EXCLUDED.rotation_z,sort_order=EXCLUDED.sort_order
+                  rotation_z=EXCLUDED.rotation_z,sort_order=EXCLUDED.sort_order,properties=EXCLUDED.properties
                 WHERE assembly.plant_id=EXCLUDED.plant_id
                 """)
             .params(s.plantId(), offset, JSON.writeValueAsString(rows))

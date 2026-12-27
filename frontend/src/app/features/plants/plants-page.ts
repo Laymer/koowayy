@@ -23,7 +23,7 @@ export class PlantsPage {
   constructor() {
     effect(() => {
       const [first] = this.plants.hasValue() ? this.plants.value() : [];
-      if (first) this.prepare(first.id);
+      if (first) void prepareFacility(this.injector, first.id, 'idle');
     });
   }
 

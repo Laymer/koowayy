@@ -1,7 +1,7 @@
 package com.laymer.koowayy.bootstrap;
 
 import com.laymer.koowayy.bootstrap.joint.JointSeed;
-import com.laymer.koowayy.bootstrap.station.NuclearStation;
+import com.laymer.koowayy.bootstrap.station.NuclearCampus;
 import com.laymer.koowayy.bootstrap.station.StationWriter;
 import org.flywaydb.core.Flyway;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,8 +39,7 @@ class SeedConfiguration {
                 JointSeed.seed(jdbc);
               }
               case "demo", "nuclear" ->
-                  StationWriter.installDemo(
-                      jdbc, fixture.equals("demo"), NuclearStation.generate());
+                  StationWriter.installDemo(jdbc, fixture.equals("demo"), NuclearCampus.generate());
               case "station" -> StationWriter.install(jdbc);
               case "stress" -> StationWriter.installStress(jdbc);
               default -> throw new IllegalArgumentException("Unknown sample fixture " + fixture);
