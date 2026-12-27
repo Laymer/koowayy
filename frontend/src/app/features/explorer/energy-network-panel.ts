@@ -20,7 +20,7 @@ import {
   GenerationTick,
   POWER_USAGE_EFFECTIVENESS,
 } from './energy-balance';
-import type { Generation } from './energy-flow';
+import { Generation, reserveCapacity } from './energy-flow';
 
 const VIEWS: readonly { readonly site: NetworkSite; readonly name: string }[] = [
   { site: 'system', name: 'Whole network' },
@@ -55,6 +55,8 @@ export class EnergyNetworkPanel {
   protected readonly dataCentreOn = this.meters.dataCentreOn;
   protected readonly workload = this.meters.workload;
   protected readonly cityOn = this.meters.cityOn;
+  protected readonly automaticReserve = this.meters.automaticReserve;
+  protected readonly reserve = computed(() => reserveCapacity(this.generation()));
   protected readonly conditions = this.meters.conditions;
   protected readonly linkedSite = computed(
     () => this.generation().cityId ?? this.generation().plantId,
@@ -97,18 +99,20 @@ export class EnergyNetworkPanel {
       dataCentreOn: this.dataCentreOn(),
       workload: this.workload() / 100,
       city: this.cityOn() ? request : 0,
+      reserve: this.automaticReserve() ? this.reserve() : 0,
     };
     const state = advanceNetwork(this.state(), capacity, demand, tick);
     this.state.set(state);
     const { exported, region, dataCentre, city } = state.power;
     const cityLoad = request ? city / request : 0;
     this.flowChange.emit({
-      exported: exported / capacity,
-      region: region / capacity,
-      dataCentre: dataCentre / capacity,
+      exported: this.share(exported),
+      region: this.share(region),
+      dataCentre: this.share(dataCentre),
+      ...(this.reserve() && { reserve: state.power.reserve / this.reserve() }),
       dataCentreLoad: dataCentre / (capacity * DATA_CENTRE_SHARE),
       ...(request && {
-        city: city / capacity,
+        city: this.share(city),
         cityLoad,
         // A feeder reaches peak brightness at twice its district's reference load.
         cityFeeders: this.districts().map((district) =>
@@ -153,6 +157,6 @@ export class EnergyNetworkPanel {
 
   /** Share of the plant's capacity, for the width of a connection. */
   protected share(power: number): number {
-    return power / this.capacity();
+    return power / (this.capacity() + this.reserve());
   }
 }

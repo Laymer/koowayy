@@ -6,13 +6,13 @@ import { CityConditions, STANDARD_CITY } from './city-demand';
 export class NetworkMeters {
   readonly enabled = signal(false);
   readonly fraction = signal(0);
-  readonly energy = signal(0);
   lastTick = 0;
   readonly state = signal(IDLE_NETWORK);
   gridConnected = true;
   readonly dataCentreOn = signal(true);
   readonly workload = signal(80);
   readonly cityOn = signal(true);
+  readonly automaticReserve = signal(true);
   readonly conditions = signal<CityConditions>(STANDARD_CITY);
 }
 

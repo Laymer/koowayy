@@ -58,6 +58,26 @@
         <span>{{ plantPhase() }}</span>
         <span data-testid="plant-energy">{{ energy().exported.toFixed(4) }} GWh</span>
       </p>
+      @if (reserve()) {
+        <div class="reserve">
+          <span>Auto reserve</span>
+          <button
+            type="button"
+            role="switch"
+            aria-label="Automatic reserve"
+            [attr.aria-checked]="automaticReserve()"
+            (click)="automaticReserve.set(!automaticReserve())"
+          >
+            {{ automaticReserve() ? 'On' : 'Off' }}<span class="track"></span>
+          </button>
+        </div>
+        <p class="reserve margin">
+          <span class="supply" data-testid="reserve-power"
+            >+{{ power().reserve.toFixed(2) }} GW</span
+          >
+          <span>{{ (reserve() - power().reserve).toFixed(2) }} GW available</span>
+        </p>
+      }
     </article>
 
     <div class="link" aria-hidden="true" [class.live]="power().exported > 0">
@@ -120,6 +140,7 @@
         Workload
         <input
           type="range"
+          aria-label="Workload"
           min="0"
           max="100"
           [value]="workload()"

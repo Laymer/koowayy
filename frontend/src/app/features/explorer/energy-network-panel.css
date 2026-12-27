@@ -10,6 +10,7 @@
 }
 
 button,
+a,
 article {
   pointer-events: auto;
 }
@@ -46,6 +47,7 @@ article.live {
 
 header,
 .detail,
+.reserve,
 label {
   display: flex;
   flex-wrap: wrap;
@@ -112,6 +114,7 @@ small {
 }
 
 .detail,
+.margin,
 label {
   color: var(--kw-color-text-muted);
   font-variant-numeric: tabular-nums;
@@ -204,14 +207,6 @@ output {
   }
 }
 
-.views a,
-kw-city-demand {
-  pointer-events: auto;
-}
-.views a {
-  color: var(--kw-color-primary);
-  text-decoration: none;
-}
 .chain[hidden] {
   display: none;
 }
@@ -231,6 +226,10 @@ kw-city-demand {
 .connected .link {
   display: none;
 }
+.margin {
+  font-size: var(--kw-text-xs);
+}
+.views a,
 .supply {
   color: var(--kw-color-primary);
 }
@@ -247,7 +246,8 @@ kw-city-demand {
   .views .kw-button {
     padding: 0.25rem 0.4rem;
   }
-  .workload {
+  .workload,
+  .connected .supply {
     font-size: 0.75rem;
   }
   output {
@@ -274,9 +274,6 @@ kw-city-demand {
   .connected [aria-checked='true'] {
     background: var(--kw-color-primary);
     color: var(--kw-color-shell);
-  }
-  .connected .supply {
-    font-size: 0.75rem;
   }
 }
 
