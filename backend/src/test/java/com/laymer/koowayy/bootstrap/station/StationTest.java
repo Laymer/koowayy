@@ -2,6 +2,7 @@ package com.laymer.koowayy.bootstrap.station;
 
 import static org.assertj.core.api.Assertions.*;
 
+import com.laymer.koowayy.bootstrap.SeedIds;
 import com.laymer.koowayy.geometry.DefinitionValidator;
 import java.math.BigDecimal;
 import java.util.Map;
@@ -9,6 +10,66 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 class StationTest {
+  @Test
+  void combinesIdenticalCatalogueEntriesAndRejectsConflictingStockAcrossPlants() {
+    var heating = new Station();
+    var nuclear = new Station(Station.NUCLEAR);
+    var plants = java.util.List.of(heating, nuclear);
+    for (var station : plants) {
+      station.assembly(null, "RACK", "Rack", "SYSTEM", Pose.ORIGIN);
+      station.part("RACK", "BOLT", Pipework.BOLT, Pose.ORIGIN);
+    }
+    heating.part("RACK", "NUT", Pipework.NUT, Pose.ORIGIN);
+    assertThat(StationWriter.sharedCatalogue(plants)).containsExactly(Pipework.BOLT, Pipework.NUT);
+    var conflict =
+        Stock.generated(
+            Pipework.NUT.code(),
+            "Another nut",
+            "ZINC",
+            30,
+            25,
+            16,
+            0.1,
+            "hex-nut",
+            Pipework.NUT.parameters());
+    nuclear.part("RACK", "NUT", conflict, Pose.ORIGIN);
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> StationWriter.sharedCatalogue(plants))
+        .withMessageContaining(Pipework.NUT.code());
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> StationWriter.installDemo(null, true, heating))
+        .withMessageContaining("nuclear facility");
+  }
+
+  @Test
+  void scopesRepeatedTagsToTheirPlantButRetainsOriginalJointLinks() {
+    var heating = new Station();
+    var nuclear = new Station(Station.NUCLEAR);
+    for (Station station : java.util.List.of(heating, nuclear)) {
+      station.assembly(null, "J-101", "Joint", "JOINT", Pose.ORIGIN);
+      station.part("J-101", "B1", Pipework.BOLT, Pose.ORIGIN);
+      station.part("J-101", "G", Pipework.GASKET, Pose.ORIGIN);
+      station.part("J-101", "SPARE", Pipework.WASHER, Pose.ORIGIN);
+    }
+    assertThat(heating.plantCode()).isEqualTo("KDH-001");
+    assertThat(heating.plantId()).isEqualTo(SeedIds.id("plant", "KDH-001"));
+    assertThat(nuclear.plantId()).isEqualTo(SeedIds.id("plant", "MNP-001"));
+    assertThat(nuclear.assemblyId(null)).isNull();
+    assertThat(heating.assemblyId("J-101")).isEqualTo(SeedIds.id("assembly", "KDH-001/J-101"));
+    assertThat(nuclear.assemblyId("J-101")).isEqualTo(SeedIds.id("assembly", "MNP-001/J-101"));
+    assertThat(heating.parts())
+        .extracting(Station.Part::code)
+        .containsExactly("J-101-B01", "J-101-G01", "J-101-SPARE");
+    assertThat(nuclear.parts())
+        .extracting(Station.Part::code)
+        .containsExactly("J-101-B1", "J-101-G", "J-101-SPARE");
+    assertThat(heating.parts().getFirst().uuid())
+        .isEqualTo(SeedIds.id("instance", "KDH-001/J-101-B01"));
+    assertThat(nuclear.parts().getLast().uuid()).isNotEqualTo(heating.parts().getLast().uuid());
+    assertThat(nuclear.definitions()).isEqualTo(heating.definitions());
+    assertThatIllegalArgumentException().isThrownBy(() -> new Station(" "));
+  }
+
   @Test
   void constructsTheSameAssembliesAndProbabilitiesOnEveryRun() {
     var first = sample();

@@ -10,7 +10,7 @@ import {
 import { threadedShank } from './hardware';
 import { readParameters, requireThat } from './parameters';
 import { circle, hexagon, Outline, prism } from './prism';
-import { box, combine, Y_TO_X, Y_TO_Z } from './solids';
+import { box, combine, revolve, Y_TO_X, Y_TO_Z } from './solids';
 
 /** Attachment in millimetres, with a unit direction. */
 function attachment(
@@ -365,10 +365,42 @@ const threadedRod: Generator = (parameters, level) => {
   };
 };
 
+/** Hollow, tapered course. Match the tessellation of adjacent rims even across detail levels. */
+const shellCourse: Generator = (parameters) => {
+  const p = readParameters(parameters, [
+    'bottomDiameterMm',
+    'topDiameterMm',
+    'heightMm',
+    'wallThicknessMm',
+    'sweepDegrees',
+  ]);
+  const bottom = p.bottomDiameterMm / 2;
+  const top = p.topDiameterMm / 2;
+  const { sweepDegrees, heightMm, wallThicknessMm } = p;
+  requireThat(wallThicknessMm < Math.min(bottom, top), 'the wall closes the shell');
+  requireThat(sweepDegrees === 180 || sweepDegrees === 360, 'expected a half or full turn');
+  return {
+    geometry: fromMillimetres(
+      revolve(
+        [
+          [bottom - wallThicknessMm, 0],
+          [bottom, 0],
+          [top, heightMm],
+          [top - wallThicknessMm, heightMm],
+        ],
+        sweepDegrees === 180 ? 48 : 96,
+        sweepDegrees,
+      ),
+    ),
+    attachments: [axisAttachment('bottom', 0, false), axisAttachment('top', heightMm, true)],
+  };
+};
+
 export const structureGenerators: GeneratorGroup = {
   'baseplate@1': baseplate,
   'concrete-slab@1': concreteSlab,
   'railing-segment@1': railingSegment,
+  'shell-course@1': shellCourse,
   'socket-screw@1': socketScrew,
   'stair-tread@1': stairTread,
   'steel-beam@1': steelBeam,

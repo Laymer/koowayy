@@ -17,7 +17,7 @@ final class HeatTransfer {
   private static final int FACE = PLATES * PITCH / 2 + FRAME;
   private static final int NOZZLE = FACE + 200;
   private static final int TEE = 105;
-  private static final Stock FITTING =
+  static final Stock FITTING =
       generated(
           "HX-TEE-100",
           "Equal tee DN100",
@@ -118,7 +118,7 @@ final class HeatTransfer {
         length < 300 ? 0 : y);
   }
 
-  private static void blind(Station s, String parent, Pose face) {
+  static void blind(Station s, String parent, Pose face) {
     String code = parent + "-CAP";
     Pipework.hardware(s, parent, code, face, 20, 20);
     s.part(code, "BLIND", BLIND, new Pose(0, 2, 0, 180, 0, 0));

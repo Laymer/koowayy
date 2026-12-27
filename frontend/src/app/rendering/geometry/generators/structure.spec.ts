@@ -1,3 +1,4 @@
+import { Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import {
   boundsMm,
   expectClosed,
@@ -42,7 +43,45 @@ const beam = (section: string, area: number): Case => ({
   ],
 });
 
+const halfCourse = {
+  bottomDiameterMm: 12000,
+  topDiameterMm: 10000,
+  heightMm: 2000,
+  wallThicknessMm: 250,
+  sweepDegrees: 180,
+};
+
 const CASES = {
+  'shell-course half': {
+    generator: 'shell-course',
+    parameters: halfCourse,
+    min: [-6000, 0, -6000],
+    max: [6000, 2000, 0],
+    volume: (Math.PI * 2000 * 250 * (6000 + 5000 - 250)) / 2,
+    coarse: 0.001,
+    attachments: [
+      ['bottom', [0, 0, 0], [0, -1, 0]],
+      ['top', [0, 2000, 0], [0, 1, 0]],
+    ],
+  },
+  'shell-course full': {
+    generator: 'shell-course',
+    parameters: {
+      bottomDiameterMm: 8000,
+      topDiameterMm: 9600,
+      heightMm: 3000,
+      wallThicknessMm: 200,
+      sweepDegrees: 360,
+    },
+    min: [-4800, 0, -4800],
+    max: [4800, 3000, 4800],
+    volume: Math.PI * 3000 * 200 * (4000 + 4800 - 200),
+    coarse: 0.001,
+    attachments: [
+      ['bottom', [0, 0, 0], [0, -1, 0]],
+      ['top', [0, 3000, 0], [0, 1, 0]],
+    ],
+  },
   'steel-beam I': beam('I', 2 * 100 * 9 + 182 * 6),
   'steel-beam U': beam('U', 2 * 100 * 9 + 182 * 6),
   'steel-beam L': beam('L', 100 * 9 + 191 * 6),
@@ -220,6 +259,34 @@ describe.each(Object.entries<Case>(CASES))('%s generator', (_, expected) => {
 
   it('rejects unknown parameters', async () => {
     await expect(generate(generator, { ...parameters, colour: 1 })).rejects.toThrow('colour');
+  });
+});
+
+describe('shell-course', () => {
+  it('can pick both cut faces and the inner wall through the opening', async () => {
+    const course = await generate('shell-course', halfCourse);
+    const mesh = new Mesh(geometryOf(course), new MeshBasicMaterial());
+    const hit = (x: number) =>
+      new Raycaster(new Vector3(x, 1, 1), new Vector3(0, 0, -1)).intersectObject(mesh)[0];
+    expect(hit(-5.4)?.point.z).toBeCloseTo(0);
+    expect(hit(5.4)?.point.z).toBeCloseTo(0);
+    expect(hit(0)?.point.z).toBeCloseTo(-5.25);
+    expect(rayHits(mesh.geometry, [0, 1000, 0], [0, 1, 0])).toBe(false);
+    expect(rayHits(mesh.geometry, [0, 1000, 0], [0, 0, 1])).toBe(false);
+    mesh.material.dispose();
+    course.dispose();
+  });
+
+  it('rejects closed bores and unsupported sweeps', async () => {
+    for (const invalid of [
+      { wallThicknessMm: 5000 },
+      { bottomDiameterMm: 400 },
+      { sweepDegrees: 270 },
+    ]) {
+      await expect(generate('shell-course', { ...halfCourse, ...invalid })).rejects.toThrow(
+        'Invalid geometry',
+      );
+    }
   });
 });
 

@@ -1,4 +1,13 @@
-import { Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, forkJoin, of, throwError } from 'rxjs';
@@ -45,8 +54,14 @@ export class ExplorerPage {
 
   protected readonly webgl = inject(WebglSupport).available;
   protected readonly treeOpen = signal(!window.matchMedia('(width < 48rem)').matches);
-  protected readonly inspectorOpen = signal(true);
-  protected readonly previewed = signal<Assembly | null>(null);
+  protected readonly inspectorOpen = linkedSignal({
+    source: this.plantId,
+    computation: () => true,
+  });
+  protected readonly previewed = linkedSignal({
+    source: this.plantId,
+    computation: (): Assembly | null => null,
+  });
   private readonly sceneStatus = signal<SceneStatus | null>(null);
 
   protected readonly plant = rxResource({
@@ -85,8 +100,15 @@ export class ExplorerPage {
   );
 
   private readonly assemblyId = computed(() => (this.part() ? undefined : this.assembly()));
-  protected readonly path = signal<readonly { id: string; code: string; name: string }[]>([]);
-  protected readonly pinnedAssembly = signal<Assembly | null>(null);
+  // Angular can reuse this page when only the facility in the URL changes.
+  protected readonly path = linkedSignal({
+    source: this.plantId,
+    computation: (): readonly { id: string; code: string; name: string }[] => [],
+  });
+  protected readonly pinnedAssembly = linkedSignal({
+    source: this.plantId,
+    computation: (): Assembly | null => null,
+  });
   protected readonly pathIds = computed(() => this.path().map(({ id }) => id));
 
   protected readonly selection = computed((): Selection | null => {

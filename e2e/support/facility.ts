@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { identifyFixture } from '../../scripts/fixture.mjs';
+import { identifyFixture, seedUuid } from '../../scripts/fixture.mjs';
 import type { Schemas } from './examples';
 
 /** Password of the account on a running deployment. Integrated tests are skipped without it. */
@@ -14,7 +14,7 @@ export function useDeployment(): void {
   test.use({ storageState: password === '' ? undefined : SESSION_FILE });
 }
 
-export type FixtureName = 'joint' | 'station';
+export type FixtureName = 'joint' | 'station' | 'nuclear';
 type Chunk = Schemas['SceneChunk'];
 type Part = Chunk['instances'][number] & { readonly definition: Schemas['Definition'] };
 
@@ -31,12 +31,14 @@ async function getJson<T>(page: Page, url: string): Promise<T> {
 export async function openDeployment(page: Page, fixture: FixtureName, { required = false } = {}) {
   const plants = await getJson<Schemas['Plant'][]>(page, '/api/v1/plants');
   const actual = identifyFixture(plants);
-  if (actual === 'stress' || (required && actual !== fixture)) {
+  const installed = actual === fixture || (actual === 'demo' && fixture !== 'joint');
+  if (actual === 'stress' || (required && !installed)) {
     throw new Error(`Expected ${fixture}, found ${actual}`);
   }
-  test.skip(actual !== fixture, `The ${fixture} is not installed`);
-  const [plant] = plants;
-  if (!plant) throw new Error('No facility is installed');
+  test.skip(!installed, `The ${fixture} is not installed`);
+  const code = fixture === 'nuclear' ? 'MNP-001' : 'KDH-001';
+  const plant = plants.find((item) => item.code === code);
+  if (!plant) throw new Error(`Missing facility ${code}`);
   const api = `/api/v1/plants/${plant.id}`;
   const manifest = await getJson<Schemas['SceneManifest']>(page, `${api}/scene`);
   const parts = manifest.rootAssemblies.reduce((sum, root) => sum + root.descendantPartCount, 0);
@@ -44,12 +46,20 @@ export async function openDeployment(page: Page, fixture: FixtureName, { require
   expect(manifest.sceneRevision).toBe(plant.sceneRevision);
   expect(parts).toBe(plant.partCount);
   return {
+    plant,
     api,
     manifest,
     parts,
     path: `/plants/${plant.id}`,
     get: <T>(url: string) => getJson<T>(page, `${api}${url}`),
-    /** All parts of the facility, read from the same chunks that the viewer uses. */
+    /** Direct lookups keep the full campus out of browser test memory. */
+    part: async (instanceCode: string) => {
+      const id = seedUuid('instance', instanceCode, plant.code);
+      const part = await getJson<Schemas['Part']>(page, `${api}/parts/${id}`);
+      expect(part).toMatchObject({ id, instanceCode, plantId: plant.id });
+      return part;
+    },
+    /** For small fixtures only. Read the same chunks that the viewer uses. */
     allParts: async (): Promise<Part[]> => {
       const all: Part[] = [];
       let level = manifest.rootChunks;
@@ -70,4 +80,21 @@ export async function openDeployment(page: Page, fixture: FixtureName, { require
       return all;
     },
   };
+}
+
+/** Two identical neighbours on the same flange, one with an individual override. */
+export function neighbouringBolts(parts: readonly Part[]): [Part, Part] {
+  const bolts = parts.filter((part) => part.definition.code === 'PW-HB-M16');
+  for (const bolt of bolts) {
+    if (bolt.failureProbability.source !== 'INSTANCE_OVERRIDE') continue;
+    const neighbour = bolts.find(
+      ({ id, parentAssemblyId, definitionId, failureProbability }) =>
+        id !== bolt.id &&
+        parentAssemblyId === bolt.parentAssemblyId &&
+        definitionId === bolt.definitionId &&
+        failureProbability.percent !== bolt.failureProbability.percent,
+    );
+    if (neighbour) return [bolt, neighbour];
+  }
+  throw new Error('No neighbouring bolts with different probabilities');
 }
