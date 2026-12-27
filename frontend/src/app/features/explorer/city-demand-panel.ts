@@ -31,6 +31,7 @@ export class CityDemandPanel implements AfterViewInit {
   readonly power = input.required<PowerBalance>();
   readonly energy = input.required<EnergyTotals>();
   readonly districts = input.required<readonly (Feeder & { gw: number })[]>();
+  readonly cityId = input<string>();
   readonly reserveCapacity = input(0);
   readonly automaticReserve = input(false);
   readonly toggleReserve = output();

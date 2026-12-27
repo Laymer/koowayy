@@ -4,7 +4,7 @@
   <kw-request-error [error]="error" (retry)="plants.reload()" />
 } @else if (plants.hasValue()) {
   <ul>
-    @for (plant of plants.value(); track plant.id) {
+    @for (plant of cards(); track plant.id) {
       <li>
         <h2>{{ plant.name }}</h2>
         <p class="code">{{ plant.code }}</p>
@@ -23,8 +23,8 @@
           class="kw-button kw-button-primary"
           [routerLink]="['/plants', plant.id]"
           [attr.aria-label]="'Open facility ' + plant.name"
-          (pointerenter)="prepare(plant.id)"
-          (focus)="prepare(plant.id)"
+          (pointerenter)="prepare(plant)"
+          (focus)="prepare(plant)"
           >Open facility</a
         >
       </li>
