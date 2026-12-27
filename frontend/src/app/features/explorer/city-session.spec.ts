@@ -40,7 +40,7 @@ describe('a linked city and generating station', () => {
     vi.unstubAllGlobals();
   });
 
-  function setup(reserve = false) {
+  function setup(reserve = false, combined = false) {
     const generation = {
       unitCount: 10,
       netPowerPerUnitGw: 2,
@@ -58,7 +58,10 @@ describe('a linked city and generating station', () => {
       show({ id }: { id: string }, _host: HTMLElement, listener: SceneListener) {
         listener.onStatus({ phase: 'ready', loadedParts: 1, totalParts: 20, failedParts: 0 });
         return {
-          energyFlow: id === 'plant' ? { ...generation, cityId: 'harbor' } : null,
+          energyFlow:
+            id === 'plant'
+              ? { ...generation, cityId: 'harbor', ...(combined && { feeders }) }
+              : null,
           cityGrid: id === 'harbor' ? { ...generation, plantId: 'plant', feeders } : null,
           select: vi.fn(),
           preview: vi.fn(),
@@ -120,6 +123,31 @@ describe('a linked city and generating station', () => {
       setEnergyFlow,
     };
   }
+
+  it('routes the two inventory cameras through the explorer while one clock powers both sites', () => {
+    const { fixture, host, open, tick, click, read, showSite, flows } = setup(true, true);
+    const selected = vi.fn();
+    fixture.componentInstance.siteSelected.subscribe(selected);
+    fixture.componentRef.setInput('city', { id: 'harbor' });
+    open('plant');
+    expect(host.querySelector('a')).toBeNull();
+    click('Power generation');
+    tick(5000);
+    const energy = read('city-energy');
+    expect(energy).toBeGreaterThan(0);
+    click('City');
+    click('Plant');
+    expect(selected.mock.calls).toEqual([['city'], ['plant']]);
+    click('Grid');
+    click('Data centre');
+    click('Whole network');
+    expect(showSite.mock.calls).toEqual([['grid'], ['dataCentre'], ['system']]);
+    tick(1000);
+    expect(read('city-energy')).toBeGreaterThan(energy);
+    expect(flows.at(-1)?.cityFeeders).toHaveLength(2);
+    fixture.destroy();
+    expect(vi.getTimerCount()).toBe(0);
+  });
 
   it('carries the clock through both direct links and discards it at an unrelated facility', () => {
     const { fixture, host, open, tick, click, read, flows, showSite, setEnergyFlow } = setup();

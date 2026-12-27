@@ -57,7 +57,7 @@
         [plant]="display()?.plant"
         [city]="display()?.city"
         (siteSelected)="selectSite($event)"
-        [selection]="selection()"
+        [selection]="viewportSelection()"
         [preview]="preview()"
         (pinned)="onPinned($event)"
         (statusChange)="onStatus($event)"

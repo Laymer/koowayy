@@ -37,7 +37,7 @@ const created: FakeViewer[] = [];
 
 @Injectable()
 class TestViewers extends FacilityViewers {
-  protected override create(plantId: string, listener: SceneListener): SceneViewer {
+  override create(plantId: string, listener: SceneListener): SceneViewer {
     const viewer = new FakeViewer(plantId, listener);
     created.push(viewer);
     return viewer as unknown as SceneViewer;
@@ -109,6 +109,25 @@ describe('FacilityViewers', () => {
     // It belongs to the page now, so no time limit applies any more.
     vi.advanceTimersByTime(3_600_000);
     expect(viewer.destroy).not.toHaveBeenCalled();
+  });
+
+  it('never substitutes a one-site view for the pair or caches the pair as one site', async () => {
+    await signIn();
+    await viewers.prepare('a');
+    const station = await validate();
+    const create = vi.spyOn(viewers, 'create');
+    const pair = viewers.show(station, container, page, plant('harbor', 5));
+    expect(created[0]?.destroy).toHaveBeenCalledOnce();
+    expect(pair).toBe(created[1]);
+    expect(create).toHaveBeenCalledWith('a', page, expect.anything(), {
+      plant: station,
+      city: plant('harbor', 5),
+    });
+    expect(created[1]?.load).toHaveBeenCalledOnce();
+    viewers.hide('a', pair, true);
+    expect(created[1]?.destroy).toHaveBeenCalledOnce();
+    expect(created[1]?.detach).not.toHaveBeenCalled();
+    expect(open('a')).toBe(created[2]);
   });
 
   it('prepares nothing while the page of the facility is already open', async () => {

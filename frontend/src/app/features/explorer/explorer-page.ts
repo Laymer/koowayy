@@ -68,6 +68,7 @@ export class ExplorerPage {
     source: this.plantId,
     computation: (): Assembly | null => null,
   });
+  private pendingSite?: FacilitySite;
   private readonly sceneStatus = signal<SceneStatus | null>(null);
 
   // Switching the addressed inventory inside a facility keeps its viewer, clock and requests.
@@ -194,6 +195,13 @@ export class ExplorerPage {
       assembly: assembly ?? null,
     };
   });
+  // findPart searches both inventories. A URL may only frame a part its site owns.
+  protected readonly viewportSelection = computed(() => {
+    const selection = this.selection();
+    if (selection?.kind === 'part' && this.display()?.city && !this.inspectedPart()) return null;
+    return selection;
+  });
+
   protected readonly assemblyParts = computed(() => {
     const assembly = this.pinnedAssembly();
     this.sceneStatus();
@@ -205,13 +213,14 @@ export class ExplorerPage {
     let previous: FacilitySite | undefined;
     effect(() => {
       if (!this.display()?.city) {
-        previous = undefined;
+        this.pendingSite = previous = undefined;
         return;
       }
       const site = this.site();
       const ready = this.sceneStatus()?.totalParts;
       if (!ready || previous === site) return;
-      const frame = previous !== undefined || site === 'city';
+      const frame = previous !== undefined || site === 'city' || this.pendingSite === site;
+      this.pendingSite = undefined;
       previous = site;
       if (frame && !this.part() && !this.assembly()) this.viewport()?.showSite(site);
     });
@@ -263,7 +272,8 @@ export class ExplorerPage {
   }
 
   protected selectSite(site: FacilitySite): void {
-    if (site === this.site()) this.viewport()?.showSite(site);
+    if (!this.sceneStatus()?.totalParts) this.pendingSite = site;
+    else if (site === this.site()) this.viewport()?.showSite(site);
     this.navigate({ part: null, assembly: null }, site);
   }
 
