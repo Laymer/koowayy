@@ -35,6 +35,7 @@ export class EnergyTrails {
         for (let i = 1; i < path.length; i++) {
           const a = path[i - 1],
             b = path[i];
+          if (!a || !b) continue;
           const key = JSON.stringify([a, b]);
           if (edges.has(key)) continue;
           edges.add(key);
