@@ -14,6 +14,9 @@ import {
 useDeployment();
 test.use({ reducedMotion: 'reduce' });
 
+// Loading the first scene and switching views can block software WebGL for several seconds.
+const sceneWait = { timeout: 30_000 };
+
 type Deployment = Awaited<ReturnType<typeof openDeployment>>;
 
 async function openCard(page: Page, { plant, path }: Deployment) {
@@ -34,7 +37,7 @@ test('open Mátra and inspect the cutaway, turbine, towers and cooling water pum
   const nuclear = await openDeployment(page, 'nuclear');
   await page.goto('/plants');
   await openCard(page, nuclear);
-  await expect(settled(page)).toBeVisible();
+  await expect(settled(page)).toBeVisible(sceneWait);
   const shown = Number((await settled(page).innerText()).split(' ')[0]?.replaceAll(',', ''));
   expect(shown).toBeGreaterThan(0);
   expect(shown).toBeLessThan(nuclear.parts);
@@ -62,7 +65,7 @@ test('open Mátra and inspect the cutaway, turbine, towers and cooling water pum
         await row.click();
         await expect(panel.getByRole('heading', { level: 2 })).toHaveText(code);
         await expect(panel).toContainText(current.name);
-        await expect(settled(page)).toBeVisible();
+        await expect(settled(page)).toBeVisible(sceneWait);
       } else {
         if ((await row.getAttribute('aria-expanded')) !== 'true')
           await row.locator('.toggle').click();
@@ -71,7 +74,7 @@ test('open Mátra and inspect the cutaway, turbine, towers and cooling water pum
     }
   }
   await page.getByRole('button', { name: 'Overview' }).click();
-  await expect(settled(page)).toBeVisible();
+  await expect(settled(page)).toBeVisible(sceneWait);
 });
 
 test('hover adjacent cooling water bolts without fetching their properties', async ({ page }) => {
@@ -111,7 +114,7 @@ test('follow the shared impeller from Mátra to Kőris and reload its address', 
   expect(spare.definition.code).toBe('EQ-IMPELLER-200');
   await page.goto(`${nuclear.path}?part=${spare.id}`);
   await expect(inspector(page)).toContainText(spare.instanceCode);
-  await expect(settled(page)).toBeVisible();
+  await expect(settled(page)).toBeVisible(sceneWait);
   const released = await watchRelease(page);
   await inspector(page).getByRole('link', { name: 'Show in catalogue' }).click();
   const occurrences = page.locator('kw-occurrence-list li');
@@ -177,12 +180,12 @@ test('switching facilities releases old viewers and ignores a late Mátra chunk'
   }
   await finished.promise;
   for (const target of [nuclear, station]) {
-    await expect(settled(page)).toBeVisible();
+    await expect(settled(page)).toBeVisible(sceneWait);
     const released = await watchRelease(page);
     await facilities.click();
     await openCard(page, target);
     await expect.poll(released).toBe(true);
-    await expect(settled(page)).toContainText(target.parts.toLocaleString('en'));
+    await expect(settled(page)).toContainText(target.parts.toLocaleString('en'), sceneWait);
     await expect(page.getByRole('treeitem', { level: 1 })).toHaveCount(
       target.manifest.rootAssemblies.length,
     );
@@ -200,7 +203,7 @@ test('recover the graphics context and release the Mátra scene on logout', asyn
   try {
     await guest.goto(nuclear.path);
     await signIn(guest, username, password);
-    await expect(settled(guest)).toBeVisible();
+    await expect(settled(guest)).toBeVisible(sceneWait);
     const extension = await canvas(guest).evaluateHandle((element) =>
       (element as HTMLCanvasElement).getContext('webgl2')?.getExtension('WEBGL_lose_context'),
     );
@@ -209,7 +212,7 @@ test('recover the graphics context and release the Mátra scene on logout', asyn
     await expect(warning).toBeVisible();
     await extension.evaluate((lose) => lose?.restoreContext());
     await expect(warning).toBeHidden();
-    await expect(settled(guest)).toContainText(nuclear.parts.toLocaleString('en'));
+    await expect(settled(guest)).toContainText(nuclear.parts.toLocaleString('en'), sceneWait);
     const released = await watchRelease(guest);
     await guest.getByRole('button', { name: 'Sign out' }).click();
     await expect(guest).toHaveURL(/\/login$/);
@@ -226,7 +229,7 @@ test('generation drives the grid, ramps down and resets on a facility switch', a
   const station = await openDeployment(page, 'station');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto(nuclear.path);
-  await expect(settled(page)).toBeVisible();
+  await expect(settled(page)).toBeVisible(sceneWait);
   const panel = page.getByRole('region', { name: 'Energy flow simulation' });
   const power = panel.getByRole('switch', { name: 'Power generation' });
   const output = panel.getByTestId('net-output');
@@ -274,6 +277,7 @@ test('generation drives the grid, ramps down and resets on a facility switch', a
   await panel.getByRole('button', { name: 'Collapse energy flow' }).click();
   await expect(output).toBeHidden();
   await expect(power).toBeChecked();
+  await expect(panel.getByTestId('compact-output')).toHaveText('20.00 GW');
   await expand.click();
   await power.click();
   await expect(output).toHaveText('0.00 GW', { timeout: 15_000 });
@@ -287,7 +291,7 @@ test('generation drives the grid, ramps down and resets on a facility switch', a
   const facilities = page.getByRole('link', { name: 'Facilities' });
   await facilities.click();
   await openCard(page, station);
-  await expect(settled(page)).toBeVisible();
+  await expect(settled(page)).toBeVisible(sceneWait);
   await expect(panel).toBeHidden();
   await facilities.click();
   await openCard(page, nuclear);

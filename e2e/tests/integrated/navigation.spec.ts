@@ -13,7 +13,9 @@ test('the tree opens every level down to an assembly with parts', async ({ page 
 async function openTree(page: Page, plant: Schemas['Plant']): Promise<void> {
   await page.goto('/plants');
   await page.getByRole('link', { name: `Open facility ${plant.name}`, exact: true }).click();
-  await expect(page.getByRole('tree').getByRole('treeitem').first()).toBeVisible();
+  await expect(page.getByRole('tree').getByRole('treeitem').first()).toBeVisible({
+    timeout: 30_000,
+  });
   const assemblies = `/api/v1${new URL(page.url()).pathname}/assemblies`;
 
   const path: Schemas['Assembly'][] = [];
