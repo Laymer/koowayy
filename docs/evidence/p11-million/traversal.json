@@ -1,0 +1,133 @@
+{
+  "node": "v24.19.0",
+  "runs": 1,
+  "warmup": 0,
+  "results": [
+    {
+      "code": "KDH-001",
+      "id": "ba0835b7-82f3-30cc-ad72-67cf2ae59f36",
+      "revision": 1,
+      "verifiedParts": 1000000,
+      "verifiedWashers": 400000,
+      "roots": 100,
+      "chunksPerRun": 5100,
+      "wallMs": {
+        "mean": 23657.808,
+        "median": 23657.808,
+        "p95": 23657.808,
+        "max": 23657.808
+      },
+      "decodeMs": {
+        "mean": 2297.318,
+        "median": 2297.318,
+        "p95": 2297.318,
+        "max": 2297.318
+      },
+      "manifest": {
+        "requests": 1,
+        "gzipResponses": 1,
+        "ms": {
+          "mean": 2.723,
+          "median": 2.723,
+          "p95": 2.723,
+          "max": 2.723
+        },
+        "decodeMs": {
+          "mean": 0.801,
+          "median": 0.801,
+          "p95": 0.801,
+          "max": 0.801
+        },
+        "wireBytes": {
+          "mean": 10489,
+          "median": 10489,
+          "p95": 10489,
+          "max": 10489
+        },
+        "decodedBytes": {
+          "mean": 91451,
+          "median": 91451,
+          "p95": 91451,
+          "max": 91451
+        }
+      },
+      "manifestAndRoots": {
+        "wireBytes": {
+          "mean": 290588,
+          "median": 290588,
+          "p95": 290588,
+          "max": 290588
+        },
+        "decodedBytes": {
+          "mean": 2412543,
+          "median": 2412543,
+          "p95": 2412543,
+          "max": 2412543
+        }
+      },
+      "allChunks": {
+        "requests": 5100,
+        "gzipResponses": 5100,
+        "ms": {
+          "mean": 3.051,
+          "median": 2.696,
+          "p95": 5.314,
+          "max": 17.642
+        },
+        "decodeMs": {
+          "mean": 0.45,
+          "median": 0.459,
+          "p95": 0.901,
+          "max": 5.551
+        },
+        "wireBytes": {
+          "mean": 11533.06,
+          "median": 8444,
+          "p95": 15157,
+          "max": 15272
+        },
+        "decodedBytes": {
+          "mean": 122958.077,
+          "median": 68911,
+          "p95": 184520,
+          "max": 185338
+        }
+      },
+      "detail": {
+        "requests": 5000,
+        "gzipResponses": 5000,
+        "ms": {
+          "mean": 3.088,
+          "median": 2.818,
+          "p95": 5.333,
+          "max": 17.642
+        },
+        "decodeMs": {
+          "mean": 0.456,
+          "median": 0.475,
+          "p95": 0.907,
+          "max": 5.551
+        },
+        "wireBytes": {
+          "mean": 11707.701,
+          "median": 11732,
+          "p95": 15158,
+          "max": 15272
+        },
+        "decodedBytes": {
+          "mean": 124953.021,
+          "median": 124282,
+          "p95": 184523,
+          "max": 185338
+        }
+      },
+      "largestChunkId": "b6c990b2-14ce-32f3-82c1-bab0c4a92387",
+      "withinBudget": {
+        "manifestMax500KiB": true,
+        "manifestAndRootsMax500KiB": true,
+        "detailMedian250KiB": true,
+        "detailP95Within200ms": true
+      }
+    }
+  ]
+}

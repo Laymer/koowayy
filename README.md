@@ -152,7 +152,8 @@ PostgreSQL digest.
 - [Development and operations](docs/operations.md) covers host builds, version
   pins, Compose troubleshooting and a restore into a fresh project.
 - [Benchmarking](docs/scene-benchmark.md) runs authenticated traversals of
-  both the station and a separate 100,000-part stress fixture.
+  the station and isolated 100,000-part and million-part fixtures. See the
+  [million-part results](docs/evidence/p11-million/README.md) for API limits.
 - [Model provenance](assets/README.md) records the original impeller, its
   reproducible build and current licensing status.
 - [Release notes and verification](docs/release.md) tracks limitations,

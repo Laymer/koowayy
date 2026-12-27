@@ -2,14 +2,14 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { distribution, login, summarize } from './benchmark-client.mjs';
-import { verifyFixture } from './fixture.mjs';
+import { navigationWashers, verifyFixture, verifyMillionTiles } from './fixture.mjs';
 
 const origin = new URL(process.argv[2]);
 const fixture = process.env.BENCH_FIXTURE;
 const runs = Number(process.env.BENCH_RUNS);
 const warmup = Number(process.env.BENCH_WARMUP);
 const viewers = Number(process.env.BENCH_VIEWERS);
-assert(['station', 'stress'].includes(fixture), 'Set BENCH_FIXTURE to station or stress');
+const washers = navigationWashers(fixture);
 assert(Number.isSafeInteger(runs) && runs >= 1, 'Invalid BENCH_RUNS');
 assert(process.env.BENCH_WARMUP?.trim() && Number.isSafeInteger(warmup) && warmup >= 0, 'Invalid BENCH_WARMUP');
 assert([1, 20].includes(viewers), 'Set BENCH_VIEWERS to 1 or 20');
@@ -30,6 +30,7 @@ async function navigate(request, capture) {
   const path = 'plants/' + plant.id;
   const roots = await get('assemblies', path + '/assemblies');
   assert.equal(roots.reduce((n, a) => n + a.descendantPartCount, 0), plant.partCount);
+  if (fixture === 'stress-million') verifyMillionTiles(roots);
   const manifest = await get('manifest', path + '/scene');
   assert.equal(manifest.plantId, plant.id);
   assert.equal(manifest.sceneRevision, plant.sceneRevision);
@@ -52,7 +53,7 @@ async function navigate(request, capture) {
   assert(definition, 'Missing washer definition');
   const occurrences = 'catalogue/definitions/' + definition.id + '/instances?page=';
   const first = await get('firstPage', occurrences + '0');
-  assert.equal(first.totalElements, fixture === 'stress' ? 40000 : 3632);
+  assert.equal(first.totalElements, washers);
   assert.equal(first.page, 0);
   assert.equal(first.items.length, first.size);
   const lastPage = Math.ceil(first.totalElements / first.size) - 1;

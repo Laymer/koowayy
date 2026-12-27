@@ -1,0 +1,525 @@
+{
+  "commit": "835bfcd4462d0646018191baf74b6187e78a32f2",
+  "started_utc": "2026-12-27T07:50:55.608623+00:00",
+  "roots": {
+    "Planning Time": 0.09,
+    "Execution Time": 0.071,
+    "Plan": {
+      "Node Type": "Sort",
+      "Plan Rows": 120,
+      "Actual Rows": 100.0,
+      "Actual Loops": 1,
+      "Sort Method": "quicksort",
+      "Sort Space Used": 28,
+      "Sort Space Type": "Memory",
+      "Shared Hit Blocks": 10,
+      "Shared Read Blocks": 2,
+      "Shared Dirtied Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0,
+      "Plans": [
+        {
+          "Node Type": "Index Only Scan",
+          "Relation Name": "assembly",
+          "Index Name": "assembly_children",
+          "Index Searches": 1,
+          "Plan Rows": 120,
+          "Actual Rows": 100.0,
+          "Actual Loops": 1,
+          "Heap Fetches": 0,
+          "Shared Hit Blocks": 4,
+          "Shared Read Blocks": 2,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        }
+      ]
+    }
+  },
+  "hierarchy": {
+    "Planning Time": 0.212,
+    "Execution Time": 4.148,
+    "Plan": {
+      "Node Type": "Sort",
+      "Plan Rows": 41,
+      "Actual Rows": 1026.0,
+      "Actual Loops": 1,
+      "Sort Method": "quicksort",
+      "Sort Space Used": 169,
+      "Sort Space Type": "Memory",
+      "Shared Hit Blocks": 3188,
+      "Shared Read Blocks": 72,
+      "Shared Dirtied Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0,
+      "Plans": [
+        {
+          "Node Type": "Recursive Union",
+          "Plan Rows": 41,
+          "Actual Rows": 1026.0,
+          "Actual Loops": 1,
+          "Shared Hit Blocks": 3188,
+          "Shared Read Blocks": 72,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Plans": [
+            {
+              "Node Type": "Index Scan",
+              "Relation Name": "assembly",
+              "Index Name": "assembly_plant_id_id_key",
+              "Index Searches": 1,
+              "Plan Rows": 1,
+              "Actual Rows": 1.0,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 2,
+              "Shared Read Blocks": 2,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            },
+            {
+              "Node Type": "Nested Loop",
+              "Join Type": "Inner",
+              "Plan Rows": 4,
+              "Actual Rows": 205.0,
+              "Actual Loops": 5,
+              "Shared Hit Blocks": 3186,
+              "Shared Read Blocks": 70,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0,
+              "Plans": [
+                {
+                  "Node Type": "WorkTable Scan",
+                  "Plan Rows": 10,
+                  "Actual Rows": 205.2,
+                  "Actual Loops": 5,
+                  "Shared Hit Blocks": 0,
+                  "Shared Read Blocks": 0,
+                  "Shared Dirtied Blocks": 0,
+                  "Shared Written Blocks": 0,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0
+                },
+                {
+                  "Node Type": "Index Scan",
+                  "Relation Name": "assembly",
+                  "Index Name": "assembly_children",
+                  "Index Searches": 1026,
+                  "Plan Rows": 4,
+                  "Actual Rows": 1.0,
+                  "Actual Loops": 1026,
+                  "Shared Hit Blocks": 3186,
+                  "Shared Read Blocks": 70,
+                  "Shared Dirtied Blocks": 0,
+                  "Shared Written Blocks": 0,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Node Type": "CTE Scan",
+          "Plan Rows": 41,
+          "Actual Rows": 1026.0,
+          "Actual Loops": 1,
+          "Shared Hit Blocks": 3188,
+          "Shared Read Blocks": 72,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        }
+      ]
+    }
+  },
+  "parts": {
+    "Planning Time": 0.374,
+    "Execution Time": 27.499,
+    "Plan": {
+      "Node Type": "Sort",
+      "Plan Rows": 25890,
+      "Actual Rows": 10000.0,
+      "Actual Loops": 1,
+      "Sort Method": "quicksort",
+      "Sort Space Used": 2103,
+      "Sort Space Type": "Memory",
+      "Shared Hit Blocks": 1723,
+      "Shared Read Blocks": 1724,
+      "Shared Dirtied Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0,
+      "Plans": [
+        {
+          "Node Type": "Bitmap Heap Scan",
+          "Relation Name": "part_instance",
+          "Plan Rows": 25890,
+          "Actual Rows": 10000.0,
+          "Actual Loops": 1,
+          "Shared Hit Blocks": 1720,
+          "Shared Read Blocks": 1724,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Exact Heap Blocks": 233,
+          "Lossy Heap Blocks": 0,
+          "Plans": [
+            {
+              "Node Type": "Bitmap Index Scan",
+              "Index Name": "part_instance_assembly",
+              "Index Searches": 944,
+              "Plan Rows": 25890,
+              "Actual Rows": 10000.0,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 1719,
+              "Shared Read Blocks": 1492,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "assemblies": {
+    "Planning Time": 0.174,
+    "Execution Time": 3.267,
+    "Plan": {
+      "Node Type": "Sort",
+      "Plan Rows": 1026,
+      "Actual Rows": 1026.0,
+      "Actual Loops": 1,
+      "Sort Method": "quicksort",
+      "Sort Space Used": 421,
+      "Sort Space Type": "Memory",
+      "Shared Hit Blocks": 2353,
+      "Shared Read Blocks": 732,
+      "Shared Dirtied Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0,
+      "Plans": [
+        {
+          "Node Type": "Index Scan",
+          "Relation Name": "assembly",
+          "Index Name": "assembly_plant_id_id_key",
+          "Index Searches": 671,
+          "Plan Rows": 1026,
+          "Actual Rows": 1026.0,
+          "Actual Loops": 1,
+          "Shared Hit Blocks": 2353,
+          "Shared Read Blocks": 732,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        }
+      ]
+    }
+  },
+  "database": {
+    "server_version_num": "190000",
+    "block_bytes": "8192",
+    "work_mem": "4MB",
+    "revision": 1,
+    "ids": 1026
+  },
+  "apiRoots": {
+    "Planning Time": 0.501,
+    "Execution Time": 535.321,
+    "Plan": {
+      "Node Type": "Sort",
+      "Plan Rows": 120,
+      "Actual Rows": 100.0,
+      "Actual Loops": 1,
+      "Sort Method": "quicksort",
+      "Sort Space Used": 58,
+      "Sort Space Type": "Memory",
+      "Shared Hit Blocks": 318323,
+      "Shared Read Blocks": 13188,
+      "Shared Dirtied Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Temp Read Blocks": 6582,
+      "Temp Written Blocks": 7108,
+      "Plans": [
+        {
+          "Node Type": "Index Scan",
+          "Relation Name": "assembly",
+          "Index Name": "assembly_children",
+          "Index Searches": 1,
+          "Plan Rows": 120,
+          "Actual Rows": 100.0,
+          "Actual Loops": 1,
+          "Shared Hit Blocks": 9,
+          "Shared Read Blocks": 96,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        },
+        {
+          "Node Type": "Recursive Union",
+          "Plan Rows": 45520,
+          "Actual Rows": 102600.0,
+          "Actual Loops": 1,
+          "Shared Hit Blocks": 307146,
+          "Shared Read Blocks": 777,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Plans": [
+            {
+              "Node Type": "CTE Scan",
+              "Plan Rows": 120,
+              "Actual Rows": 100.0,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 5,
+              "Shared Read Blocks": 96,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            },
+            {
+              "Node Type": "Nested Loop",
+              "Join Type": "Inner",
+              "Plan Rows": 4540,
+              "Actual Rows": 20500.0,
+              "Actual Loops": 5,
+              "Shared Hit Blocks": 307141,
+              "Shared Read Blocks": 681,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0,
+              "Plans": [
+                {
+                  "Node Type": "WorkTable Scan",
+                  "Plan Rows": 1200,
+                  "Actual Rows": 20520.0,
+                  "Actual Loops": 5,
+                  "Shared Hit Blocks": 0,
+                  "Shared Read Blocks": 0,
+                  "Shared Dirtied Blocks": 0,
+                  "Shared Written Blocks": 0,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0
+                },
+                {
+                  "Node Type": "Index Only Scan",
+                  "Relation Name": "assembly",
+                  "Index Name": "assembly_children",
+                  "Index Searches": 102600,
+                  "Plan Rows": 4,
+                  "Actual Rows": 1.0,
+                  "Actual Loops": 102600,
+                  "Heap Fetches": 0,
+                  "Shared Hit Blocks": 307141,
+                  "Shared Read Blocks": 681,
+                  "Shared Dirtied Blocks": 0,
+                  "Shared Written Blocks": 0,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Node Type": "Hash Join",
+          "Join Type": "Inner",
+          "Plan Rows": 120,
+          "Actual Rows": 100.0,
+          "Actual Loops": 1,
+          "Shared Hit Blocks": 318317,
+          "Shared Read Blocks": 13188,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Temp Read Blocks": 6582,
+          "Temp Written Blocks": 7108,
+          "Plans": [
+            {
+              "Node Type": "CTE Scan",
+              "Plan Rows": 120,
+              "Actual Rows": 100.0,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 4,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            },
+            {
+              "Node Type": "Hash",
+              "Plan Rows": 200,
+              "Actual Rows": 100.0,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 317991,
+              "Shared Read Blocks": 13188,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Temp Read Blocks": 6582,
+              "Temp Written Blocks": 7108,
+              "Hash Batches": 1,
+              "Peak Memory Usage": 14,
+              "Plans": [
+                {
+                  "Node Type": "Subquery Scan",
+                  "Plan Rows": 200,
+                  "Actual Rows": 100.0,
+                  "Actual Loops": 1,
+                  "Shared Hit Blocks": 317991,
+                  "Shared Read Blocks": 13188,
+                  "Shared Dirtied Blocks": 0,
+                  "Shared Written Blocks": 0,
+                  "Temp Read Blocks": 6582,
+                  "Temp Written Blocks": 7108,
+                  "Plans": [
+                    {
+                      "Node Type": "Aggregate",
+                      "Strategy": "Hashed",
+                      "Plan Rows": 200,
+                      "Actual Rows": 100.0,
+                      "Actual Loops": 1,
+                      "Shared Hit Blocks": 317991,
+                      "Shared Read Blocks": 13188,
+                      "Shared Dirtied Blocks": 0,
+                      "Shared Written Blocks": 0,
+                      "Temp Read Blocks": 6582,
+                      "Temp Written Blocks": 7108,
+                      "Peak Memory Usage": 32,
+                      "Plans": [
+                        {
+                          "Node Type": "Hash Join",
+                          "Join Type": "Left",
+                          "Plan Rows": 1148944,
+                          "Actual Rows": 1002600.0,
+                          "Actual Loops": 1,
+                          "Shared Hit Blocks": 317991,
+                          "Shared Read Blocks": 13188,
+                          "Shared Dirtied Blocks": 0,
+                          "Shared Written Blocks": 0,
+                          "Temp Read Blocks": 6582,
+                          "Temp Written Blocks": 7108,
+                          "Plans": [
+                            {
+                              "Node Type": "CTE Scan",
+                              "Plan Rows": 45520,
+                              "Actual Rows": 102600.0,
+                              "Actual Loops": 1,
+                              "Shared Hit Blocks": 307146,
+                              "Shared Read Blocks": 777,
+                              "Shared Dirtied Blocks": 0,
+                              "Shared Written Blocks": 0,
+                              "Temp Read Blocks": 0,
+                              "Temp Written Blocks": 526
+                            },
+                            {
+                              "Node Type": "Hash",
+                              "Plan Rows": 1000000,
+                              "Actual Rows": 1000000.0,
+                              "Actual Loops": 1,
+                              "Shared Hit Blocks": 10845,
+                              "Shared Read Blocks": 12411,
+                              "Shared Dirtied Blocks": 0,
+                              "Shared Written Blocks": 0,
+                              "Temp Read Blocks": 0,
+                              "Temp Written Blocks": 5949,
+                              "Hash Batches": 16,
+                              "Peak Memory Usage": 4881,
+                              "Plans": [
+                                {
+                                  "Node Type": "Seq Scan",
+                                  "Relation Name": "part_instance",
+                                  "Plan Rows": 1000000,
+                                  "Actual Rows": 1000000.0,
+                                  "Actual Loops": 1,
+                                  "Rows Removed by Filter": 0,
+                                  "Shared Hit Blocks": 10845,
+                                  "Shared Read Blocks": 12411,
+                                  "Shared Dirtied Blocks": 0,
+                                  "Shared Written Blocks": 0,
+                                  "Temp Read Blocks": 0,
+                                  "Temp Written Blocks": 0
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "Node Type": "Aggregate",
+              "Strategy": "Plain",
+              "Plan Rows": 1,
+              "Actual Rows": 1.0,
+              "Actual Loops": 100,
+              "Shared Hit Blocks": 322,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0,
+              "Plans": [
+                {
+                  "Node Type": "Index Only Scan",
+                  "Relation Name": "assembly",
+                  "Index Name": "assembly_children",
+                  "Index Searches": 100,
+                  "Plan Rows": 4,
+                  "Actual Rows": 25.0,
+                  "Actual Loops": 100,
+                  "Heap Fetches": 0,
+                  "Shared Hit Blocks": 322,
+                  "Shared Read Blocks": 0,
+                  "Shared Dirtied Blocks": 0,
+                  "Shared Written Blocks": 0,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "apiPart": {
+    "Planning Time": 0.109,
+    "Execution Time": 0.04,
+    "Plan": {
+      "Node Type": "Index Scan",
+      "Relation Name": "part_instance",
+      "Index Name": "part_instance_plant_id_id_key",
+      "Index Searches": 1,
+      "Plan Rows": 1,
+      "Actual Rows": 1.0,
+      "Actual Loops": 1,
+      "Shared Hit Blocks": 2,
+      "Shared Read Blocks": 2,
+      "Shared Dirtied Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0
+    }
+  }
+}
