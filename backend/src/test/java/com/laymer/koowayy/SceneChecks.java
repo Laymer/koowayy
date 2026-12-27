@@ -70,6 +70,9 @@ record SceneChecks(URI api, ObjectMapper json, HttpClient browser) {
     get(batch + revision + missing, 404);
     get(batch + revision + member + missing, 404);
     get(batch + (revision + 1) + missing, 409);
+    // A cached successful batch never satisfies a request for another revision.
+    get(batch + (revision + 1) + member, 409);
+    assertThat(get(batch + revision + member, 200)).isEqualTo(single);
     assertThat(chunk.get("plantId")).isEqualTo(plant.get("id"));
     assertThat(chunk.get("sceneRevision").asLong()).isEqualTo(revision);
     assertThat(chunk.get("chunk")).isEqualTo(descriptor);

@@ -27,7 +27,7 @@ class SceneQueries {
 
   private record ChunkKey(UUID plant, Publication current, UUID chunk, long revision) {}
 
-  private record BatchKey(UUID plant, Publication current, List<UUID> chunks) {}
+  private record BatchKey(UUID plant, Publication current, List<UUID> chunks, long revision) {}
 
   // All facilities share a 32 MiB LRU cache for compressed manifests and chunks.
   private final CompressedAnswers answers = new CompressedAnswers(32L << 20);
@@ -53,11 +53,7 @@ class SceneQueries {
 
   /** A batch belongs to one publication. Changing the requested order changes the answer. */
   byte[] chunks(UUID plant, List<UUID> chunks, long revision) {
-    var publication = current(plant);
-    if (publication.revision() != revision) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT);
-    }
-    var key = new BatchKey(plant, publication, List.copyOf(chunks));
+    var key = new BatchKey(plant, current(plant), List.copyOf(chunks), revision);
     return answers.get(key, () -> readBatch(key));
   }
 
@@ -68,15 +64,16 @@ class SceneQueries {
             """
             SELECT p.scene_revision, c.id, c.payload FROM plant p
             LEFT JOIN scene_chunk c ON c.plant_id = p.id AND c.scene_revision = p.scene_revision
-                AND c.id IN (:chunks)
+                AND c.id IN (:chunks) AND c.scene_revision = :revision
             WHERE p.id = :plant
             """)
         .param("chunks", key.chunks())
         .param("plant", key.plant())
+        .param("revision", key.revision())
         .query(rows -> {
           var found = new HashMap<UUID, JsonNode>();
           while (rows.next()) {
-            if (rows.getLong("scene_revision") != key.current().revision()) {
+            if (rows.getLong("scene_revision") != key.revision()) {
               throw new ResponseStatusException(HttpStatus.CONFLICT);
             }
             UUID id = rows.getObject("id", UUID.class);
