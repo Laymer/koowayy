@@ -72,6 +72,21 @@ At most four requests run at the same time, the largest and most central assembl
 stop when the camera turns away. Parts that are not needed stay in memory up to 25,000 parts. Above
 that, those that were unused for the longest time are removed.
 
+## Power grid and data centre
+
+`energy/energy-network.ts` continues the export lines of a generating facility. It starts where the
+paths in the manifest's `energyFlow` end, so a facility without them has no network. `PowerGrid`
+builds the switching station and the towns, `DataCentre` ten computer halls. Both consist of
+instanced boxes and cylinders, with one draw call per shape and material.
+
+- They are illustrative and not part of the facility. They have no part data, cannot be picked and do
+  not count as loaded parts. Diagnostics includes their memory.
+- `PowerLine` moves markers along the conductors. Their size grows with the power on that line.
+  `Lamps` lights windows and racks in proportion to the supply. Fans turn with the data centre's load.
+- Shadows cover the facility only. A larger shadow area would blur them.
+- `features/explorer/energy-balance.ts` calculates the power without any 3D code. The plant's panel
+  emits every step of its clock (`advanced`), so all three sites always show the same moment.
+
 ## Performance
 
 - **Drawing:** `combined-mesh.ts` draws all parts of a chunk with one command, and `box-mesh.ts` the

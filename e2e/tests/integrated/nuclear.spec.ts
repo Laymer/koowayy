@@ -250,7 +250,7 @@ test('generation drives the grid, ramps down and resets on a facility switch', a
   const scene = () =>
     page.screenshot({
       clip,
-      style: 'kw-energy-flow,.toolbar,.tooltip,.status {visibility:hidden!important}',
+      style: 'kw-energy-flow,kw-energy-network,.toolbar,.tooltip,.status {visibility:hidden!important}',
     });
   await page.waitForLoadState('networkidle');
   const offline = await scene();
@@ -294,4 +294,36 @@ test('generation drives the grid, ramps down and resets on a facility switch', a
   await expect(power).not.toBeChecked();
   await expand.click();
   await expect(energy).toHaveText('0.0000 GWh');
+});
+
+test('energy flows from the plant through the grid to the data centre', async ({ page }) => {
+  const nuclear = await openDeployment(page, 'nuclear');
+  await page.goto(nuclear.path);
+  await expect(settled(page)).toBeVisible({ timeout: 30_000 });
+  const network = page.getByRole('region', { name: 'Energy network' });
+  const control = (name: string) => network.getByRole('switch', { name, exact: true });
+  const power = async (id: string) => parseFloat(await network.getByTestId(id).innerText());
+  await expect(control('Nuclear plant')).not.toBeChecked();
+  await expect(network.getByTestId('data-centre-power')).toContainText('0.00');
+
+  await control('Nuclear plant').click();
+  const plantPanel = page.getByRole('region', { name: 'Energy flow simulation' });
+  await expect(plantPanel.getByRole('switch', { name: 'Power generation' })).toBeChecked();
+  await expect(network.getByTestId('plant-power')).toContainText('20.00', { timeout: 15_000 });
+  await expect.poll(() => power('data-centre-power')).toBeGreaterThan(4);
+  await expect(network.getByTestId('grid-losses')).toContainText('0.60');
+
+  await control('Data centre').click();
+  await expect(network.getByTestId('data-centre-power')).toContainText('0.00', { timeout: 15_000 });
+  await expect(network.getByTestId('region-power')).toContainText('19.40');
+
+  await control('Power grid').click();
+  await expect(control('Nuclear plant')).not.toBeChecked();
+  await expect(network.getByTestId('region-power')).toContainText('0.00', { timeout: 15_000 });
+  await expect(network).toContainText('Disconnected');
+
+  const station = await openDeployment(page, 'station');
+  await page.goto(station.path);
+  await expect(settled(page)).toBeVisible({ timeout: 30_000 });
+  await expect(network).toHaveCount(0);
 });

@@ -47,6 +47,22 @@ Leaving the explorer resets it. All controls run locally and represent an illust
 [See the compact controls on a phone](guide/matra-narrow.png). Use two fingers to zoom in
 on one of the ten generating units.
 
+### Follow the energy to the data centre
+
+The strip below the 3D view shows the fictional network from left to right: the plant, the power grid
+and a data centre. Its first switch starts the plant and moves the camera back until everything is
+visible. **Whole network**, **Plant**, **Grid** and **Data centre** move the camera to each site.
+
+- The plant's output always equals the line losses, the data centre and the towns together. Losses
+  grow with the square of the power and reach 0.60 GW at 20 GW.
+- Switch the data centre off and the towns receive its share. More of their windows light up.
+- **Workload** changes how much the data centre consumes, from 1.5 GW when idle to about 5 GW. One
+  sixth of it is for cooling.
+- Switching the grid off ramps the plant down, because it has nowhere to send its power. Starting the
+  plant connects the grid again.
+
+![The plant supplies the grid, the towns and the data centre](guide/energy-network.png)
+
 ## Find an assembly
 
 The list on the left contains the systems and their assemblies. The arrow opens a level, a click on

@@ -50,7 +50,21 @@
 </div>
 
 @for (configuration of generation(); track configuration) {
-  <kw-energy-flow [generation]="configuration" (fractionChange)="viewer()?.setEnergyFlow($event)" />
+  <kw-energy-flow
+    #plant
+    [generation]="configuration"
+    (fractionChange)="viewer()?.setEnergyFlow($event)"
+    (advanced)="network.advance($event)"
+  />
+  <kw-energy-network
+    #network
+    [generation]="configuration"
+    [plantOn]="plant.enabled()"
+    [plantPhase]="plant.phase()"
+    (plantToggle)="plant.toggle()"
+    (flowChange)="viewer()?.setNetworkFlow($event)"
+    (siteShown)="viewer()?.showSite($event)"
+  />
 }
 
 @if (contextLost()) {

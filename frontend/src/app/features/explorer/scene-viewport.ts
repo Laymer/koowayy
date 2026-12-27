@@ -21,13 +21,14 @@ import { RequestError } from '../../shared/request-error/request-error';
 import { RenderDiagnostics } from './render-diagnostics';
 import { FacilityViewers } from './facility-viewers';
 import { EnergyFlow, hasGeneration } from './energy-flow';
+import { EnergyNetworkPanel } from './energy-network-panel';
 
 const LOADING: SceneStatus = { phase: 'loading', loadedParts: 0, totalParts: 0, failedParts: 0 };
 
 /** 3D view of a facility with its tooltip, camera buttons and loading state. */
 @Component({
   selector: 'kw-scene-viewport',
-  imports: [EnergyFlow, FailureProbability, RenderDiagnostics, RequestError],
+  imports: [EnergyFlow, EnergyNetworkPanel, FailureProbability, RenderDiagnostics, RequestError],
   templateUrl: './scene-viewport.html',
   styleUrl: './scene-viewport.css',
   host: { '(document:keydown)': 'onKeydown($event)' },

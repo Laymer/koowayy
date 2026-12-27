@@ -1,3 +1,4 @@
+import type { GenerationTick } from './energy-balance';
 import { Component, computed, input, OnDestroy, output, signal } from '@angular/core';
 
 export interface Generation {
@@ -43,15 +44,17 @@ export function advanceGeneration(from: number, on: boolean, elapsedMs: number) 
 export class EnergyFlow implements OnDestroy {
   readonly generation = input.required<Generation>();
   readonly fractionChange = output<number>();
+  /** Every step of the simulation, so that whatever the plant supplies uses the same clock. */
+  readonly advanced = output<GenerationTick>();
 
-  protected readonly enabled = signal(false);
+  readonly enabled = signal(false);
   protected readonly collapsed = signal(matchMedia('(width < 90rem), (height < 60rem)').matches);
   protected readonly fraction = signal(0);
   protected readonly energy = signal(0);
   protected readonly capacity = computed(
     () => this.generation().unitCount * this.generation().netPowerPerUnitGw,
   );
-  protected readonly phase = computed(() =>
+  readonly phase = computed(() =>
     this.enabled()
       ? this.fraction() === 1
         ? 'Generating'
@@ -71,7 +74,7 @@ export class EnergyFlow implements OnDestroy {
   private lastTick = 0;
   private timer?: ReturnType<typeof setInterval>;
 
-  protected toggle(): void {
+  toggle(): void {
     const now = performance.now();
     if (this.timer !== undefined) this.update(now);
     this.enabled.update((value) => !value);
@@ -82,17 +85,15 @@ export class EnergyFlow implements OnDestroy {
   }
 
   private update(now: number): void {
-    const { fraction, fullPowerHours } = advanceGeneration(
-      this.fraction(),
-      this.enabled(),
-      now - this.lastTick,
-    );
+    const tick = { from: this.fraction(), on: this.enabled(), elapsedMs: now - this.lastTick };
+    const { fraction, fullPowerHours } = advanceGeneration(tick.from, tick.on, tick.elapsedMs);
     this.lastTick = now;
     this.energy.update((value) => value + this.capacity() * fullPowerHours);
     if (fraction !== this.fraction()) {
       this.fraction.set(fraction);
       this.fractionChange.emit(fraction);
     }
+    this.advanced.emit(tick);
     if (!this.enabled() && fraction === 0) this.stop();
   }
 

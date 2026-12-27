@@ -210,6 +210,47 @@ describe('SceneViewer', () => {
     expect(trails[0]?.parent).toBeNull();
   });
 
+  it('shows the grid and the data centre beside a generating facility only', async () => {
+    const m = jointManifest(PLANT);
+    const energyFlow = {
+      paths: [
+        [
+          [0, 0, 0],
+          [50, 18, 0],
+        ],
+      ],
+    };
+    const { viewer } = setup({
+      manifest: () => ({
+        ...m,
+        rootAssemblies: m.rootAssemblies.map((a) => ({ ...a, properties: { energyFlow } })),
+      }),
+    });
+    const { engine } = internals(viewer);
+    const { rig } = engine;
+    const objects = engine.content.children.length;
+    await viewer.load();
+    const plantBytes = viewer.diagnostics.gpuBytes;
+    viewer.setNetworkFlow({ exported: 1, region: 0.7, dataCentre: 0.25, dataCentreLoad: 1 });
+    viewer.showSite('dataCentre');
+    expect(rig.controls.target.x).toBeGreaterThan(250);
+    const near = rig.controls.getDistance();
+    viewer.showSite('system');
+    expect(rig.controls.getDistance()).toBeGreaterThan(near);
+    viewer.showSite('plant');
+    expect(rig.controls.target.x).toBeLessThan(50);
+    expect(plantBytes).toBeGreaterThan(0);
+    viewer.destroy();
+    expect(engine.content.children.length).toBeLessThanOrEqual(objects);
+
+    const plain = setup();
+    await plain.viewer.load();
+    const before = internals(plain.viewer).engine.rig.controls.target.clone();
+    plain.viewer.showSite('grid');
+    expect(internals(plain.viewer).engine.rig.controls.target).toEqual(before);
+    plain.viewer.destroy();
+  });
+
   it('loads all 35 parts of the joint', async () => {
     const { viewer, statuses } = setup();
     await viewer.load();

@@ -140,6 +140,7 @@ small {
 @container (width < 41rem) {
   :host {
     top: 3.25rem;
-    max-height: calc(100% - 4rem);
+    /* Leaves room for the network below. */
+    max-height: calc(100% - 15rem);
   }
 }
