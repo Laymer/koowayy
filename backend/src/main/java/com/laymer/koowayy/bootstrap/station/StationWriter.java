@@ -64,6 +64,10 @@ public final class StationWriter {
       offset += hierarchy(jdbc, block, offset);
       place(jdbc, block);
     }
+    // Autovacuum cannot see the new rows until commit. Give subtree lookups
+    // current cardinalities before reading each tile in this transaction.
+    jdbc.sql("ANALYZE assembly (plant_id, parent_assembly_id)").update();
+    jdbc.sql("ANALYZE part_instance (plant_id, parent_assembly_id)").update();
     int expected = hall.roots * StressStation.PARTS_PER_ROOT;
     publish(jdbc, expected, offset);
     LoggerFactory.getLogger(StationWriter.class)

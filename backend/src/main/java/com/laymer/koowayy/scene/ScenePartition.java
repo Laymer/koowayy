@@ -48,25 +48,12 @@ final class ScenePartition {
     return List.copyOf(chunks);
   }
 
-  Manifest manifest(List<Assembly> roots, Bounds bounds, Camera camera) {
-    var descriptors = new ArrayList<Descriptor>();
-    var proxies = new ArrayList<Proxy>();
-    for (var root : roots) {
-      proxies.add(proxy(root));
-      descriptors.addAll(group(root, roots.size() == 1 && root.descendantPartCount() <= CAPACITY));
-    }
-    return new Manifest(
-        plant,
-        revision,
-        bounds,
-        camera,
-        roots,
-        proxies,
-        descriptors,
-        usedMaterials(proxies, List.of()));
+  List<Descriptor> rootChunks(Assembly root, boolean singleRoot) {
+    // L3 embeds all detail only when the whole plant fits in one root.
+    return group(root, singleRoot && root.descendantPartCount() <= CAPACITY);
   }
 
-  private Proxy proxy(Assembly assembly) {
+  Proxy proxy(Assembly assembly) {
     Assembly node = assembly;
     while (!direct.containsKey(node.id())) node = children.get(node.id()).getFirst();
     var definition = catalogue.get(direct.get(node.id()).getFirst().definitionId());
