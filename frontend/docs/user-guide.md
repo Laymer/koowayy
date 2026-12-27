@@ -1,7 +1,8 @@
 # User guide
 
-The [walkthrough](guide/walkthrough.webm) shows all steps in about half a minute, without sound. Your
-browser can play the file. All facilities, sizes and failure probabilities in koowayy are invented.
+The [walkthrough](guide/walkthrough.webm) shows how to inspect Kőris District Heating Station
+in about half a minute, without sound. All facilities, sizes and failure probabilities in
+koowayy are invented.
 
 ## Sign in
 
@@ -40,6 +41,11 @@ Reduced motion keeps the paths still.
 **Net output** takes four seconds to reach 20 GW from zero. Switching off brings it back to zero.
 **Session energy** in GWh includes both ramps. Collapsing the panel keeps the simulation running.
 Leaving the explorer resets it. All controls run locally and represent an illustrative animation.
+
+![Mátra at 20 GW with the ten generators feeding the grid](guide/matra-generation.png)
+
+[See the compact controls on a phone](guide/matra-narrow.png). Use two fingers to zoom in
+on one of the ten generating units.
 
 ## Find an assembly
 
