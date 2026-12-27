@@ -181,7 +181,15 @@ async function prepare(context, page) {
       : await facilityRoute(get, api, plant, roots);
   const storageState = await context.storageState();
   await page.close();
-  return { storageState, plant, route };
+  // The combined viewer publishes both inventories under the station's identity.
+  const combined = fixture === 'demo' && plant.code !== 'KDH-001';
+  const owner = combined ? plants.find((p) => p.code === 'MNP-001') : plant;
+  const publication = {
+    plantId: owner.id,
+    revision: owner.sceneRevision,
+    cityRevision: combined ? plants.find((p) => p.code === 'HBC-001').sceneRevision : null,
+  };
+  return { storageState, plant, route, publication };
 }
 
 async function facilityRoute(get, api, plant, roots) {
@@ -402,7 +410,7 @@ async function showOverview(page) {
   await settled(page);
 }
 
-async function readMemory(page, cdp) {
+async function readMemory(page, cdp, publication) {
   const diagnostics = page.getByRole('button', { name: 'Diagnostics' });
   await diagnostics.click();
   const rows = page.locator('kw-render-diagnostics dl > div');
@@ -430,7 +438,7 @@ async function readMemory(page, cdp) {
     parts,
     chunks,
     ...(settings.repeats === 100
-      ? { residentSha256: await residentDigest(cdp, parts, chunks) }
+      ? { residentSha256: await residentDigest(cdp, parts, chunks, publication) }
       : {}),
     heapMiB: usedSize / 2 ** 20,
     // Array buffers and external strings, which the heap size excludes. Null in older browsers.
@@ -441,7 +449,7 @@ async function readMemory(page, cdp) {
 }
 
 /** One run in a new browser context, so without anything cached. */
-async function measure(browser, { storageState, plant, route }) {
+async function measure(browser, { storageState, plant, route, publication }) {
   const context = await browser.newContext({ baseURL, storageState, viewport: VIEWPORT });
   await context.addInitScript(observe);
   const page = await context.newPage();
@@ -502,7 +510,7 @@ async function measure(browser, { storageState, plant, route }) {
       wheelsPerSecond: zoomed.wheelsPerSecond,
       zoomFrames: zoomed.frames.length,
       hovers: hovered.latencies.length,
-      ...(await readMemory(page, cdp)),
+      ...(await readMemory(page, cdp, publication)),
     });
   }
   // Again, because the browser can replace a graphics process that failed.

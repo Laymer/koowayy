@@ -5,13 +5,13 @@ import { createHash } from 'node:crypto';
 
 // Runs in the page on an array of live Sets. The target is SceneStreamer.resident.
 // Only use own data properties so unrelated objects cannot run application getters.
-export function residentIds(parts, chunks) {
+export function residentIds(parts, chunks, publication) {
   function field(item, name) {
     if (item === null || typeof item !== 'object') return undefined;
     return Object.getOwnPropertyDescriptor(item, name)?.value;
   }
   const matches = [];
-  for (const collection of this) {
+  collections: for (const collection of this) {
     const ids = [];
     let count = 0;
     let values;
@@ -23,17 +23,31 @@ export function residentIds(parts, chunks) {
     }
     for (const group of values) {
       const descriptors = field(group, 'chunks');
+      const views = field(group, 'views');
       if (
         field(group, 'state') !== 'loaded' ||
         field(group, 'request') !== null ||
         !Array.isArray(descriptors) ||
-        !descriptors.length
-      ) {
-        ids.length = 0;
-        break;
-      }
-      for (const descriptor of descriptors) {
-        ids.push(field(descriptor, 'id'));
+        !descriptors.length ||
+        !Array.isArray(views) ||
+        views.length !== descriptors.length
+      )
+        continue collections;
+      for (const [index, descriptor] of descriptors.entries()) {
+        const view = views[index];
+        const data = field(view, 'chunk');
+        const id = field(descriptor, 'id');
+        if (
+          field(view, 'failedParts') !== 0 ||
+          field(data, 'plantId') !== publication.plantId ||
+          field(data, 'sceneRevision') !== publication.revision ||
+          field(field(data, 'chunk'), 'id') !== id ||
+          (typeof id === 'string' &&
+            id.startsWith('city/') &&
+            !id.startsWith('city/' + publication.cityRevision + '/'))
+        )
+          continue collections;
+        ids.push(id);
         count += field(descriptor, 'instanceCount');
       }
     }
@@ -48,7 +62,7 @@ export function residentIds(parts, chunks) {
   return ids.sort();
 }
 
-export async function residentDigest(cdp, parts, chunks) {
+export async function residentDigest(cdp, parts, chunks, publication) {
   const objectGroup = 'resident-checkpoint';
   try {
     const { result } = await cdp.send('Runtime.evaluate', {
@@ -62,7 +76,7 @@ export async function residentDigest(cdp, parts, chunks) {
     const reply = await cdp.send('Runtime.callFunctionOn', {
       objectId: objects.objectId,
       functionDeclaration: residentIds.toString(),
-      arguments: [{ value: parts }, { value: chunks }],
+      arguments: [{ value: parts }, { value: chunks }, { value: publication }],
       returnByValue: true,
       objectGroup,
     });
