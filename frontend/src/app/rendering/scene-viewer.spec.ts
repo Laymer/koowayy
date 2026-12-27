@@ -172,6 +172,35 @@ describe('SceneViewer', () => {
     vi.unstubAllGlobals();
   });
 
+  it('clears live traces on detach and removes the metadata on destruction', async () => {
+    const m = jointManifest(PLANT);
+    const energyFlow = {
+      paths: [
+        [
+          [0, 0, 0],
+          [1, 0, 0],
+        ],
+      ],
+    };
+    const { viewer, draw } = setup({
+      manifest: () => ({
+        ...m,
+        rootAssemblies: m.rootAssemblies.map((a) => ({ ...a, properties: { energyFlow } })),
+      }),
+    });
+    await viewer.load();
+    expect(viewer.energyFlow).toEqual(energyFlow);
+    viewer.setEnergyFlow(1);
+    draw();
+    const trails = internals(viewer).engine.content.children.filter((c) => c.renderOrder === 11);
+    expect(trails[0]?.visible).toBe(true);
+    viewer.detach();
+    expect(trails[0]?.visible).toBe(false);
+    viewer.destroy();
+    expect(viewer.energyFlow).toBeNull();
+    expect(trails[0]?.parent).toBeNull();
+  });
+
   it('loads all 35 parts of the joint', async () => {
     const { viewer, statuses } = setup();
     await viewer.load();
