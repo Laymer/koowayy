@@ -52,6 +52,7 @@ update the renderer, dimension checks and this table together.
 | baseplate-v1 | Underside centre at O | bottom O −Y, top Y·thickness +Y |
 | support-bracket-v1 | Wall at X = 0, shelf surface at Y = 0 | wall O −X, shelf X·depth/2 +Y |
 | concrete-slab-v1 | Underside centre at O | bottom O −Y, top Y·thickness +Y |
+| shell-course-v1 | Bottom centre at O. A half course occupies Z ≤ 0 | bottom O −Y, top Y·height +Y |
 | railing-segment-v1 | Start at O | start O −X, end X·length +X |
 | stair-tread-v1 | Front edge centre at O, bars along Z, tread extends towards +X | front O −X |
 | ball-valve-body-v1 | Inlet at O, stem along +X | inlet O −Y, outlet Y·length +Y, stem (stemHeight,length/2,0) +X |
@@ -65,3 +66,12 @@ update the renderer, dimension checks and this table together.
 | exchanger-plate-v1 | Front lower edge centre at O | front Y·height/2 −X, back (thickness,height/2,0) +X |
 | exchanger-frame-v1 | Front lower edge centre at O | front Y·height/2 −X, back (thickness,height/2,0) +X |
 | pump-casing-v1 | Shaft along X, casing centred at (0,axisHeight,0). First suction hole towards +Y | suction (−suctionReach,axisHeight,0) −X, discharge Y·dischargeHeight +Y, shaft (casingWidth/2,axisHeight,0) +X |
+
+### Shell courses
+
+The outer diameter varies linearly between the bottom and top rims. The
+constant radial wall thickness must be less than both radii. Both ends are
+open, with solid rim faces. The sweep starts at +X and turns around +Y
+towards −Z. A 180° course has two closed cut faces pointing towards +Z.
+For the larger diameter D, the X extent is [−D/2, D/2] and the Z extent
+is [−D/2, 0] at 180° or [−D/2, D/2] at 360°. Height runs from 0 to heightMm.

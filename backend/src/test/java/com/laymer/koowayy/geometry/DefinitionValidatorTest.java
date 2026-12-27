@@ -41,6 +41,8 @@ class DefinitionValidatorTest {
     "pipe-elbow-v1, bendRadiusMm, 50",
     "pipe-tee-v1, branchOuterDiameterMm, 150",
     "pipe-reducer-v1, wallThicknessMm, 45",
+    "shell-course-v1, wallThicknessMm, 5000",
+    "shell-course-v1, bottomDiameterMm, 400",
     "pipe-support-v1, axisHeightMm, 65",
     "pipe-clamp-v1, boltHoleDiameterMm, 36",
     "steel-beam-v1, flangeThicknessMm, 100",
@@ -70,6 +72,17 @@ class DefinitionValidatorTest {
       assertThrows(
           IllegalArgumentException.class,
           () -> DefinitionValidator.checkDimensions(key, parameters));
+    }
+  }
+
+  @Test
+  void rejectsArbitraryShellSweeps() throws IOException {
+    try (var stream = getClass().getResourceAsStream("/geometry/shell-course-v1.schema.json")) {
+      var parameters = json.readTree(stream).get("examples").get(0).asObject();
+      parameters.put("sweepDegrees", 270);
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> DefinitionValidator.validateParameters("shell-course", 1, parameters));
     }
   }
 
