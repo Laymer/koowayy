@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Injectable } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { Navigation, provideRouter, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { Plant } from '../../core/contracts/api';
 import { AuthSession } from '../../core/auth/auth-session';
@@ -69,9 +69,11 @@ describe('FacilityViewers', () => {
   const pending = () => firstValueFrom(viewers.plant('a'));
   const check = () => TestBed.inject(HttpTestingController).expectOne('/api/v1/auth/me');
   const metadata = () => TestBed.inject(HttpTestingController).expectOne('/api/v1/plants/a');
-  const validate = async (revision = 1) => {
-    const next = pending();
-    metadata().flush(plant('a', revision));
+  const validate = async (revision = 1, id = 'a') => {
+    const next = firstValueFrom(viewers.plant(id));
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/v1/plants/' + id)
+      .flush(plant(id, revision));
     check().flush(user);
     return next;
   };
@@ -98,7 +100,7 @@ describe('FacilityViewers', () => {
     await signIn();
     await Promise.all([viewers.prepare('a'), viewers.prepare('a')]);
     expect(created).toHaveLength(1);
-    const viewer = open('a');
+    const viewer = show(await validate());
     expect(viewer).toBe(created[0]);
     expect(viewer.load).toHaveBeenCalledOnce();
     expect(viewer.attach).toHaveBeenCalledWith(container, 1);
@@ -120,10 +122,10 @@ describe('FacilityViewers', () => {
   it('keeps the previous choice on returning to a list with another facility first', async () => {
     await signIn();
     await viewers.prepare('a', 'idle');
-    const first = open('a');
+    const first = show(await validate());
     close(first);
     await viewers.prepare('b');
-    const second = open('b');
+    const second = show(await validate(1, 'b'));
     expect(first.destroy).toHaveBeenCalledOnce();
     close(second);
     await viewers.prepare('a', 'idle');
@@ -143,7 +145,7 @@ describe('FacilityViewers', () => {
     expect(created[0]?.destroy).toHaveBeenCalledOnce();
     expect(created[0]?.load).not.toHaveBeenCalled();
     expect(created[1]?.load).toHaveBeenCalledOnce();
-    expect(open('b')).toBe(created[1]);
+    expect(show(await validate(1, 'b'))).toBe(created[1]);
   });
 
   it('waits for the account and protected plant read before showing the same scene', async () => {
@@ -182,8 +184,11 @@ describe('FacilityViewers', () => {
     expect(viewer.destroy).toHaveBeenCalledOnce();
   });
 
-  it('uses the protected plant read for a prepared scene without repeating the login check', async () => {
+  it('uses the initial deep link identity check without repeating it', async () => {
     await signIn();
+    vi.spyOn(TestBed.inject(Router), 'currentNavigation').mockReturnValue({
+      previousNavigation: null,
+    } as Navigation);
     await viewers.prepare('a');
     const next = pending();
     metadata().flush(plant('a', 2));
@@ -197,6 +202,7 @@ describe('FacilityViewers', () => {
     await signIn();
     await viewers.prepare('a');
     const next = pending();
+    check().flush(user);
     metadata().flush(plant('b'));
     await expect(next).rejects.toThrow('Facility or session changed');
     expect(created[0]?.destroy).toHaveBeenCalledOnce();
@@ -228,6 +234,42 @@ describe('FacilityViewers', () => {
     expect(viewer.destroy).toHaveBeenCalledOnce();
   });
 
+  it('discards a card prepared for a different account before the first visit', async () => {
+    await signIn();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    await viewers.prepare('a', 'idle');
+    const next = pending().then(show);
+    metadata().flush(plant('a'));
+    check().flush({ ...user, id: 'other' });
+    await expect(next).rejects.toThrow('Account changed');
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(session.user()).toBeNull();
+    expect(created[0]?.attach).not.toHaveBeenCalled();
+    expect(created[0]?.destroy).toHaveBeenCalledOnce();
+  });
+
+  it('rejects a matching but unchecked card preparation', async () => {
+    await signIn();
+    await viewers.prepare('a');
+    await validate();
+    expect(open('a')).not.toBe(created[0]);
+    expect(created[0]?.destroy).toHaveBeenCalledOnce();
+  });
+
+  it('accepts a canonical plant response to an uppercase UUID deep link', async () => {
+    await signIn();
+    const id = 'd90db2e2-a8db-4caa-a922-b3fd35fdb500';
+    vi.spyOn(TestBed.inject(Router), 'currentNavigation').mockReturnValue({
+      previousNavigation: null,
+    } as Navigation);
+    await viewers.prepare(id.toUpperCase());
+    const next = firstValueFrom(viewers.plant(id.toUpperCase()));
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/v1/plants/' + id)
+      .flush(plant(id));
+    expect(show(await next)).toBe(created[0]);
+  });
+
   it('never restores a checked scene after sign-out', async () => {
     await signIn();
     const viewer = open('a');
@@ -250,7 +292,7 @@ describe('FacilityViewers', () => {
     check().flush(user);
     metadata().flush(null, { status: 404, statusText: 'Unknown' });
     await expect(next).rejects.toMatchObject({ status: 404 });
-    expect(open('b')).toBe(created[1]);
+    expect(show(await validate(1, 'b'))).toBe(created[1]);
   });
 
   it('releases the old facility on a direct switch', async () => {
