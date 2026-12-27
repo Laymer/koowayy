@@ -243,9 +243,14 @@ test('generation drives the grid, ramps down and resets on a facility switch', a
   await expect(pulses).toHaveCount(0);
 
   // The scene must change independently of the meter and SVG overlaid on it.
+  // Clip once. Waiting for the element to stabilize for each screenshot can
+  // block on frames of the continuously animating WebGL view on SwiftShader.
+  const clip = await canvas(page).boundingBox();
+  if (!clip) throw new Error('Missing 3D view');
   const scene = () =>
-    canvas(page).screenshot({
-      style: 'kw-energy-flow,.tooltip,.status {visibility:hidden!important}',
+    page.screenshot({
+      clip,
+      style: 'kw-energy-flow,.toolbar,.tooltip,.status {visibility:hidden!important}',
     });
   await page.waitForLoadState('networkidle');
   const offline = await scene();
@@ -260,9 +265,9 @@ test('generation drives the grid, ramps down and resets on a facility switch', a
       ),
     )
     .toBe(true);
-  await expect.poll(async () => (await scene()).equals(offline)).toBe(false);
   const online = await scene();
-  await expect.poll(async () => (await scene()).equals(online)).toBe(false);
+  expect(online.equals(offline)).toBe(false);
+  expect((await scene()).equals(online)).toBe(false);
   const initial = parseFloat(await energy.innerText());
   expect(initial).toBeGreaterThan(0);
   await expect.poll(async () => parseFloat(await energy.innerText())).toBeGreaterThan(initial);
@@ -274,7 +279,7 @@ test('generation drives the grid, ramps down and resets on a facility switch', a
   await expect(output).toHaveText('0.00 GW', { timeout: 15_000 });
   await expect(power).not.toBeChecked();
   await expect(pulses).toHaveCount(0);
-  await expect.poll(async () => (await scene()).equals(offline)).toBe(true);
+  await expect.poll(async () => (await scene()).equals(offline), { timeout: 45_000 }).toBe(true);
   expect(parseFloat(await energy.innerText())).toBeGreaterThan(initial);
 
   await power.click();
