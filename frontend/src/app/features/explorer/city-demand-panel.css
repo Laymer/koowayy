@@ -18,6 +18,7 @@ section {
   padding: 0 0.875rem 0.875rem;
 }
 header,
+.dispatch,
 .summary,
 .tabs,
 label,
@@ -67,6 +68,15 @@ strong {
 .active,
 output {
   color: var(--kw-color-primary);
+}
+.dispatch {
+  margin: 0.4rem 0;
+  flex-wrap: wrap;
+  font-size: var(--kw-text-xs);
+}
+.dispatch b {
+  color: #c7bfff;
+  font-weight: 500;
 }
 .daily {
   display: flex;

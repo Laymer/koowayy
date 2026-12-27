@@ -134,6 +134,26 @@ describe('a linked city and generating station', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('compares base and upgraded supply without closing the city demand chart', () => {
+    const { open, click, tick, read, change } = setup(true);
+    open('harbor');
+    click('Power generation');
+    click('City demand');
+    change('Weather', 'Heatwave');
+    change('Electrification', '100');
+    tick(7600);
+    expect(read('demand-reserve')).toBeGreaterThan(0);
+    expect(read('demand-reserve')).toBe(read('reserve-power'));
+    click('Use base only');
+    tick(3000);
+    expect(read('demand-reserve')).toBe(0);
+    expect(read('city-shortfall')).toBeGreaterThan(0);
+    click('Enable reserve');
+    tick(3000);
+    expect(read('city-shortfall')).toBe(0);
+    expect(read('demand-reserve')).toBeGreaterThan(0);
+  });
+
   it('dispatches reserve once, carries it between sites and powers down the entire grid', () => {
     const { open, tick, click, read, change, flows } = setup(true);
     open('plant');

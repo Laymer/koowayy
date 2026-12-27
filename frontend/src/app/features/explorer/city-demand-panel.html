@@ -25,6 +25,17 @@
       >
     </div>
   </div>
+  @if (reserveCapacity()) {
+    <div class="dispatch">
+      <span
+        >Plant {{ power().exported.toFixed(2) }} GW ·
+        <b data-testid="demand-reserve">{{ power().reserve.toFixed(2) }} GW reserve</b></span
+      >
+      <button type="button" class="kw-button" (click)="toggleReserve.emit()">
+        {{ automaticReserve() ? 'Use base only' : 'Enable reserve' }}
+      </button>
+    </div>
+  }
   @let profile = conditions();
   <div class="daily">
     <div

@@ -186,6 +186,9 @@
     <kw-city-demand
       [city]="city()"
       [conditions]="conditions()"
+      [reserveCapacity]="reserve()"
+      [automaticReserve]="automaticReserve()"
+      (toggleReserve)="automaticReserve.set(!automaticReserve())"
       [power]="power()"
       [energy]="energy()"
       [districts]="districts()"
