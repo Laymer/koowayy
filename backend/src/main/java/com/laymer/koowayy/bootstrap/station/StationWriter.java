@@ -240,7 +240,8 @@ public final class StationWriter {
                 ON CONFLICT(id) DO UPDATE SET parent_assembly_id=EXCLUDED.parent_assembly_id,name=EXCLUDED.name,
                   assembly_type=EXCLUDED.assembly_type,position_x=EXCLUDED.position_x,position_y=EXCLUDED.position_y,
                   position_z=EXCLUDED.position_z,rotation_x=EXCLUDED.rotation_x,rotation_y=EXCLUDED.rotation_y,
-                  rotation_z=EXCLUDED.rotation_z,sort_order=EXCLUDED.sort_order,properties=EXCLUDED.properties
+                  rotation_z=EXCLUDED.rotation_z,sort_order=EXCLUDED.sort_order,
+                  properties=assembly.properties || EXCLUDED.properties
                 WHERE assembly.plant_id=EXCLUDED.plant_id
                 """)
             .params(s.plantId(), offset, JSON.writeValueAsString(rows))

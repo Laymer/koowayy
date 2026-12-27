@@ -80,6 +80,9 @@ class StationInstallationTest {
                   .single())
           .isEqualTo(35);
       jdbc.sql("DROP TRIGGER interrupt ON scene_manifest").update();
+      jdbc.sql(
+              "UPDATE assembly SET properties=jsonb_build_object('label','existing') WHERE code='J-101'")
+          .update();
       var sample = RackFixture.generate();
       assertThatIllegalStateException()
           .isThrownBy(() -> StationWriter.installDemo(jdbc, true, sample))
@@ -106,6 +109,11 @@ class StationInstallationTest {
                   .query(Integer.class)
                   .single())
           .isPositive();
+      assertThat(
+              jdbc.sql("SELECT properties->>'label' FROM assembly WHERE code='J-101'")
+                  .query(String.class)
+                  .single())
+          .isEqualTo("existing");
       for (Runnable incompatible :
           java.util.List.<Runnable>of(
               () -> StationWriter.install(jdbc),
