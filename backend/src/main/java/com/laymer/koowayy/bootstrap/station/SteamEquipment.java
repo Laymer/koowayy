@@ -54,7 +54,7 @@ final class SteamEquipment {
             link,
             "Transfer line " + (j + 1),
             "PIPE_GROUP",
-            new Pose(0, y, 0, 0, sign * 90, 0));
+            new Pose(0, y, 0, 0, -sign * 90, 0));
         s.part(
             link,
             "LINK",
@@ -64,7 +64,7 @@ final class SteamEquipment {
                 j == 0 ? "RETURN" : "SUPPLY",
                 560,
                 560,
-                3110,
+                2890,
                 40,
                 360),
             new Pose(0, 0, 1050, 90, 0, 0));
