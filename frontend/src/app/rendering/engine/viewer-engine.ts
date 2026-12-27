@@ -182,11 +182,14 @@ export class ViewerEngine {
     target.dispose();
   }
 
-  /** Call after changing `content`, with the bounds of everything that can be shown. */
-  contentChanged(bounds: Box3): void {
+  /**
+   * Call after changing `content`, with the bounds of everything that can be shown. Objects outside
+   * `bounds` but inside `surroundings` have no shadows, which keeps those of the rest sharp.
+   */
+  contentChanged(bounds: Box3, surroundings = bounds): void {
     if (!bounds.isEmpty()) {
       this.lighting.fit(bounds);
-      this.rig.setSceneBounds(bounds);
+      this.rig.setSceneBounds(surroundings);
     }
     this.renderer.shadowMap.needsUpdate = true;
     this.requestRender();

@@ -57,6 +57,31 @@ describe('CameraRig', () => {
     rig.dispose();
   });
 
+  it('fits an elongated region above the content that covers the view', () => {
+    const { rig } = setup();
+    const region = new Box3(new Vector3(-400, 0, -60), new Vector3(400, 40, 60));
+    const direction = new Vector3(0.3, 0.55, 1);
+    const corners = () => {
+      rig.camera.updateMatrixWorld();
+      return [region.min.x, region.max.x].flatMap((x) =>
+        [region.min.y, region.max.y].flatMap((y) =>
+          [region.min.z, region.max.z].map((z) => new Vector3(x, y, z).project(rig.camera)),
+        ),
+      );
+    };
+    rig.setSceneBounds(region);
+    rig.frame(region, { direction, animate: false });
+    const loose = rig.controls.getDistance();
+    rig.frame(region, { direction, animate: false, tight: true, covered: 0.3 });
+    expect(rig.controls.getDistance()).toBeLessThan(loose);
+    for (const { x, y } of corners()) {
+      expect(Math.abs(x)).toBeLessThan(1);
+      expect(y).toBeLessThan(1);
+      expect(y).toBeGreaterThan(-0.4); // The lowest 30 % end here.
+    }
+    rig.dispose();
+  });
+
   it('draws a movement close to a small part to its end', () => {
     const { rig, onChange } = setup();
     rig.frame(box(new Vector3(3, 1, -2), 0.05), { animate: false });

@@ -11,6 +11,32 @@ export function fitDistance(radius: number, verticalFovDegrees: number, aspect: 
   return (radius * MARGIN) / Math.sin(Math.min(halfVertical, halfHorizontal));
 }
 
+/** Distance at which all corners of a box fit. Closer than for a sphere if the box is elongated. */
+export function fitBoxDistance(
+  bounds: Box3,
+  direction: Vector3,
+  verticalFovDegrees: number,
+  aspect: number,
+  covered = 0,
+): number {
+  const vertical = Math.tan(MathUtils.degToRad(verticalFovDegrees) / 2);
+  const right = new Vector3(0, 1, 0).cross(direction).normalize();
+  const up = direction.clone().cross(right);
+  const center = bounds.getCenter(new Vector3());
+  let distance = 0;
+  for (const x of [bounds.min.x, bounds.max.x])
+    for (const y of [bounds.min.y, bounds.max.y])
+      for (const z of [bounds.min.z, bounds.max.z]) {
+        const corner = new Vector3(x, y, z).sub(center);
+        const half = Math.max(
+          Math.abs(corner.dot(right)) / (vertical * aspect),
+          Math.abs(corner.dot(up)) / (vertical * (1 - covered)),
+        );
+        distance = Math.max(distance, half * MARGIN + corner.dot(direction));
+      }
+  return distance;
+}
+
 export function boundingSphere(bounds: Box3): Sphere {
   const sphere = bounds.getBoundingSphere(new Sphere());
   sphere.radius = Math.max(sphere.radius, 0.001);

@@ -31,6 +31,10 @@ public final class NuclearCampus {
   }
 
   public static Station generate() {
+    return generate(null);
+  }
+
+  static Station generate(Station city) {
     var site = new Station(Station.NUCLEAR);
     var unit = NuclearStation.generate();
     var routes = new ArrayList<List<List<Double>>>();
@@ -66,9 +70,19 @@ public final class NuclearCampus {
                 new Pose(x, LINE, phase * 2300, 0, 0, -90));
       }
     }
-    site.properties(
-        "GRID",
-        Map.of("energyFlow", Map.of("unitCount", UNITS, "netPowerPerUnitGw", 2, "paths", routes)));
+    var flow = new java.util.LinkedHashMap<String, Object>();
+    flow.put("unitCount", UNITS);
+    flow.put("netPowerPerUnitGw", 2);
+    flow.put("paths", routes);
+    if (city != null) {
+      flow.put("cityId", city.plantId().toString());
+      flow.put("reserveUnits", ModularAnnex.UNITS);
+      flow.put("reserveUnitMw", ModularAnnex.UNIT_MW);
+      flow.put("reservePaths", ModularAnnex.install(site));
+      var intake = (Map<?, ?>) city.properties("INTAKE").get("cityGrid");
+      flow.put("skyline", intake.get("skyline"));
+    }
+    site.properties("GRID", Map.of("energyFlow", Map.copyOf(flow)));
     return site;
   }
 

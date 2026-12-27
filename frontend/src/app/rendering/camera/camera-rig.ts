@@ -1,7 +1,7 @@
-import { Box3, PerspectiveCamera, Sphere, Vector3 } from 'three';
+import { Box3, MathUtils, PerspectiveCamera, Sphere, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Coordinates } from '../geometry/transforms';
-import { boundingSphere, fitDistance, updateClipping } from './framing';
+import { boundingSphere, fitBoxDistance, fitDistance, updateClipping } from './framing';
 
 const DEFAULT_VERTICAL_FOV = 45;
 const MIN_DISTANCE = 0.03;
@@ -28,6 +28,10 @@ export interface FrameOptions {
   /** Direction from the target to the camera. Defaults to the current viewing direction. */
   readonly direction?: Vector3;
   readonly animate?: boolean;
+  /** Fits the corners of an elongated region instead of a sphere around it. */
+  readonly tight?: boolean;
+  /** Part of the view's height, from the bottom, that other content covers. */
+  readonly covered?: number;
 }
 
 /** Perspective camera with orbit, pan and zoom, framing and focus transitions. */
@@ -94,7 +98,10 @@ export class CameraRig {
     this.moveTo(target.clone().add(this.recommendedOffset(this.recommended)), target, animate);
   }
 
-  frame(bounds: Box3, { direction, animate = true }: FrameOptions = {}): void {
+  frame(
+    bounds: Box3,
+    { direction, animate = true, tight = false, covered = 0 }: FrameOptions = {},
+  ): void {
     if (bounds.isEmpty()) return;
     this.atOverview = false;
     const sphere = boundingSphere(bounds);
@@ -102,10 +109,18 @@ export class CameraRig {
       direction?.clone() ?? this.camera.position.clone().sub(this.controls.target)
     ).normalize();
     const distance = Math.max(
-      fitDistance(sphere.radius, this.camera.fov, this.camera.aspect),
+      tight
+        ? fitBoxDistance(bounds, viewDirection, this.camera.fov, this.camera.aspect, covered)
+        : fitDistance(sphere.radius, this.camera.fov, this.camera.aspect),
       MIN_DISTANCE,
     );
     const toTarget = sphere.center.clone();
+    if (covered > 0) {
+      const right = new Vector3(0, 1, 0).cross(viewDirection).normalize();
+      const down = right.cross(viewDirection);
+      const halfHeight = distance * Math.tan(MathUtils.degToRad(this.camera.fov) / 2);
+      toTarget.addScaledVector(down, halfHeight * covered);
+    }
     this.moveTo(toTarget.clone().addScaledVector(viewDirection, distance), toTarget, animate);
   }
 

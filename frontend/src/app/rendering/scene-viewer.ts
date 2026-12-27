@@ -1,5 +1,7 @@
+import { CityFeeders } from './energy/harbor';
 import { EnergyTrails } from './energy-trails';
-import { Box3, BoxGeometry, InstancedMesh, MeshStandardMaterial, Raycaster } from 'three';
+import { EnergyNetwork, NetworkFlow, NetworkSite, NO_FLOW } from './energy/energy-network';
+import { Box3, BoxGeometry, InstancedMesh, MeshStandardMaterial, Raycaster, Vector3 } from 'three';
 import { toError } from '../shared/to-error';
 import { Bounds } from '../core/contracts/api';
 import { PointerInput, PointerPosition } from './engine/pointer-input';
@@ -17,6 +19,10 @@ import { SceneSource, StaleSceneError } from './streaming/scene-source';
 import { SceneStreamer } from './streaming/scene-streamer';
 
 const MAX_REVISION_RETRIES = 3;
+/** Part of the view that the controls of the network cover. */
+const PANEL_HEIGHT = 0.2;
+/** Shows the energy moving from left to right. */
+const NETWORK_DIRECTION = new Vector3(0.3, 0.55, 1).normalize();
 /** Enough for the complete sample station. Larger facilities are kept in memory in parts. */
 const MAX_LOADED_PARTS = 25_000;
 
@@ -88,6 +94,10 @@ export class SceneViewer {
   private readonly streamer: SceneStreamer;
   private readonly pointer: PointerInput;
   private trails: EnergyTrails | null = null;
+  private reserve: EnergyTrails | null = null;
+  private network: EnergyNetwork | null = null;
+  private feeders: CityFeeders | null = null;
+  cityGrid: unknown = null;
   energyFlow: unknown = null;
 
   setEnergyFlow(fraction: number): void {
@@ -95,7 +105,35 @@ export class SceneViewer {
     this.engine.requestRender();
   }
 
+  /** Draw the reserve only while the modular generators are supporting the grid. */
+  setNetworkFlow(flow: NetworkFlow): void {
+    this.reserve?.setPower(Math.sqrt(flow.reserve ?? 0));
+    this.feeders?.setFlow(flow);
+    this.network?.setFlow(flow);
+    this.engine.requestRender();
+  }
+
+  /** Moves the camera to the facility, to what it supplies, or far enough away to see it all. */
+  showSite(site: NetworkSite): void {
+    const { network, surroundings } = this;
+    if (site === 'plant' || this.cityGrid) this.showOverview();
+    if (site === 'plant' || !network || !surroundings) return;
+    this.engine.rig.frame(site === 'system' ? surroundings : network.boundsOf(site), {
+      direction: NETWORK_DIRECTION,
+      animate: this.options.animate,
+      tight: true,
+      covered: PANEL_HEIGHT,
+    });
+  }
+
   private clearTrails(): void {
+    this.feeders?.dispose();
+    this.cityGrid = this.feeders = null;
+    this.network?.dispose();
+    this.network = null;
+    this.surroundings = null;
+    this.reserve?.dispose();
+    this.reserve = null;
     this.trails?.dispose();
     this.trails = null;
     this.energyFlow = null;
@@ -108,6 +146,8 @@ export class SceneViewer {
   private previewed = false;
   private positioned = false;
   private sceneBounds: Box3 | null = null;
+  /** The facility together with the grid and the data centre. */
+  private surroundings: Box3 | null = null;
   private totalParts = 0;
   /** The scene kept changing while it was loaded. Only the user starts again. */
   private gaveUp = false;
@@ -140,7 +180,13 @@ export class SceneViewer {
         onFrame: () => {
           this.stream();
           this.updateHover();
-          if (this.trails?.update(performance.now(), options.animate)) this.engine.requestRender();
+          const now = performance.now();
+          const trailsMove = this.trails?.update(now, options.animate);
+          const reserveMoves = this.reserve?.update(now, options.animate);
+          const networkMoves = this.network?.update(now, options.animate);
+          const feedersMove = this.feeders?.update(now, options.animate);
+          if (trailsMove || reserveMoves || networkMoves || feedersMove)
+            this.engine.requestRender();
           this.view.beforeDrawing();
         },
       },
@@ -191,6 +237,7 @@ export class SceneViewer {
   /** Takes the view out of the page and returns to the overview, ready to be shown again. */
   detach(): void {
     this.setEnergyFlow(0);
+    this.setNetworkFlow(NO_FLOW);
     this.engine.detach();
     this.engine.rig.stop();
     this.pointer.reset();
@@ -214,7 +261,13 @@ export class SceneViewer {
       pickP95Ms: this.pickTimes.p95,
       chunks: chunks.length,
       parts: this.streamer.loadedParts,
-      gpuBytes: engine.targetBytes + bufferBytes,
+      gpuBytes:
+        engine.targetBytes +
+        bufferBytes +
+        (this.trails?.bytes ?? 0) +
+        (this.reserve?.bytes ?? 0) +
+        (this.network?.bytes ?? 0) +
+        (this.feeders?.bytes ?? 0),
     };
   }
 
@@ -328,14 +381,43 @@ export class SceneViewer {
       0,
     );
     this.revision = manifest.sceneRevision;
+    const grid = manifest.rootAssemblies.find((a) => a.properties?.['cityGrid'])?.properties?.[
+      'cityGrid'
+    ];
+    if (grid && typeof grid === 'object') {
+      const feeders = manifest.rootAssemblies
+        .filter((a) => a.properties?.['feeder'])
+        .map(({ id, name, code, properties }) => ({
+          ...properties,
+          id,
+          name,
+          code,
+          feeder: Number(properties?.['feeder']),
+        }))
+        .sort((a, b) => a.feeder - b.feeder);
+      this.cityGrid = { ...grid, feeders };
+      this.feeders = new CityFeeders(this.engine.content, grid as Record<string, unknown>);
+    }
     this.energyFlow =
       manifest.rootAssemblies.find((a) => a.properties?.['energyFlow'])?.properties?.[
         'energyFlow'
       ] ?? null;
-    if (this.energyFlow) this.trails = new EnergyTrails(this.engine.content, this.energyFlow);
+    if (this.energyFlow) {
+      this.trails = new EnergyTrails(this.engine.content, this.energyFlow);
+      const paths = (this.energyFlow as { reservePaths?: unknown }).reservePaths;
+      if (Array.isArray(paths))
+        this.reserve = new EnergyTrails(this.engine.content, { paths }, 'reserve');
+      this.network = EnergyNetwork.create(this.engine.content, this.energyFlow);
+    }
+    this.surroundings = this.sceneBounds.clone();
+    if (this.network)
+      this.surroundings
+        .union(this.network.boundsOf('grid'))
+        .union(this.network.boundsOf('dataCentre'))
+        .union(this.network.boundsOf('city'));
     this.streamer.open(manifest);
-    rig.setRecommendedView(manifest.camera, this.energyFlow ? 1.65 : 1);
-    this.engine.contentChanged(this.sceneBounds);
+    rig.setRecommendedView(manifest.camera, this.energyFlow || this.cityGrid ? 1.65 : 1);
+    this.engine.contentChanged(this.sceneBounds, this.surroundings);
     // Keep the camera when the scene is loaded again because it changed.
     if (!this.positioned) rig.showOverview(false);
     this.positioned = true;
@@ -354,7 +436,7 @@ export class SceneViewer {
     if (!this.sceneBounds) return;
     const { streamer } = this;
     if (streamer.update(this.engine.rig.camera, this.engine.viewportHeight)) {
-      this.engine.contentChanged(this.sceneBounds);
+      this.engine.contentChanged(this.sceneBounds, this.surroundings ?? this.sceneBounds);
       this.markSelection();
       // The highlighted object may have been replaced.
       this.hovered = null;

@@ -75,10 +75,10 @@ The application must accomplish this without downloading the entire detailed pla
 
 | Decision | Agreed direction |
 |---|---|
-| Sample facilities | Kőris district heating station and Mátra nuclear power station |
+| Sample facilities | Kőris district heating station, Mátra nuclear power station and [Harbor City](CITY_IMPLEMENTATION_PLAN.md) |
 | Model completeness | All external and serviceable components |
 | Sealed equipment internals | Excluded from v1 |
-| Sample size | 10,937 at Kőris and 181,524 at Mátra |
+| Sample size | 10,937 at Kőris, 182,933 at Mátra and 75,973 in Harbor City in the linked demo |
 | Performance fixture | 100,000 instances |
 | Catalogue | Authenticated, browsable and searchable |
 | Authentication | Local Spring Security accounts |
@@ -93,8 +93,8 @@ The application must accomplish this without downloading the entire detailed pla
 - The application targets desktop browsers with WebGL 2 support.
 - English is the initial interface language.
 - Engineering measurements use metric units.
-- Both sample facilities are fictional. Dimensions, energy output and reliability values are illustrative.
-- All authenticated viewers can access both facilities in the default deployment.
+- All three sample facilities are fictional. Dimensions, energy output and reliability values are illustrative.
+- All authenticated viewers can access all three facilities in the default deployment.
 - The application operates locally without external runtime services.
 - The backend owns plant structure, placement, catalogue properties, material assignments and geometry parameters.
 - The frontend owns generic rendering algorithms, interaction behaviour and presentation.

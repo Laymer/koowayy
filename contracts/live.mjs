@@ -91,6 +91,42 @@ async function call(name, { params = {}, query = {}, form, status = 200 } = {}) 
   return value;
 }
 
+async function checkGrid(plant, installations, roots) {
+  const city = installations.find(p => p.code === 'HBC-001');
+  if (plant.code === 'MNP-001') {
+    const grid = roots.find(a => a.code === 'GRID');
+    const flow = grid.properties.energyFlow;
+    assert.equal(flow.cityId, city?.id);
+    assert.equal(grid.descendantPartCount, city ? 2653 : 1244);
+    const children = parentId => call('assemblies', { params: { id: plant.id }, query: { parentId } });
+    const annex = (await children(grid.id)).find(a => a.code === 'ANNEX');
+    if (!city) {
+      assert.equal(annex, undefined);
+      assert.equal(flow.reserveUnits, undefined);
+      return;
+    }
+    const units = await children(annex.id);
+    assert.equal(units.length, 16);
+    assert.equal(flow.reserveUnits, units.length);
+    assert.equal(flow.reserveUnitMw, 300);
+    assert.equal(flow.reservePaths.length, units.length);
+    assert.deepEqual(units.map(a => a.code).sort(), units.map((_, i) => 'SMR-' + String(i + 1).padStart(2, '0')));
+    for (const unit of units) assert.equal(unit.properties.netPowerMw, flow.reserveUnitMw);
+  }
+  if (plant.code !== 'HBC-001') return;
+
+  const intake = roots.find(a => a.code === 'INTAKE').properties.cityGrid;
+  assert.equal(intake.plantId, installations.find(p => p.code === 'MNP-001').id);
+  assert.equal(intake.reserveUnits, 16);
+  assert.equal(intake.reserveUnitMw, 300);
+  const districts = roots.filter(a => a.code !== 'INTAKE');
+  assert.equal(districts.length, 18);
+  assert.equal(intake.paths.length, districts.length);
+  const feeders = districts.map(a => a.properties.feeder).sort((a, b) => a - b);
+  assert.deepEqual(feeders, districts.map((_, i) => i + 1));
+  assert.equal(districts.reduce((sum, a) => sum + a.properties.demandMw, 0), 5708);
+}
+
 async function facility(plant, installations) {
   const params = { id: plant.id };
   assert.deepEqual(await call('plant', { params }), plant);
@@ -100,14 +136,19 @@ async function facility(plant, installations) {
   const scene = await call('scene', { params });
   assert.equal(scene.plantId, plant.id);
   assert.equal(scene.sceneRevision, plant.sceneRevision);
+  await checkGrid(plant, installations, scene.rootAssemblies);
   const queue = [...scene.rootChunks];
   const seen = new Set();
   const revision = scene.sceneRevision;
   await call('sceneChunk', {
     params: { ...params, chunkId: queue[0].id }, query: { revision: revision + 1 }, status: 409,
   });
-  let model;
-  const modelInstances = new Set();
+  // The plants share the approved impeller. Harbor City's spire is a generated part.
+  const city = plant.code === 'HBC-001';
+  const probe = city ? 'HC-L2-CROWN-SPIRE' : 'EQ-IMPELLER-200';
+  let selected;
+  const instances = new Set();
+  const definitions = new Set();
   for (const descriptor of queue) {
     assert(!seen.has(descriptor.id), 'Repeated chunk descriptor');
     seen.add(descriptor.id);
@@ -117,31 +158,38 @@ async function facility(plant, installations) {
     assert.equal(chunk.plantId, plant.id);
     assert.equal(chunk.sceneRevision, revision);
     for (const part of chunk.instances) {
+      definitions.add(part.definitionId);
       const definition = chunk.definitions[part.definitionId];
-      if (definition.geometry.type !== 'MODEL_FILE') continue;
-      model ??= definition;
-      if (definition.id === model.id) modelInstances.add(part.id);
+      if (definition.code !== probe) continue;
+      selected ??= definition;
+      assert.equal(definition.id, selected.id);
+      instances.add(part.id);
     }
     queue.push(...chunk.children);
   }
-  assert(model, 'Expected the station fixture with a model-file definition');
-  const definition = { id: model.id };
+  if (city) assert.equal(definitions.size, 216);
+  if (plant.code === 'MNP-001') assert.equal(definitions.size, installations.length === 1 ? 246 : 275);
+  assert(selected, 'Missing ' + probe);
+  assert.equal(selected.geometry.type, city ? 'GENERATED' : 'MODEL_FILE');
+  const definition = { id: selected.id };
   await call('definition', { params: definition });
   const occurrences = [];
   for (let page = 0; ; page++) {
     const { items, totalElements } = await call('occurrences', { params: definition, query: { page } });
     occurrences.push(...items);
     if (occurrences.length === totalElements) break;
-    assert(items.length && occurrences.length < totalElements, 'Invalid model occurrence pagination');
+    assert(items.length && occurrences.length < totalElements, 'Invalid occurrence pagination');
   }
-  assert.deepEqual(new Set(occurrences.map(item => item.plantId)), new Set(installations.map(p => p.id)));
+  const sites = city ? [plant] : installations.filter(p => p.code !== 'HBC-001');
+  assert.deepEqual(new Set(occurrences.map(item => item.plantId)), new Set(sites.map(p => p.id)));
+  if (city) assert.equal(occurrences.length, 1);
   const local = occurrences.filter(item => item.plantId === plant.id);
-  assert.equal(local.length, modelInstances.size);
-  assert.deepEqual(new Set(local.map(item => item.id)), modelInstances);
+  assert.equal(local.length, instances.size);
+  assert.deepEqual(new Set(local.map(item => item.id)), instances);
   const part = { ...params, partId: local[0].id };
   assert.equal((await call('part', { params: part })).plantId, plant.id);
   assert.equal((await call('location', { params: part })).plantId, plant.id);
-  await call('model', { params: { assetId: model.geometry.url.split('/').at(-1) } });
+  if (!city) await call('model', { params: { assetId: selected.geometry.url.split('/').at(-1) } });
 
   for (const other of installations) {
     if (other.id === plant.id) continue;
