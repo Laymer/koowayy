@@ -88,7 +88,7 @@ export interface SceneListener {
 export class SceneViewer {
   private readonly geometries = new GeometryCache([
     new ProceduralGeometryProvider(),
-    new ModelGeometryProvider((url) => this.options.source.model(url)),
+    new ModelGeometryProvider((url, signal) => this.options.source.model(url, signal)),
   ]);
   private readonly materials = new MaterialRegistry();
   private readonly raycaster = new Raycaster();

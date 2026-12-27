@@ -96,7 +96,7 @@ export function combinedSource(
   let publication: Publication | undefined;
   return {
     // All catalogue model URLs share the same authenticated download endpoint.
-    model: (url) => station.model(url),
+    model: (url, signal) => station.model(url, signal),
     async manifest(signal): Promise<FacilityManifest> {
       // Each request belongs to this attempt. A failed half also stops its pending sibling.
       const attempt = new AbortController();
