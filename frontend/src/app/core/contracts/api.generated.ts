@@ -260,6 +260,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plants/{id}/scene/chunks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read one to four distinct chunks from the same published scene in request order. No partial responses. A missing chunk is a 404 and a stale revision is a 409. */
+        get: operations["sceneChunks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plants/{id}/scene/chunks/{chunkId}": {
         parameters: {
             query?: never;
@@ -996,6 +1013,33 @@ export interface operations {
                     "application/json": components["schemas"]["SceneManifest"];
                 };
             };
+            default: components["responses"]["Failure"];
+        };
+    };
+    sceneChunks: {
+        parameters: {
+            query: {
+                revision: components["parameters"]["revision"];
+                chunkId: components["schemas"]["Id"][];
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Requested chunks in order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SceneChunk"][];
+                };
+            };
+            409: components["responses"]["StaleRevision"];
             default: components["responses"]["Failure"];
         };
     };

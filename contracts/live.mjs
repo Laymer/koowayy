@@ -143,6 +143,16 @@ async function facility(plant, installations) {
   await call('sceneChunk', {
     params: { ...params, chunkId: queue[0].id }, query: { revision: revision + 1 }, status: 409,
   });
+  const batchIds = queue.slice(0, 4).map(({ id }) => id).reverse();
+  const query = new URLSearchParams({ revision });
+  for (const id of batchIds) query.append('chunkId', id);
+  const batch = await call('sceneChunks', { params, query });
+  assert.deepEqual(batch.map(({ chunk }) => chunk.id), batchIds);
+  query.set('revision', revision + 1);
+  await call('sceneChunks', { params, query, status: 409 });
+  query.set('revision', revision);
+  query.append('chunkId', batchIds[0]);
+  await call('sceneChunks', { params, query, status: 400 });
   // The plants share the approved impeller. Harbor City's spire is a generated part.
   const city = plant.code === 'HBC-001';
   const probe = city ? 'HC-L2-CROWN-SPIRE' : 'EQ-IMPELLER-200';
@@ -155,6 +165,8 @@ async function facility(plant, installations) {
     const chunk = await call('sceneChunk', {
       params: { ...params, chunkId: descriptor.id }, query: { revision },
     });
+    const index = batchIds.indexOf(descriptor.id);
+    if (index >= 0) assert.deepEqual(chunk, batch[index]);
     assert.equal(chunk.plantId, plant.id);
     assert.equal(chunk.sceneRevision, revision);
     for (const part of chunk.instances) {
