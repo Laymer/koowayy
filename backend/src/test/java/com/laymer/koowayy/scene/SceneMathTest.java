@@ -99,6 +99,7 @@ class SceneMathTest {
     "pump-casing-v1, -140, 50, -150, 110, 480, 150",
     "railing-segment-v1, 0, -21.2, -21.2, 1200, 21.2, 21.2",
     "round-cover-v1, -130, 0, -130, 130, 90, 130",
+    "shell-course-v1, -6000, 0, -6000, 6000, 2000, 0",
     "socket-screw-v1, -12, -60, -12, 12, 16, 12",
     "stair-tread-v1, 0, -30, -400, 270, 0, 400",
     "steel-beam-v1, 0, -100, -50, 1500, 100, 50",
@@ -125,6 +126,22 @@ class SceneMathTest {
       var bounds = SceneMath.worldBounds(SceneMath.local(0, 0, 0, 0, 0, 0), part);
       assertPoint(bounds.min(), x0, y0, z0);
       assertPoint(bounds.max(), x1, y1, z1);
+    }
+  }
+
+  @Test
+  void locatesBothShellSweepsAfterAQuarterTurn() throws IOException {
+    try (var stream = getClass().getResourceAsStream("/geometry/shell-course-v1.schema.json")) {
+      var examples = JSON.readTree(stream).get("examples");
+      var world = SceneMath.local(1, 2, 3, 0, 90, 0);
+      var half = new Definition.GeneratedGeometry("GENERATED", "shell-course", 1, examples.get(0));
+      var full = new Definition.GeneratedGeometry("GENERATED", "shell-course", 1, examples.get(1));
+      var open = SceneMath.worldBounds(world, definition(half, 12000, 6000, 2000));
+      assertPoint(open.min(), -5000, 2000, -3000);
+      assertPoint(open.max(), 1000, 4000, 9000);
+      var closed = SceneMath.worldBounds(world, definition(full, 9600, 9600, 3000));
+      assertPoint(closed.min(), -3800, 2000, -1800);
+      assertPoint(closed.max(), 5800, 5000, 7800);
     }
   }
 
