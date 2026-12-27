@@ -4,6 +4,7 @@
 import { writeFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { launchHardwareBrowser } from './support/hardware-browser.mjs';
+import { authenticate, isSceneRequest, peerCount, withPeers } from './support/benchmark-peers.mjs';
 import { seedUuid, stressRoute, verifyBrowserBenchmark } from '../scripts/fixture.mjs';
 import { readOrigin } from './support/origin.mjs';
 
@@ -17,14 +18,16 @@ const SOFTWARE = /swiftshader|llvmpipe|softpipe|lavapipe|software|basic render/i
 const AWAY = [10, 10];
 
 // The browser process does not need the password.
-const { E2E_PASSWORD: password, ...environment } = process.env;
-const username = environment.E2E_USERNAME ?? 'viewer';
+const { E2E_PASSWORD: password, E2E_USERNAME: username = 'viewer', ...environment } = process.env;
+delete environment.KOOWAYY_VIEWER_PASSWORD;
+delete environment.KOOWAYY_VIEWER_USERNAME;
 if (!password) throw new Error('Set E2E_PASSWORD');
 const baseURL = readOrigin(environment);
 const settings = {
   runs: readInteger('BENCH_RUNS', 5, 20),
   orbitSeconds: readInteger('BENCH_ORBIT_SECONDS', 15, 60),
   repeats: readInteger('BENCH_REPEATS', 10, 100),
+  peers: peerCount(environment),
 };
 
 function readInteger(name, standard, maximum) {
@@ -156,23 +159,8 @@ async function hardwareRenderer(canvas) {
   return renderer;
 }
 
-/** Signs in once, because the server limits sign-ins, and finds what the runs will visit. */
-async function prepare(browser) {
-  const context = await browser.newContext({ baseURL });
-  const page = await context.newPage();
-  await page.goto('/login');
-  const renderer = await hardwareRenderer(
-    await page.evaluateHandle(() => document.createElement('canvas')),
-  );
-  try {
-    await page.getByLabel('Username').fill(username);
-    await page.getByLabel('Password').fill(password);
-    await page.keyboard.press('Enter');
-    await page.waitForURL('**/plants');
-  } catch {
-    // The original error can contain the text typed into the fields.
-    throw new Error('Could not sign in with E2E_USERNAME and E2E_PASSWORD');
-  }
+/** Finds what the runs will visit using the same read-only session as the browser. */
+async function prepare(context, page) {
   // Errors of page.request would contain the session cookie.
   const get = (path) =>
     page.evaluate(async (url) => {
@@ -191,8 +179,8 @@ async function prepare(browser) {
       ? stressRoute(fixture, roots)
       : await facilityRoute(get, api, plant, roots);
   const storageState = await context.storageState();
-  await context.close();
-  return { storageState, renderer, plant, route };
+  await page.close();
+  return { storageState, plant, route };
 }
 
 async function facilityRoute(get, api, plant, roots) {
@@ -235,7 +223,7 @@ async function watchRequests(page, cdp) {
   // Times of the browser's network process. Events arrive in a different order in this process.
   const scene = new Map();
   cdp.on('Network.requestWillBeSent', ({ requestId, request, timestamp }) => {
-    if (request.url.includes('/scene')) scene.set(requestId, { start: timestamp });
+    if (isSceneRequest(request.url)) scene.set(requestId, { start: timestamp });
   });
   const finished = ({ requestId, timestamp }) => {
     const request = scene.get(requestId);
@@ -547,8 +535,12 @@ function summarize(results) {
   );
 }
 
-function print({ facility, renderer, browser, summary, results }) {
+function print({ facility, renderer, browser, summary, results, peers }) {
   console.log(`${facility} on ${renderer}, Chromium ${browser}`);
+  if (peers)
+    console.log(
+      `${peers.sessions} peers completed ${peers.visits} visits, detail p95 ${peers.detailMs.p95} ms`,
+    );
   console.table(
     Object.fromEntries(
       Object.entries(summary).map(([name, { median, p95 }]) => [
@@ -569,18 +561,47 @@ function print({ facility, renderer, browser, summary, results }) {
   );
 }
 
+async function benchmark(browser) {
+  const context = await browser.newContext({ baseURL });
+  const page = await context.newPage();
+  await page.goto('/login');
+  await page.getByLabel('Password').waitFor();
+  const renderer = await hardwareRenderer(
+    await page.evaluateHandle(() => document.createElement('canvas')),
+  );
+  await authenticate(context.request, { username, password });
+  try {
+    const session = await prepare(context, page);
+    const options = {
+      count: settings.peers,
+      baseURL,
+      username,
+      password,
+      fixture: environment.BENCH_FIXTURE,
+      plant: session.plant,
+    };
+    const measured = await withPeers(options, async () => {
+      const results = [];
+      for (let run = 1; run <= settings.runs; run++) {
+        results.push(await measure(browser, session));
+        console.log(`Run ${run} of ${settings.runs} finished`);
+      }
+      return results;
+    });
+    return { session, renderer, ...measured };
+  } finally {
+    await authenticate(context.request);
+    await context.close();
+  }
+}
+
 const load = loadavg()[0]; // Before the benchmark adds its own.
 const browser = await launchHardwareBrowser(environment);
 try {
-  const session = await prepare(browser);
-  const results = [];
-  for (let run = 1; run <= settings.runs; run++) {
-    results.push(await measure(browser, session));
-    console.log(`Run ${run} of ${settings.runs} finished`);
-  }
+  const { session, renderer, results, peers } = await benchmark(browser);
   const report = {
     date: new Date().toISOString(),
-    renderer: session.renderer,
+    renderer,
     browser: browser.version(),
     facility: session.plant.code,
     fixture: environment.BENCH_FIXTURE,
@@ -593,6 +614,7 @@ try {
     viewport: VIEWPORT,
     load,
     settings,
+    peers,
     summary: summarize(results),
     results,
   };

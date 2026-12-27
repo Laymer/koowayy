@@ -115,6 +115,7 @@ exact part count before measuring. The optional report file is overwritten if it
 | `BENCH_RUNS`          | 5       | 1–20    | Runs, each in a new browser context |
 | `BENCH_REPEATS`       | 10      | 1–100   | Cycles in each run                  |
 | `BENCH_ORBIT_SECONDS` | 15      | 1–60    | Length of the orbit in each cycle   |
+| `BENCH_PEERS`         | 0       | 0 or 19 | Additional authenticated API sessions |
 
 Smaller values are for trying it out. Only the defaults or more satisfy the plan. They take more than
 15 minutes, during which the window must stay visible and the computer otherwise idle.
@@ -129,8 +130,9 @@ the overview.
 - **Hover latency** is the time from the pointer event until the tooltip with the code of that bolt is
   in the page. It leaves out the time until the display shows it.
 - **Requests while hovering** are the API requests that the page sent during these hovers.
-- **Scene requests at once** includes cancelled requests until the browser has closed them, which can
-  briefly exceed the viewer's limit of four. The second number leaves out all cancelled ones.
+- **Scene requests at once** counts manifests, single and batched chunk transfers and model
+  downloads. The browser counts a cancelled request until it closes. The second number
+  leaves out all cancelled requests.
 - **Close view** is the last frame after zooming. The p95 and peak values include
   shadow passes and count draws in the same animation frame together. The harness removes
   frame samples from the page before the memory check.
@@ -162,6 +164,33 @@ the budgets in section 14.1. Counting adds a little work to each frame.
 The password is not passed to the browser process, and the session is kept only in memory. Addresses
 other than this computer need HTTPS. Do not set Playwright's `DEBUG` variable, because its log can
 contain the password.
+
+### One browser and 19 additional sessions
+
+Set `E2E_BASE_URL` to an isolated station, stress or million-part deployment. Run the
+matching command with the same settings as the comparison run with no peers.
+
+```bash
+BENCH_FIXTURE=station BENCH_PEERS=19 node benchmark.mjs station-peers.json
+BENCH_FIXTURE=stress BENCH_PEERS=19 node benchmark.mjs stress-peers.json
+BENCH_FIXTURE=stress-million BENCH_PEERS=19 node benchmark.mjs million-peers.json
+```
+
+One Node worker signs in each peer separately. Each uses its own cookies and reads the
+plant list, root assemblies, manifest, first root chunk and its first child. Every visit
+checks the fixture, revision, chunk IDs and instance counts. Peers start evenly over
+one second and wait one second between visits. Measurement starts after all 19 peers
+complete their first visit. They keep reading across all browser runs. Only Chromium
+renders frames.
+
+The report's `peers` section counts complete visits per session during measurement,
+five requests per visit, elapsed time and latency distributions. `visitMs` includes
+decoding and checks. `detailMs` measures the child chunk through its last byte.
+Both include nearest-rank p95. Warm-up and visits crossing a measurement boundary
+are excluded. A missing sample for any peer, a failed request or a logout error
+invalidates the run. The harness attempts to sign out every session on failure.
+Run `node --test support/benchmark-peers.test.mjs` to check the workload against a
+local synthetic server without graphics hardware.
 
 ## Limits
 
