@@ -34,8 +34,8 @@ export class FacilityViewers {
   private readonly support = inject(WebglSupport);
   private readonly root = inject(DOCUMENT).documentElement;
   private kept: KeptViewer | null = null;
-  /** Facility whose page is open. */
-  private shownId: string | null = null;
+  /** While a page is open, it owns the only viewer. */
+  private showing = false;
 
   constructor() {
     let signedIn = false;
@@ -47,8 +47,9 @@ export class FacilityViewers {
   }
 
   /** Loads the overview of a facility in the background, for a guest only what needs no data. */
-  async prepare(plantId: string): Promise<void> {
-    if (plantId === this.shownId) return;
+  async prepare(plantId: string, priority: 'idle' | 'chosen' = 'chosen'): Promise<void> {
+    // A delayed import or the first card on a return to the list must not replace the user's choice.
+    if (this.showing || (priority === 'idle' && this.kept)) return;
     if (this.kept?.plantId !== plantId) {
       this.release();
       this.keep(plantId, this.create(plantId, this.whileKept, this.expectedSize()), null);
@@ -62,13 +63,13 @@ export class FacilityViewers {
 
   /** Shows a facility in a container, at once if it was prepared. Throws without WebGL. */
   show(plantId: string, container: HTMLElement, listener: SceneListener): SceneViewer {
-    this.shownId = plantId;
     const { kept } = this;
     if (kept?.plantId !== plantId || kept.viewer.phase === 'failed') {
       this.release();
       const { clientWidth: width, clientHeight: height } = container;
       const viewer = this.create(plantId, listener, { width, height });
       viewer.attach(container);
+      this.showing = true;
       void viewer.load();
       return viewer;
     }
@@ -77,6 +78,7 @@ export class FacilityViewers {
     this.kept = null;
     viewer.listen(listener);
     viewer.attach(container);
+    this.showing = true;
     if (loadedAt === null) void viewer.load();
     else if (Date.now() - loadedAt > FRESH_MS) void viewer.refresh();
     return viewer;
@@ -84,7 +86,7 @@ export class FacilityViewers {
 
   /** Takes back a view whose page was closed. */
   hide(plantId: string, viewer: SceneViewer): void {
-    this.shownId = null;
+    this.showing = false;
     if (viewer.phase === 'failed' || !this.session.user()) {
       viewer.destroy();
       return;

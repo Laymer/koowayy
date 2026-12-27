@@ -67,6 +67,8 @@ export class AssemblyTree {
       untracked(() => {
         this.children.set(new Map());
         this.expanded.set(new Set());
+        this.error.set(null);
+        this.focusedId.set(null);
         void this.load(null);
       });
     });

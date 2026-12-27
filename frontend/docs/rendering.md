@@ -30,7 +30,8 @@ Creating the graphics context, compiling the shaders and building the geometry t
 showing the result. `features/explorer/facility-viewers.ts` therefore separates the 3D view from its
 page:
 
-- The list prepares the first facility, and any other one that the pointer or the keyboard reaches. An
+- The list prepares the first facility when no viewer is ready. Returning to the list keeps the
+  previous facility ready until the pointer or keyboard reaches another card's Open button. An
   address such as `/plants/{id}` prepares its facility while Angular starts.
 - A closed facility stays ready for five minutes. When it opens again, the viewer compares the scene
   revision and loads the scene again only if it has changed.
