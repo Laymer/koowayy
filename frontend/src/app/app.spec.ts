@@ -9,6 +9,9 @@ import { WebglSupport } from './core/configuration/webgl-support';
 import { User } from './core/contracts/api';
 import { UNEXPECTED_ERROR_MESSAGE } from './core/errors/global-error-handler';
 import { ApiClient } from './core/http/api-client';
+import { FacilityViewers } from './features/explorer/facility-viewers';
+import { SceneListener } from './rendering/scene-viewer';
+import { jointChunk } from './rendering/testing/joint-scene';
 
 const viewer: User = {
   id: '9287cf4d-40fd-4a56-9fb0-bee18f8423cd',
@@ -72,6 +75,8 @@ describe('App', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     // Pages also load their own data, which these tests ignore.
     expect(http.match(({ url }) => url.includes('/auth/'))).toEqual([]);
   });
@@ -86,6 +91,65 @@ describe('App', () => {
     await answer('/auth/me', viewer);
     expect(text('h1')).toBe(heading);
     expect(text('.username')).toBe('viewer');
+  });
+
+  it('opens the chosen card and clears the old selection during a facility switch', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    await open('/plants');
+    const viewers = TestBed.inject(FacilityViewers);
+    const prepare = vi.spyOn(viewers, 'prepare').mockResolvedValue(undefined);
+    const show = vi.spyOn(viewers, 'show').mockImplementation(
+      () =>
+        ({
+          select: vi.fn(),
+          preview: vi.fn(),
+          partsOf: () => [],
+        }) as unknown as ReturnType<FacilityViewers['show']>,
+    );
+    const hide = vi.spyOn(viewers, 'hide').mockImplementation(() => undefined);
+    await answer('/auth/me', viewer);
+    const first = { id: 'a', name: 'East', code: 'A', assemblyCount: 2, partCount: 35 };
+    const second = { id: 'b', name: 'West', code: 'B', assemblyCount: 5, partCount: 350 };
+    await answer('/plants', [first, second]);
+    const cards = element().querySelectorAll<HTMLAnchorElement>('kw-plants-page li a');
+    expect(Array.from(cards, (link) => link.getAttribute('aria-label'))).toEqual([
+      'Open facility East',
+      'Open facility West',
+    ]);
+    await vi.waitFor(() => {
+      expect(prepare).toHaveBeenCalledWith('a', 'idle');
+    });
+    cards[1]?.focus();
+    await vi.waitFor(() => {
+      expect(prepare).toHaveBeenLastCalledWith('b', 'chosen');
+    });
+    cards[1]?.click();
+    await settle();
+    expect(router.url).toBe('/plants/b');
+    await answer('/plants/b', second);
+    const assembly = jointChunk('b').assemblies[0];
+    if (!assembly) throw new Error('Missing test assembly');
+    await answer('/plants/b/assemblies', [{ ...assembly, parentAssemblyId: null }]);
+    element().querySelector<HTMLElement>('[role=treeitem]')?.click();
+    await settle();
+    const listener: SceneListener | undefined = show.mock.calls[0]?.[2];
+    listener?.onHover({ kind: 'assembly', id: assembly.id, assembly }, null);
+    await settle();
+    expect(text('kw-assembly-inspector h2')).toBe(assembly.code);
+    expect(text('[role=tooltip] strong')).toBe(assembly.code);
+    expect(text('nav[aria-label="Selected assembly"]')).toContain(assembly.name);
+
+    await router.navigateByUrl('/plants/a?assembly=other');
+    await settle();
+    expect(hide).toHaveBeenCalledWith('b', show.mock.results[0]?.value);
+    expect(show.mock.calls.map(([id]) => id)).toEqual(['b', 'a']);
+    expect(text('kw-assembly-inspector h2')).toBeUndefined();
+    expect(text('[role=tooltip]')).toBeUndefined();
+    expect(text('nav[aria-label="Selected assembly"]')).toBeUndefined();
+    await answer('/plants/a', first);
+    expect(text('h1')).toBe('East');
+    expect(text('[role=treeitem]')).toBeUndefined();
+    fixture.destroy();
   });
 
   it('shows unknown addresses as not found', async () => {

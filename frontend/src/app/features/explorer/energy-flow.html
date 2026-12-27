@@ -1,0 +1,93 @@
+<section aria-label="Energy flow simulation" [class.live]="fraction() > 0">
+  <header>
+    <button
+      class="disclosure"
+      type="button"
+      [attr.aria-expanded]="!collapsed()"
+      [attr.aria-label]="collapsed() ? 'Expand energy flow' : 'Collapse energy flow'"
+      (click)="collapsed.set(!collapsed())"
+    >
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+        <path d="M3 5 7 9 11 5" fill="none" stroke="currentColor" stroke-width="1.7" />
+      </svg>
+      Energy flow
+    </button>
+    @if (collapsed() && fraction() > 0) {
+      <span class="compact-output" data-testid="compact-output">
+        {{ (capacity() * fraction()).toFixed(2) }} GW
+      </span>
+    } @else {
+      <span class="tag">Simulation</span>
+    }
+    <button
+      class="power"
+      type="button"
+      role="switch"
+      aria-label="Power generation"
+      [attr.aria-checked]="enabled()"
+      (click)="toggle()"
+    >
+      {{ enabled() ? 'On' : 'Off' }}
+      <span class="track"></span>
+    </button>
+  </header>
+  @if (!collapsed()) {
+    <dl>
+      <div>
+        <dt>Net output</dt>
+        <dd data-testid="net-output">
+          {{ (capacity() * fraction()).toFixed(2) }} <small>GW</small>
+        </dd>
+      </div>
+      <div>
+        <dt>Session energy</dt>
+        <dd data-testid="session-energy">{{ energy().toFixed(4) }} <small>GWh</small></dd>
+      </div>
+    </dl>
+    <div class="meter"><div [style.transform]="'scaleX(' + fraction() + ')'"></div></div>
+    <svg
+      class="diagram"
+      viewBox="0 0 300 148"
+      role="img"
+      [attr.aria-label]="generation().unitCount + ' units feed generators connected to the grid'"
+    >
+      <g
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.4"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        @for (unit of units(); track $index) {
+          <path [attr.d]="unit.path" />
+          <g [attr.transform]="'translate(0 ' + unit.y + ')'">
+            <rect x="14" y="-4" width="17" height="8" rx="2" />
+            <path d="M19 -2v4 M23 -2v4 M27 -2v4 M31 0H90" />
+            <circle cx="95" cy="0" r="5" />
+            <path d="M92 0q1.5 -4 3 0t3 0" />
+          </g>
+        }
+        <path d="M202 62H251 M239 58l5 4-5 4" stroke-width="2.5" />
+        <path
+          d="M254 90h33 M258 90l9-35 3-23 4 23 9 35 M264 66l13 11-18 12 M276 66l-13 11 18 12 M264 66h12l-9-11h7l-10 11 M267 42l-12 5h30l-12-5 M266 53l-17 6h42l-17-6 M251 59v6 M289 59v6 M257 47v5 M283 47v5"
+          stroke-width="2"
+        />
+        @if (fraction() > 0) {
+          <g class="pulses" [attr.opacity]="0.4 + fraction() * 0.6">
+            @for (unit of units(); track $index) {
+              <path [attr.d]="'M31 ' + unit.y + 'H90 ' + unit.path" />
+            }
+            <path d="M202 62H251" />
+          </g>
+        }
+      </g>
+      <text x="23" y="142">Units</text>
+      <text x="95" y="142">Generators</text>
+      <text x="270" y="142">Grid</text>
+    </svg>
+    <footer>
+      <span>{{ generation().unitCount }} × {{ generation().netPowerPerUnitGw }} GW</span>
+      <span role="status">{{ phase() }}</span>
+    </footer>
+  }
+</section>

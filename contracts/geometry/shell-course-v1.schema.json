@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "shell-course v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "bottomDiameterMm",
+    "topDiameterMm",
+    "heightMm",
+    "wallThicknessMm",
+    "sweepDegrees"
+  ],
+  "properties": {
+    "bottomDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "topDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "heightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "wallThicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "sweepDegrees": {
+      "type": "integer",
+      "enum": [180, 360]
+    }
+  },
+  "examples": [
+    {
+      "bottomDiameterMm": 12000,
+      "topDiameterMm": 10000,
+      "heightMm": 2000,
+      "wallThicknessMm": 250,
+      "sweepDegrees": 180
+    },
+    {
+      "bottomDiameterMm": 8000,
+      "topDiameterMm": 9600,
+      "heightMm": 3000,
+      "wallThicknessMm": 200,
+      "sweepDegrees": 360
+    }
+  ]
+}

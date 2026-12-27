@@ -30,7 +30,8 @@ Creating the graphics context, compiling the shaders and building the geometry t
 showing the result. `features/explorer/facility-viewers.ts` therefore separates the 3D view from its
 page:
 
-- The list prepares the first facility, and any other one that the pointer or the keyboard reaches. An
+- The list prepares the first facility when no viewer is ready. Returning to the list keeps the
+  previous facility ready until the pointer or keyboard reaches another card's Open button. An
   address such as `/plants/{id}` prepares its facility while Angular starts.
 - A closed facility stays ready for five minutes. When it opens again, the viewer compares the scene
   revision and loads the scene again only if it has changed.
@@ -52,7 +53,17 @@ size afterwards costs about 10 ms, so the page reserves the space of texts that 
 
 ## Loading by distance
 
-Each assembly starts as a box. A chunk replaces the box when the assembly is in view and looks large
+The panoramic overview for a generation site fits a 1.65 aspect ratio. A narrower canvas moves
+the camera back until the whole site fits. Once the user navigates or focuses an object, resizing
+preserves that camera until they press Home. Other facilities keep the square reference framing.
+
+The campus starts with real L2 parts for large structures and supports. The server
+groups smaller equipment at L3 and hardware at L4, so approaching one area adds
+detail without replacing whole buildings. The grid paths come from the manifest.
+`EnergyTrails` draws a line and moving points outside the picking index. Detaching
+turns the flow off. Closing the scene releases its materials and buffers.
+
+At Kőris, each assembly starts as a box. A chunk replaces the box when the assembly is in view and looks large
 enough: 120 CSS pixels for a system, 180 for an assembly inside it. Fasteners appear when they are
 larger than 8 pixels. The box stays until its replacement is complete, and it returns when the
 assembly becomes 20 % smaller than these sizes. The meaning of chunks is described in issue #22.

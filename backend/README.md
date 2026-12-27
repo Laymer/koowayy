@@ -157,7 +157,7 @@ Pump casing and drive share the same shaft elevation.
 
 Ratings are illustrative annual percentages. A deterministic subset of
 occurrences receives overrides, including explicit zeroes. The template tests
-assemble a sample in memory. Compose selects the complete station.
+assemble a sample in memory. Compose installs both stations by default.
 
 ### Circuit inventory
 
@@ -174,16 +174,36 @@ Run `./mvnw -Dtest=CircuitStationTest,HeatTransferTest,PumpCircuitTest,PressureM
 for the circuit layout checks. The structural and maintenance systems are
 populated separately before database publication.
 
+### Mátra campus
+
+`NuclearStation` assembles an 18,028-part unit from ten equipment groups.
+`NuclearCampus` places two rows of five with one transformer per generator,
+two collection buses and twenty transmission supports. Unit 01 retains the
+template codes. Units 02 through 10 add prefixes such as `U02-`. The
+`MNP-001` inventory has 181,524 parts, 11,113 assemblies and 246 referenced
+definitions. The shared catalogue rejects different specifications for the
+same item code. Part and assembly IDs are scoped to a plant.
+
+The GRID root supplies `energyFlow` display metadata in its assembly properties.
+Each path is an ordered list of world positions in metres. The viewer simulates
+2 GW of net output per unit. It keeps time and session energy locally.
+The plant API remains read-only. See the [plan](../NUCLEAR_IMPLEMENTATION_PLAN.md)
+for geometry and [measurements](../docs/evidence/matra/README.md) for browser results.
+
 ### Full installation
 
-With the migrate profile and seeding enabled, select `KOOWAYY_FIXTURE=station`
+With the migrate profile and seeding enabled, select `KOOWAYY_FIXTURE=demo`
 and point `KOOWAYY_MODELS_DIRECTORY` at the repository’s `assets/approved`.
-Compose supplies these settings. The standalone initializer defaults to
+Compose supplies these settings. A single transaction installs the shared
+catalogue and publishes both scenes under the plant table lock. A failure in
+either plant rolls back the entire update. Existing Kőris databases can be
+upgraded in place. Use `station` for Kőris or `nuclear` for Mátra alone in
+separate databases. The standalone initializer defaults to
 `joint` when no fixture is specified. To switch from a station to a joint use a
 separate database. A station upgrade retains the original joint identifiers.
 
 The initializer logs the inventory, counts by system and a SHA-256 digest
-over sorted engineering records. The station has 10,937 occurrences, 183
+over sorted engineering records. Kőris has 10,937 occurrences, 183
 referenced definitions and 563 assemblies. Rerunning the initializer with
 unchanged inputs preserves the scene revision. Installation validates the
 hierarchy, pipe endpoints, flange and bolt alignment, probability limits
