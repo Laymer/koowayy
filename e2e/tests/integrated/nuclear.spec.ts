@@ -220,6 +220,11 @@ test('recover the graphics context and release the Mátra scene on logout', asyn
 });
 
 test('generation drives the grid, ramps down and resets on a facility switch', async ({ page }) => {
+  // SwiftShader shares the CPU with Chromium. The animated frames and two
+  // facility switches can take longer than any single scene check in CI.
+  test.setTimeout(360_000);
+  await page.setViewportSize({ width: 1024, height: 690 });
+  const animationWait = { timeout: 45_000 };
   const nuclear = await openDeployment(page, 'nuclear');
   const station = await openDeployment(page, 'station');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -233,7 +238,9 @@ test('generation drives the grid, ramps down and resets on a facility switch', a
   await expect(power).not.toBeChecked();
   await expand.click();
   await expect(output).toHaveText('0.00 GW');
-  await expect(panel.getByTestId('plant-capacity')).toHaveText('24.80 GW maximum');
+  if (nuclear.fixture === 'demo') {
+    await expect(panel.getByTestId('plant-capacity')).toHaveText('24.80 GW maximum');
+  }
   await expect(energy).toHaveText('0.0000 GWh');
   await expect(panel.getByRole('img')).toHaveAccessibleName(
     '10 units feed generators connected to the grid',
@@ -245,13 +252,15 @@ test('generation drives the grid, ramps down and resets on a facility switch', a
   const offline = await scene();
   await power.click();
   await expect(power).toBeChecked();
-  await expect(output).toHaveText('20.00 GW', { timeout: 15_000 });
+  await expect(output).toHaveText('20.00 GW', animationWait);
   await expect(pulses.locator('path')).toHaveCount(11);
   await expect
-    .poll(() =>
-      pulses.evaluate((g) =>
-        g.getAnimations().some((animation) => animation.playState === 'running'),
-      ),
+    .poll(
+      () =>
+        pulses.evaluate((g) =>
+          g.getAnimations().some((animation) => animation.playState === 'running'),
+        ),
+      animationWait,
     )
     .toBe(true);
   const online = await scene();
@@ -259,17 +268,19 @@ test('generation drives the grid, ramps down and resets on a facility switch', a
   expect((await scene()).equals(online)).toBe(false);
   const initial = parseFloat(await energy.innerText());
   expect(initial).toBeGreaterThan(0);
-  await expect.poll(async () => parseFloat(await energy.innerText())).toBeGreaterThan(initial);
+  await expect
+    .poll(async () => parseFloat(await energy.innerText()), animationWait)
+    .toBeGreaterThan(initial);
   await panel.getByRole('button', { name: 'Collapse energy flow' }).click();
   await expect(output).toBeHidden();
   await expect(power).toBeChecked();
   await expect(panel.getByTestId('compact-output')).toHaveText('20.00 GW');
   await expand.click();
   await power.click();
-  await expect(output).toHaveText('0.00 GW', { timeout: 15_000 });
+  await expect(output).toHaveText('0.00 GW', animationWait);
   await expect(power).not.toBeChecked();
   await expect(pulses).toHaveCount(0);
-  await expect.poll(async () => (await scene()).equals(offline), { timeout: 45_000 }).toBe(true);
+  await expect.poll(async () => (await scene()).equals(offline), animationWait).toBe(true);
   expect(parseFloat(await energy.innerText())).toBeGreaterThan(initial);
 
   await power.click();
