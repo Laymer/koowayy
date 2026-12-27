@@ -98,6 +98,11 @@ export class CameraRig {
     this.updateMaxDistance();
   }
 
+  /** Only the combined panorama uses a view fitted to the current aspect. */
+  get atPanorama(): boolean {
+    return this.atOverview && this.refit !== null;
+  }
+
   showOverview(animate = true): void {
     if (!this.recommended) {
       this.frame(this.overview, { direction: DEFAULT_DIRECTION, animate });
