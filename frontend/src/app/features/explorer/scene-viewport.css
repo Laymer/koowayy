@@ -1,6 +1,6 @@
 :host {
   position: relative;
-  container-type: inline-size;
+  container-type: size;
   /* The energy diagram scrolls in the space above the network controls. */
   display: flex;
   flex-direction: column;

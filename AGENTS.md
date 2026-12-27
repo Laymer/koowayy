@@ -5,7 +5,8 @@ Codex and its subagents own all NPP work including contracts, data, geometry,
 rendering, frontend, tests, documentation, review and integration. Claude Code
 must leave NPP tasks and branches untouched, continue only its existing
 performance assignments and coordinate shared files with the integration owner.
-This exception overrides older assignments for this track only.
+This exception overrides older assignments for this track only. It also covers the
+[Harbor City and modular generation extension](CITY_IMPLEMENTATION_PLAN.md).
 
 Read [the plan](FULL_IMPLEMENTATION_PLAN.md), [contributor guide](CONTRIBUTING.md)
 and [handoff](STATUS.md). Inspect worktrees, PRs and checks before choosing

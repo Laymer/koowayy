@@ -14,7 +14,7 @@
     </button>
     @if (collapsed() && fraction() > 0) {
       <span class="compact-output" data-testid="compact-output">
-        {{ (capacity() * fraction()).toFixed(2) }} GW
+        {{ exported().toFixed(2) }} GW
       </span>
     } @else {
       <span class="tag">Simulation</span>
@@ -28,23 +28,23 @@
       (click)="toggle()"
     >
       {{ enabled() ? 'On' : 'Off' }}
-      <span class="track"></span>
+      <span class="kw-switch-track"></span>
     </button>
   </header>
   @if (!collapsed()) {
     <dl>
       <div>
         <dt>Net output</dt>
-        <dd data-testid="net-output">
-          {{ (capacity() * fraction()).toFixed(2) }} <small>GW</small>
-        </dd>
+        <dd data-testid="net-output">{{ exported().toFixed(2) }} <small>GW</small></dd>
       </div>
       <div>
         <dt>Session energy</dt>
         <dd data-testid="session-energy">{{ energy().toFixed(4) }} <small>GWh</small></dd>
       </div>
     </dl>
-    <div class="meter"><div [style.transform]="'scaleX(' + fraction() + ')'"></div></div>
+    <div class="meter">
+      <div [style.transform]="'scaleX(' + exported() / (capacity() + reserve()) + ')'"></div>
+    </div>
     <svg
       class="diagram"
       viewBox="0 0 300 148"
@@ -85,8 +85,20 @@
       <text x="95" y="142">Generators</text>
       <text x="270" y="142">Grid</text>
     </svg>
+    @if (reserve()) {
+      <p class="annex">
+        {{ generation().unitCount }} × {{ generation().netPowerPerUnitGw }} GW +
+        {{ generation().reserveUnits }} × {{ generation().reserveUnitMw }} MW reserve
+      </p>
+    }
     <footer>
-      <span>{{ generation().unitCount }} × {{ generation().netPowerPerUnitGw }} GW</span>
+      @if (reserve()) {
+        <span data-testid="plant-capacity"
+          >{{ (capacity() + reserve()).toFixed(2) }} GW maximum</span
+        >
+      } @else {
+        <span>{{ generation().unitCount }} × {{ generation().netPowerPerUnitGw }} GW</span>
+      }
       <span role="status">{{ phase() }}</span>
     </footer>
   }

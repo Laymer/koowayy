@@ -1,13 +1,43 @@
-<section aria-label="Energy network">
+<section aria-label="Energy network" [class.connected]="linkedSite()">
   <div class="views" role="group" aria-label="Show in 3D">
-    @for (view of views; track view.site) {
-      <button type="button" class="kw-button" (click)="siteShown.emit(view.site)">
-        {{ view.name }}
+    @if (!generation().plantId) {
+      @for (view of views; track view.site) {
+        <button type="button" class="kw-button" (click)="siteShown.emit(view.site)">
+          {{ view.name }}
+        </button>
+      }
+      @if (generation().cityId) {
+        <button type="button" class="kw-button" (click)="siteShown.emit('city')">City</button>
+      }
+    }
+    @if (linkedSite(); as next) {
+      <a class="kw-button" [routerLink]="['/plants', next]">{{
+        generation().plantId ? 'Open Mátra' : 'Open Harbor City'
+      }}</a>
+      <button
+        type="button"
+        class="kw-button fold"
+        [attr.aria-expanded]="!collapsed()"
+        [attr.aria-label]="collapsed() ? 'Show network meters' : 'Hide network meters'"
+        (click)="collapsed.set(!collapsed())"
+      >
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="M2 4l4 4 4-4" stroke="currentColor" fill="none" stroke-width="2" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        #demandButton
+        class="kw-button demand"
+        [attr.aria-expanded]="demandOpen()"
+        (click)="demandOpen.set(!demandOpen())"
+      >
+        City demand
       </button>
     }
   </div>
 
-  <div class="chain">
+  <div class="chain" [hidden]="collapsed()">
     <article [class.live]="power().exported > 0">
       <header>
         <h2>Nuclear plant</h2>
@@ -18,7 +48,7 @@
           [attr.aria-checked]="plantOn()"
           (click)="togglePlant()"
         >
-          {{ plantOn() ? 'On' : 'Off' }}<span class="track"></span>
+          {{ plantOn() ? 'On' : 'Off' }}<span class="kw-switch-track"></span>
         </button>
       </header>
       <p class="value" data-testid="plant-power">
@@ -28,6 +58,26 @@
         <span>{{ plantPhase() }}</span>
         <span data-testid="plant-energy">{{ energy().exported.toFixed(4) }} GWh</span>
       </p>
+      @if (reserve()) {
+        <div class="reserve">
+          <span>Auto reserve</span>
+          <button
+            type="button"
+            role="switch"
+            aria-label="Automatic reserve"
+            [attr.aria-checked]="automaticReserve()"
+            (click)="automaticReserve.set(!automaticReserve())"
+          >
+            {{ automaticReserve() ? 'On' : 'Off' }}<span class="kw-switch-track"></span>
+          </button>
+        </div>
+        <p class="reserve margin">
+          <span class="supply" data-testid="reserve-power"
+            >+{{ power().reserve.toFixed(2) }} GW</span
+          >
+          <span>{{ (reserve() - power().reserve).toFixed(2) }} GW available</span>
+        </p>
+      }
     </article>
 
     <div class="link" aria-hidden="true" [class.live]="power().exported > 0">
@@ -45,7 +95,7 @@
           [attr.aria-checked]="gridOn()"
           (click)="toggleGrid()"
         >
-          {{ gridOn() ? 'On' : 'Off' }}<span class="track"></span>
+          {{ gridOn() ? 'On' : 'Off' }}<span class="kw-switch-track"></span>
         </button>
       </header>
       <p class="value" data-testid="region-power">
@@ -72,7 +122,7 @@
           [attr.aria-checked]="dataCentreOn()"
           (click)="toggleDataCentre()"
         >
-          {{ dataCentreOn() ? 'On' : 'Off' }}<span class="track"></span>
+          {{ dataCentreOn() ? 'On' : 'Off' }}<span class="kw-switch-track"></span>
         </button>
       </header>
       <p class="value" data-testid="data-centre-power">
@@ -86,10 +136,11 @@
         <span>Computers {{ computing().toFixed(2) }} GW</span>
         <span>Cooling {{ (power().dataCentre - computing()).toFixed(2) }} GW</span>
       </p>
-      <label>
+      <label class="workload">
         Workload
         <input
           type="range"
+          aria-label="Workload"
           min="0"
           max="100"
           [value]="workload()"
@@ -99,5 +150,50 @@
         <output>{{ workload() }} %</output>
       </label>
     </article>
+    @if (linkedSite()) {
+      <article [class.live]="power().city > 0">
+        <header>
+          <h2>Harbor City</h2>
+          <button
+            type="button"
+            role="switch"
+            aria-label="Harbor City supply"
+            [attr.aria-checked]="cityOn()"
+            (click)="toggleCity()"
+          >
+            {{ cityOn() ? 'On' : 'Off' }}<span class="kw-switch-track"></span>
+          </button>
+        </header>
+        <p class="value" data-testid="city-power">
+          {{ power().city.toFixed(2) }} <small>GW supplied</small>
+        </p>
+        <p class="detail">
+          <span data-testid="city-energy">{{ energy().city.toFixed(4) }} GWh</span>
+        </p>
+        <p class="supply" [class.warning]="cityOn() && power().city < city().requested">
+          @if (!cityOn()) {
+            Disconnected
+          } @else if (power().city < city().requested) {
+            {{ (city().requested - power().city).toFixed(2) }} GW short
+          } @else {
+            Demand met
+          }
+        </p>
+      </article>
+    }
   </div>
+  @if (demandOpen()) {
+    <kw-city-demand
+      [city]="city()"
+      [conditions]="conditions()"
+      [reserveCapacity]="reserve()"
+      [automaticReserve]="automaticReserve()"
+      (toggleReserve)="automaticReserve.set(!automaticReserve())"
+      [power]="power()"
+      [energy]="energy()"
+      [districts]="districts()"
+      (changed)="conditions.set($event)"
+      (closed)="closeDemand()"
+    />
+  }
 </section>

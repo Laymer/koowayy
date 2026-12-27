@@ -59,7 +59,7 @@ jobs:
         run: scripts/kind.sh verify
       - name: Restore and compare a PostgreSQL backup
         run: scripts/kind-data.sh "$RUNNER_TEMP/koowayy.dump"
-      - name: Prepare the browser for both facilities
+      - name: Prepare the browser for all three facilities
         working-directory: e2e
         run: |
           npm ci

@@ -11,6 +11,7 @@ import java.util.UUID;
 /** Parent-first construction guarantees reachability and a stable inventory order. */
 public final class Station {
   static final String CODE = "KDH-001";
+  static final String CITY = "HBC-001";
   static final String NUCLEAR = "MNP-001";
 
   private final Map<String, Map<String, Object>> properties = new LinkedHashMap<>();
