@@ -54,31 +54,6 @@ button:hover {
   margin-left: auto;
   min-height: 1.5rem;
 }
-.track {
-  display: block;
-  width: 2rem;
-  height: 1.125rem;
-  border-radius: 1rem;
-  border: 1px solid var(--kw-color-control-border);
-  background: var(--kw-color-shell);
-}
-.track::after {
-  content: '';
-  display: block;
-  border-radius: 50%;
-  width: 0.75rem;
-  height: 0.75rem;
-  margin: 2px;
-  background: var(--kw-color-text);
-}
-.power[aria-checked='true'] .track {
-  border-color: var(--kw-color-primary);
-  background: var(--kw-color-primary);
-}
-.power[aria-checked='true'] .track::after {
-  background: var(--kw-color-shell);
-  transform: translateX(0.875rem);
-}
 dl {
   margin: var(--kw-space-3);
   justify-content: space-between;
@@ -132,7 +107,7 @@ small {
     animation: flow 0.72s linear infinite;
   }
   .meter div,
-  .track::after {
+  .kw-switch-track::after {
     transition: transform 0.1s linear;
   }
 }

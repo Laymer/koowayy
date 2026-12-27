@@ -59,6 +59,32 @@ a:hover {
   white-space: nowrap;
 }
 
+.kw-switch-track {
+  display: block;
+  width: 2rem;
+  height: 1.125rem;
+  border-radius: 1rem;
+  border: 1px solid var(--kw-color-control-border);
+  background: var(--kw-color-shell);
+}
+.kw-switch-track::after {
+  content: '';
+  display: block;
+  border-radius: 50%;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin: 2px;
+  background: var(--kw-color-text);
+}
+[aria-checked='true'] .kw-switch-track {
+  border-color: var(--kw-color-primary);
+  background: var(--kw-color-primary);
+}
+[aria-checked='true'] .kw-switch-track::after {
+  background: var(--kw-color-shell);
+  transform: translateX(0.875rem);
+}
+
 .kw-button {
   display: inline-block;
   padding: var(--kw-space-1) var(--kw-space-3);
