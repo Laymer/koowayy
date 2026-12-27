@@ -107,3 +107,64 @@ coverage of 850/852 lines and 614/621 branches relative to `56ac46b`.
 Backend verification passed 191 tests, 27/27 changed lines and 18/18
 changed branches. Chromium exercised both stress deployments and matched
 the three new references at the original tolerance.
+
+## Candidate at 29efbc1
+
+The streaming implementer fixed a target-size overflow at `f1ef0c0`.
+An independent reviewer confirmed that a large empty frame now trips the
+budget and that resizing can recover without restarting unrelated failures.
+At `b941e1b` the report checker detects short orbits relabelled as full runs
+and rejects more than 512 chunks. Independent reproduction checked both sides
+of that boundary. The stale publication fix at `039672b` cancels outstanding
+groups even if one of them never returns. A late response cannot close a
+newer scene. Two independent reviewers checked this change in `29efbc1`.
+The original failing cases and all 81 viewer and streamer tests passed there.
+
+The following separate deployments shared the same local application image
+built from `29efbc1dfe926f1f1294b7bc6a80837c1c9d13dc`. Its local image ID was
+`sha256:c081fd5602dc03f60ed2ecf0f8d729a207ee85e875711ac5954c5397e0ef9176`.
+The database volumes were already initialized. Each traversal checked every
+chunk at revision 1. The million-part traversal also checked 400,000 washers.
+Other test workloads ran on the host during API timing.
+
+| Installation | Parts | Chunks | Manifest and roots, wire bytes | Detail p95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| [Station](station-29efbc1-api.json) | 10,937 | 46 | 91,583 | 17.259 |
+| [Stress](stress-29efbc1-api.json) | 100,000 | 510 | 28,918 | 7.638 |
+| [Million](stress-million-29efbc1-api.json) | 1,000,000 | 5,100 | 285,380 | 6.495 |
+
+For each installation, set `BENCH_FIXTURE`, `E2E_BASE_URL` and the disposable
+viewer credentials in the environment. The [scene guide](../../scene-benchmark.md)
+describes the request sequence and memory limits.
+
+```sh
+BENCH_METRICS=1 BENCH_RUNS=1 BENCH_WARMUP=0 node --max-old-space-size=64 \
+  scripts/scene-benchmark.mjs "$E2E_BASE_URL"
+```
+
+The Angular suite passed 1,373 tests. Against `56ac46b`, changed-code coverage
+was 870/872 lines and 645/653 branches. Both frontend mutations were detected.
+The deployed stress journeys passed, including individual failure rates,
+catalogue links, resident hover and sign-out. The pinned Chromium runner
+matched all 20 existing demo images, including the combined network.
+
+### Corrections to the browser tests at 7dd079a
+
+The first simulated run passed 76 of 80 checks. The four impeller tests inserted
+an extra part into a 35-part joint without updating the number of instances
+in the manifest. The viewer rejected the inconsistent count before loading
+the model. The fixture now reports 36 instances in both descriptors and
+both assembly records. All 80 checks then passed without retries. The valid
+case still downloads one impeller and the three error cases keep 35 parts usable.
+
+The pinned runner matched the million overview and bay. The first bolt
+comparison found a 688 × 605 canvas where the host had captured 688 × 570.
+The long breadcrumb wraps onto a second toolbar row on the host. Adding
+35 pixels of height to the host viewport produced a **byte-identical**
+688 × 605 image. Independently reviewing the two captures confirmed the
+selected hex head and separate washer on the same flange, with the adjoining
+pipe and support visible. The pinned reference has SHA-256
+`63bf42ec1c20eb4d8ec3dcabfb1b2956fbd1a75ef21d4cee196eb61dcedaaad1`.
+All four checks including sign-in passed in the pinned runner with snapshot
+updates disabled and the original 0.2% tolerance. A separate reviewer checked
+both the metadata corrections and the image at `7dd079a`.

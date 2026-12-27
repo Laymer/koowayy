@@ -192,6 +192,40 @@ invalidates the run. The harness attempts to sign out every session on failure.
 Run `node --test support/benchmark-peers.test.mjs` to check the workload against a
 local synthetic server without graphics hardware.
 
+## Checking hardware reports
+
+Use one application commit and one fixture, publication, browser, renderer and peer mode per
+comparison. Record the application commit and image ID separately. The revision field in
+the reports identifies the data publication. Save each run to a unique file. From `e2e`,
+the following commands check the 100k series and a separate endurance run.
+
+```bash
+node check-performance.mjs stress stress.json
+node check-performance.mjs stress stress-peers.json
+BENCH_FIXTURE=stress BENCH_RUNS=1 BENCH_REPEATS=100 node benchmark.mjs stress-memory.json
+node check-memory.mjs stress stress-memory.json
+```
+
+The timing checker accepts several report paths. It requires five distinct browser contexts,
+at least ten cycles in each and at least 15 seconds per orbit. It checks every context against
+the budgets, including maximum frame counts with shadows. A failed budget exits 1. Invalid
+evidence exits 2. Add `--diagnostic` before the fixture to inspect shorter trials. Diagnostics
+never grant acceptance. Check the initial wire bytes and complete inventory separately
+using the [API traversal](../docs/scene-benchmark.md).
+
+At 100 cycles the browser also identifies the chunks in memory. After sampling the heap,
+the probe uses a short-lived Chrome DevTools object group to find one fully loaded set
+matching the diagnostics. It checks the plant, publication, descriptor IDs, views and
+geometry status before recording a digest of sorted chunk IDs. The probe releases the
+object group after each checkpoint, including on failure. Reports contain no heap dumps.
+
+The memory checker compares the same destination, resident IDs, part count and chunk count
+in the first, middle and last thirds of each context. It lists unmatched visits and checks
+equal-size groups separately for growth when identities change. A rising trend or a destination
+without a match in all three periods exits 1 for investigation. Inspect the raw values,
+coverage of the route and changes in live WebGL counts before drawing conclusions. A trend
+can also reflect cache warmup. This command always produces a diagnostic result.
+
 ## Limits
 
 `limits.mjs` takes about 40 seconds and needs the same variables and hardware as the benchmark. It
