@@ -1,5 +1,6 @@
 import { Box3, Group, InstancedMesh, Object3D, Raycaster } from 'three';
 import { SceneAssembly } from '../../core/contracts/api';
+import { BoxMesh } from './box-mesh';
 import { ChunkView } from './chunk-view';
 import { Highlight } from './highlight';
 import { InstanceBatch, ScenePart, ScreenSize } from './instance-batch';
@@ -18,6 +19,7 @@ export interface HighlightColors {
 /** Visible objects of one facility, and the mapping between them and their identities. */
 export class SceneView {
   private readonly objects = new Group();
+  private readonly boxes = new BoxMesh();
   private readonly proxies = new Set<ProxyLayer>();
   private readonly chunks = new Set<ChunkView>();
   private readonly batchByMesh = new Map<InstancedMesh, InstanceBatch>();
@@ -30,6 +32,7 @@ export class SceneView {
       hover: new Highlight(colors.hover, 'tint'),
       selection: new Highlight(colors.selection, 'coat'),
     };
+    this.objects.add(this.boxes);
     parent.add(this.objects, this.highlights.selection.object, this.highlights.hover.object);
   }
 
@@ -50,30 +53,24 @@ export class SceneView {
 
   addProxies(layer: ProxyLayer): void {
     this.proxies.add(layer);
-    for (const mesh of layer.meshes) {
-      this.objects.add(mesh);
-      this.proxiesByMesh.set(mesh, layer);
-    }
+    this.boxes.addLayer(layer);
+    for (const mesh of layer.meshes) this.proxiesByMesh.set(mesh, layer);
   }
 
   removeProxies(layer: ProxyLayer): void {
     this.proxies.delete(layer);
-    for (const mesh of layer.meshes) {
-      mesh.removeFromParent();
-      this.proxiesByMesh.delete(mesh);
-    }
+    this.boxes.removeLayer(layer);
+    for (const mesh of layer.meshes) this.proxiesByMesh.delete(mesh);
   }
 
   addChunks(chunks: readonly ChunkView[]): void {
     for (const chunk of chunks) {
       const { batches, proxies } = chunk;
       this.chunks.add(chunk);
+      this.objects.add(chunk.object);
       this.addProxies(proxies);
       for (const batch of batches) {
-        for (const mesh of batch.meshes) {
-          this.objects.add(mesh);
-          this.batchByMesh.set(mesh, batch);
-        }
+        for (const mesh of batch.meshes) this.batchByMesh.set(mesh, batch);
         batch.parts.forEach(({ instance }, index) => {
           this.positions.set(instance.id, { batch, index });
         });
@@ -86,12 +83,10 @@ export class SceneView {
     for (const chunk of chunks) {
       const { batches, proxies } = chunk;
       this.chunks.delete(chunk);
+      this.objects.remove(chunk.object);
       this.removeProxies(proxies);
       for (const batch of batches) {
-        for (const mesh of batch.meshes) {
-          mesh.removeFromParent();
-          this.batchByMesh.delete(mesh);
-        }
+        for (const mesh of batch.meshes) this.batchByMesh.delete(mesh);
         for (const { instance } of batch.parts) this.positions.delete(instance.id);
       }
     }
@@ -102,6 +97,16 @@ export class SceneView {
     for (const { batches } of this.chunks) {
       for (const batch of batches) batch.updateDetail(screenSize);
     }
+  }
+
+  /** Call before drawing. */
+  beforeDrawing(): void {
+    this.boxes.refresh();
+  }
+
+  /** Estimated graphics memory of the boxes. */
+  get boxBytes(): number {
+    return this.boxes.bytes;
   }
 
   /** Closest visible object on the ray. */
@@ -161,6 +166,7 @@ export class SceneView {
   dispose(): void {
     this.highlights.hover.dispose();
     this.highlights.selection.dispose();
+    this.boxes.dispose();
     this.objects.removeFromParent();
   }
 

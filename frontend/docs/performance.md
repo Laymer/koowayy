@@ -107,6 +107,25 @@ with far more simultaneous requests.
 - **No measurable difference:** another garbage collector, less logging, and sending requests while the
   image is prepared.
 
+## Drawing a picture
+
+Measured on 27 December 2026 while turning, without the display limit of 60 pictures per second: three
+rounds for each version in turn. "Before" is `b17e60a`. All values are medians.
+
+| View                | Work of the page, ms | Time per picture, ms | Commands |
+| ------------------- | -------------------: | -------------------: | -------: |
+| Station, overview   |        0.284 → 0.184 |        0.625 → 0.539 | 188 → 31 |
+| Station, close view |        0.314 → 0.150 |        0.674 → 0.510 | 213 → 35 |
+| Stress, overview    |        0.117 → 0.101 |        0.476 → 0.451 |   10 → 1 |
+| Stress, close view  |        0.184 → 0.132 |        0.552 → 0.499 |   28 → 7 |
+
+- **The change:** all parts of a chunk, and the boxes of all chunks, need one command each.
+- **The limit:** the display allows 16.7 ms per picture, so nobody sees these gains on this computer. They
+  leave more room on slower ones, which nobody has measured. About 0.1 ms of the work does not depend on
+  the number of commands. Joining all chunks could therefore save about 0.05 ms more.
+- **Memory:** opening and closing the station 20 times used 67 buffers after every visit, instead of 559.
+- **Without `WEBGL_multi_draw`:** the pictures are identical, with one command per kind of part.
+
 ## Benchmark of the plan
 
 Measured on 26 December 2026 at `d3684e6` with [`e2e/benchmark.mjs`](../../e2e/README.md): five runs of
@@ -114,6 +133,8 @@ ten cycles at 1920 × 1080 on an NVIDIA RTX 5090 under WSL 2. Each cycle has a 1
 into an assembly, ten hovers over one bolt and a return to the overview. The display limits the frame
 rate to 60. The budgets come from section 14.1 of the plan. The [release notes](../../docs/release.md#hardware-measurements)
 contain all measurements, with links to the raw reports.
+
+These results are older than the combined drawing described above.
 
 |                                            |      Budget | Station, 10,937 parts | Stress, 100,000 parts |
 | ------------------------------------------ | ----------: | --------------------: | --------------------: |

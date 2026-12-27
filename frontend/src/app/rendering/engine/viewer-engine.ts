@@ -1,11 +1,9 @@
 import {
   ACESFilmicToneMapping,
-  BackSide,
   Box3,
   Color,
   Group,
-  InstancedMesh,
-  MeshDepthMaterial,
+  Mesh,
   Object3D,
   Scene,
   WebGLRenderer,
@@ -115,8 +113,6 @@ export class ViewerEngine {
   private readonly resolution = new AdaptiveResolution();
   private readonly frameTimes = new RecentValues(MEASURED_FRAMES);
   private readonly workTimes = new RecentValues(MEASURED_FRAMES);
-  /** The same material as Three.js uses for shadows. */
-  private readonly shadowMaterial = new MeshDepthMaterial({ side: BackSide });
   private contextAvailable = true;
   private destroyed = false;
 
@@ -175,9 +171,9 @@ export class ViewerEngine {
     this.renderer.getContext().flush();
   }
 
-  /** Compiles the shader that draws the shadows of instanced meshes, like prepareShaders(). */
-  prepareShadows(sample: InstancedMesh): void {
-    const shadow = new InstancedMesh(sample.geometry, this.shadowMaterial, 1);
+  /** Compiles the shader that draws the shadow of a mesh, like prepareShaders(). */
+  prepareShadows(sample: Mesh): void {
+    const shadow = new Mesh(sample.geometry, sample.customDepthMaterial);
     // Three.js uses another variant while it draws into a texture.
     const target = new WebGLRenderTarget(1, 1);
     this.renderer.setRenderTarget(target);

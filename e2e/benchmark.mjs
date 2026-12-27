@@ -74,6 +74,23 @@ function observe() {
   countDraws('drawElements', 1);
   countDraws('drawArraysInstanced', 2, 3);
   countDraws('drawElementsInstanced', 1, 4);
+  // One command that draws many groups, each with a number of indexes and of instances.
+  const getExtension = gl.getExtension;
+  const observed = new WeakSet();
+  gl.getExtension = function (name) {
+    const extension = getExtension.call(this, name);
+    if (name !== 'WEBGL_multi_draw' || !extension || observed.has(extension)) return extension;
+    observed.add(extension);
+    const draw = extension.multiDrawElementsInstancedWEBGL;
+    extension.multiDrawElementsInstancedWEBGL = function (...args) {
+      const [, counts, countsAt, , , , instances, instancesAt, size] = args;
+      calls++;
+      for (let i = 0; i < size; i++)
+        triangles += (counts[countsAt + i] / 3) * instances[instancesAt + i];
+      return draw.apply(this, args);
+    };
+    return extension;
+  };
   for (const kind of Object.keys(state.alive)) {
     wrap(`create${kind}`, () => state.alive[kind]++);
     wrap(`delete${kind}`, ([object]) => object && state.alive[kind]--);

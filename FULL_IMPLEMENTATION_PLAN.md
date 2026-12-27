@@ -263,6 +263,11 @@ koowayy/
     └── workflows/
 ```
 
+**27 December 2026 handoff.** The table below records the original
+division of work. [Current instructions](CLAUDE.md) transfer all unstarted
+Claude tasks to Codex. Claude retains tasks it already began. Assign an
+independent reviewer to each change.
+
 | Area | Primary owner | Reviewer |
 |---|---|---|
 | `backend/` | Codex | Claude |
@@ -2734,7 +2739,8 @@ flowchart TD
 
 ### 19.2 Parallel PR schedule
 
-Start each wave from the same verified commit on `main`. Work in the two columns can proceed concurrently. Within a column, finish the PRs in the listed order. An entry without a PR number is a review or verification task. Each wave ends when both agents can reproduce the integration check on the merged branch.
+Apply the [current assignments](CLAUDE.md) to both columns and retain
+the original task IDs and dependencies. Start each wave from the same verified commit on `main`. Work in the two columns can proceed concurrently. Within a column, finish the PRs in the listed order. An entry without a PR number is a review or verification task. Each wave ends when both agents can reproduce the integration check on the merged branch.
 
 | Wave | Codex | Claude Code | Integration gate |
 |---|---|---|---|
@@ -2938,9 +2944,10 @@ Preserve the following architectural options without implementing their user-fac
 Read FULL_IMPLEMENTATION_PLAN.md in full.
 
 You own backend development, contracts, database design,
-sample generation, infrastructure and integration.
+sample generation, infrastructure, integration and every Claude task
+that was unstarted at the 27 December 2026 handoff. Read AGENTS.md.
 
-Identify the earliest incomplete Codex PR bundle whose
+Identify the earliest incomplete assigned PR bundle whose
 dependencies have been satisfied.
 
 Inspect the repository and existing pull requests.
@@ -2962,11 +2969,9 @@ remaining risks and dependencies.
 ```text
 Read FULL_IMPLEMENTATION_PLAN.md in full.
 
-You own Angular, Three.js, industrial geometry,
-model preparation, rendering and browser testing.
-
-Identify the earliest incomplete Claude PR bundle whose
-dependencies have been satisfied.
+Read CLAUDE.md. Finish only tasks already underway at the
+27 December 2026 handoff. Leave unstarted tasks to Codex.
+Stop once the retained work is complete.
 
 Inspect the repository and existing pull requests.
 

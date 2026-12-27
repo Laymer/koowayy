@@ -63,6 +63,11 @@ that, those that were unused for the longest time are removed.
 
 ## Performance
 
+- **Drawing:** `combined-mesh.ts` draws all parts of a chunk with one command, and `box-mesh.ts` the
+  boxes of all chunks with another one. The browser extension `WEBGL_multi_draw` does this. Without it,
+  a loop draws the same picture. Three.js prepares its state, then the mesh sends the real command.
+  `instance-table.ts` keeps the matrix and the surface of every part in a texture for the shaders. An
+  update of Three.js that changes the shaders it extends stops with an error instead of a wrong picture.
 - **Finding objects:** the pointer's ray is first compared with the bounds of each batch. Triangles are
   examined only in batches that can contain the closest hit.
 - **Resolution:** if frames take longer than 25 ms, the picture has fewer pixels while the camera moves.
