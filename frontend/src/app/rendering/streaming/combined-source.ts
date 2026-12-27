@@ -98,7 +98,15 @@ export function combinedSource(
     // All catalogue model URLs share the same authenticated download endpoint.
     model: (url) => station.model(url),
     async manifest(signal): Promise<FacilityManifest> {
-      const [a, b] = await Promise.all([station.manifest(signal), city.manifest(signal)]);
+      // Each request belongs to this attempt. A failed half also stops its pending sibling.
+      const attempt = new AbortController();
+      const request = AbortSignal.any([signal, attempt.signal]);
+      const [a, b] = await Promise.all([station.manifest(request), city.manifest(request)]).catch(
+        (error: unknown) => {
+          attempt.abort();
+          throw error;
+        },
+      );
       signal.throwIfAborted();
       checkManifest(a, stationPlant);
       checkManifest(b, cityPlant);

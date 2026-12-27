@@ -78,11 +78,12 @@ function fromCity(assembly: SceneAssembly) {
 
 describe('one scene for Mátra and Harbor City', () => {
   it('places both cameras, proxies and assemblies in metres and leaves feeder data local', async () => {
-    const { source, main, harbor, station, city, open, signal } = setup();
+    const { source, main, harbor, station, city, open } = setup();
     const before = structuredClone([station, city]);
     const combined = await open();
-    expect(main.manifest).toHaveBeenCalledWith(signal);
-    expect(harbor.manifest).toHaveBeenCalledWith(signal);
+    const request = first(main.manifest.mock.calls)[0];
+    expect(request.aborted).toBe(false);
+    expect(harbor.manifest).toHaveBeenCalledWith(request);
     expect(main.chunk).not.toHaveBeenCalled();
     expect(harbor.chunk).not.toHaveBeenCalled();
     expect(combined.plantId).toBe('station');
@@ -244,6 +245,23 @@ describe('one scene for Mátra and Harbor City', () => {
     harbor.chunk.mockResolvedValueOnce({ ...previous, sceneRevision: 8 });
     await read(next);
     expect(harbor.chunk).toHaveBeenLastCalledWith(systemChunkId(0), 8, signal);
+  });
+
+  it('stops the other manifest request on error and permits a fresh attempt', async () => {
+    const { open, main, harbor, signal } = setup();
+    main.manifest.mockRejectedValueOnce(new Error('offline'));
+    harbor.manifest.mockImplementationOnce(
+      (request) =>
+        new Promise((_, reject) => {
+          request.addEventListener('abort', () => {
+            reject(new Error('cancelled'));
+          });
+        }),
+    );
+    await expect(open()).rejects.toThrow('offline');
+    expect(first(harbor.manifest.mock.calls)[0].aborted).toBe(true);
+    expect(signal.aborted).toBe(false);
+    await expect(open()).resolves.toHaveProperty('sites');
   });
 
   it('honours cancellation even if a transport resolves an abandoned request', async () => {
