@@ -9,9 +9,14 @@ import {
   Object3D,
   Scene,
   Vector3,
+  Vector4,
+  WebGLRenderer,
+  WebGLRenderTarget,
 } from 'three';
 import { boundingSphere } from '../camera/framing';
 
+// Limit the number of depth clears when many chunks change on the same frame.
+const MAX_REGIONS = 24;
 const KEY_DIRECTION = new Vector3(0.6, 1, 0.35).normalize();
 
 /** A chunk and the original shadow casters drawn together inside it. */
@@ -24,6 +29,14 @@ export interface ShadowGroup {
 export class ShadowCasters extends Map<Object3D, ShadowGroup> {
   readonly changes = new Set<Box3>();
   unbounded = false;
+  separateRegions = false;
+
+  /** Once Three has cleared the first region, draw across all cleared regions in one pass. */
+  readonly beforeShadow = (renderer: WebGLRenderer): void => {
+    if (!this.separateRegions) return;
+    this.separateRegions = false;
+    renderer.state.setScissorTest(false);
+  };
 }
 
 /** Key light with shadows, and soft fill from the sky and floor. */
@@ -32,7 +45,8 @@ export class Lighting {
   private readonly fill = new HemisphereLight(0xdfe8ee, 0x3a3f44, 0.6);
   private readonly omitted: Box3[] = [];
   private readonly fitted = new Box3();
-  private readonly region = new Box3();
+  private readonly regions: Box3[] = [];
+  private readonly scissor = new Vector4();
   private invalid = true;
   private readonly lastView = new Matrix4();
   private readonly projection = new Matrix4();
@@ -75,7 +89,12 @@ export class Lighting {
   }
 
   /** Reuse a map until an omitted shadow can reach the view or the scene changes. */
-  updateCasters(camera: Camera, casters: ShadowCasters, dirty: boolean): boolean {
+  updateCasters(
+    camera: Camera,
+    casters: ShadowCasters,
+    dirty: boolean,
+    renderer?: WebGLRenderer,
+  ): boolean {
     dirty ||= this.invalid || casters.unbounded || casters.changes.size > 0;
     if (!dirty && !this.omitted.length) return false;
     this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -87,7 +106,7 @@ export class Lighting {
     }
     if (!dirty && !casters.changes.size) return false;
 
-    const partial = this.limitUpdate(casters);
+    const partial = this.limitUpdate(casters, renderer);
     this.invalid = casters.unbounded = false;
     casters.changes.clear();
     this.omitted.length = 0;
@@ -100,40 +119,91 @@ export class Lighting {
     return true;
   }
 
-  /**
-   * Three.js clears and renders through the target's scissor. Keep all other depth
-   * texels intact. Project each change separately before taking their union.
-   */
-  private limitUpdate(casters: ShadowCasters): boolean {
+  /** Preserve depth in gaps between changes, even when they span the whole screen. */
+  private limitUpdate(casters: ShadowCasters, renderer?: WebGLRenderer): boolean {
+    casters.separateRegions = false;
     const { map, matrix } = this.key.shadow;
     if (!map) return false;
     map.scissorTest = !this.invalid && !casters.unbounded && casters.changes.size > 0;
     if (!map.scissorTest) return false;
+
     const { width, height } = map;
-    const { min, max } = this.region.makeEmpty();
+    this.regions.length = 0;
     for (const bounds of casters.changes) {
-      this.region.union(this.extent.copy(bounds).applyMatrix4(matrix));
+      const box = this.extent.copy(bounds).applyMatrix4(matrix);
+      const { min, max } = box;
+      // Round outwards and allow one texel for float precision at each edge.
+      min.set(
+        MathUtils.clamp(Math.floor(min.x * width) - 1, 0, width),
+        MathUtils.clamp(Math.floor(min.y * height) - 1, 0, height),
+        -Infinity,
+      );
+      max.set(
+        MathUtils.clamp(Math.ceil(max.x * width) + 1, 0, width),
+        MathUtils.clamp(Math.ceil(max.y * height) + 1, 0, height),
+        Infinity,
+      );
+      this.addRegion(box, renderer && map instanceof WebGLRenderTarget ? MAX_REGIONS : 1);
     }
-    // Round outwards and allow one texel for float precision at each edge.
-    const left = MathUtils.clamp(Math.floor(min.x * width) - 1, 0, width);
-    const bottom = MathUtils.clamp(Math.floor(min.y * height) - 1, 0, height);
-    const right = MathUtils.clamp(Math.ceil(max.x * width) + 1, 0, width);
-    const top = MathUtils.clamp(Math.ceil(max.y * height) + 1, 0, height);
-    map.scissor.set(left, bottom, right - left, top - bottom);
-    // Redraw every overlapping depth, including casters in front of a removed object.
-    min.set((left - 1) / width, (bottom - 1) / height, -Infinity);
-    max.set((right + 1) / width, (top + 1) / height, Infinity);
+
+    // Three clears the first rectangle when binding the shadow target. Clear the
+    // others here, even if the last visible caster was removed on this frame.
+    const [first] = this.regions;
+    if (first) this.rectangle(first, map.scissor);
+    if (renderer && map instanceof WebGLRenderTarget && this.regions.length > 1) {
+      const previous = renderer.getRenderTarget();
+      renderer.setRenderTarget(map);
+      try {
+        for (const region of this.regions) {
+          if (region === first) continue;
+          renderer.state.scissor(this.rectangle(region, this.scissor));
+          renderer.clearDepth();
+        }
+      } finally {
+        renderer.setRenderTarget(previous);
+      }
+      casters.separateRegions = true;
+    }
+    // Test all depths in normalized shadow coordinates, including the margin.
+    for (const { min, max } of this.regions) {
+      min.set((min.x - 1) / width, (min.y - 1) / height, -Infinity);
+      max.set((max.x + 1) / width, (max.y + 1) / height, Infinity);
+    }
     return true;
+  }
+
+  /** Merge nearby rectangles only if their union costs no extra area or all slots are used. */
+  private addRegion(box: Box3, limit: number): void {
+    let best: Box3 | undefined;
+    let cost = Infinity;
+    for (const region of this.regions) {
+      const width = Math.max(box.max.x, region.max.x) - Math.min(box.min.x, region.min.x);
+      const height = Math.max(box.max.y, region.max.y) - Math.min(box.min.y, region.min.y);
+      const extra = width * height - (region.max.x - region.min.x) * (region.max.y - region.min.y);
+      if (extra < cost) {
+        best = region;
+        cost = extra;
+      }
+    }
+    const area = (box.max.x - box.min.x) * (box.max.y - box.min.y);
+    if (best && (cost <= area || this.regions.length >= limit)) best.union(box);
+    else this.regions.push(box.clone());
+  }
+
+  private rectangle({ min, max }: Box3, target: Vector4): Vector4 {
+    return target.set(min.x, min.y, max.x - min.x, max.y - min.y);
   }
 
   private updateCaster(object: Object3D, bounds: Box3, partial: boolean): boolean {
     const reachable = this.canReachView(bounds);
     if (!reachable) this.omitted.push(bounds);
-    object.castShadow =
-      reachable &&
-      (!partial ||
-        this.region.intersectsBox(this.extent.copy(bounds).applyMatrix4(this.key.shadow.matrix)));
+    object.castShadow = reachable && (!partial || this.intersectsChanges(bounds));
     return reachable;
+  }
+
+  private intersectsChanges(bounds: Box3): boolean {
+    const shadow = this.extent.copy(bounds).applyMatrix4(this.key.shadow.matrix);
+    return this.regions.some((region) => region.intersectsBox(shadow));
   }
 
   /** Sweep the padded box down the light rays to the lowest possible shadow receiver. */
