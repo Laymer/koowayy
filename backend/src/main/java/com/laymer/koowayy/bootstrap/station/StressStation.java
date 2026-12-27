@@ -2,10 +2,15 @@ package com.laymer.koowayy.bootstrap.station;
 
 import static com.laymer.koowayy.bootstrap.station.Pose.at;
 
-/** Valve test hall. Generate one independent row at a time, all sharing a single catalogue. */
+/**
+ * Valve test hall. Generate one independent row or tile at a time, all sharing a single catalogue.
+ */
 final class StressStation {
   static final int ROWS = 10;
-  static final int INSTANCES = 100_000;
+  private static final int GRID = 10;
+  static final int TILES = GRID * GRID;
+  static final int PARTS_PER_ROOT = 10_000;
+  private static final int TILE_PITCH = 20_000;
   private static final int BAYS = 25;
   private static final int PITCH = 3600;
   private static final int AXIS = 500;
@@ -14,18 +19,31 @@ final class StressStation {
   private StressStation() {}
 
   static Station row(int index) {
-    var s = new Station();
-    String row = Layout.tag("ROW", index + 1);
-    s.assembly(
-        null,
-        row,
+    return block(
+        Layout.tag("ROW", index + 1),
         "Valve test row " + (index + 1),
-        "SYSTEM",
-        at(0, 0, (index - (ROWS - 1) / 2.0) * PITCH));
+        at(0, 0, (index - (ROWS - 1) / 2.0) * PITCH),
+        BAYS);
+  }
+
+  static Station tile(int index) {
+    double centre = (GRID - 1) / 2.0;
+    return block(
+        Layout.tag("TILE", index + 1),
+        "Valve test tile " + (index + 1),
+        at((index % GRID - centre) * TILE_PITCH, 0, (index / GRID - centre) * TILE_PITCH),
+        5);
+  }
+
+  // The original row is 25 × 1. Each million-part tile is a 5 × 5 bay grid.
+  private static Station block(String code, String name, Pose origin, int columns) {
+    var s = new Station();
+    s.assembly(null, code, name, "SYSTEM", origin);
     for (int i = 0; i < BAYS; i++) {
-      String bay = Layout.tag(row + "-BAY", i + 1);
-      s.assembly(
-          row, bay, "DN100 test bay " + (i + 1), "TEST_BAY", at((i - BAYS / 2) * PITCH, 0, 0));
+      String bay = Layout.tag(code + "-BAY", i + 1);
+      int x = (i % columns - columns / 2) * PITCH;
+      int z = (i / columns - (BAYS / columns) / 2) * PITCH;
+      s.assembly(code, bay, "DN100 test bay " + (i + 1), "TEST_BAY", at(x, 0, z));
       for (int j = 0; j < 5; j++) {
         String line = bay + "-L" + (j + 1);
         s.assembly(bay, line, "Valve test line " + (j + 1), "TEST_LINE", at(0, 0, (j - 2) * 600));

@@ -8,5 +8,5 @@ export function identifyFixture(plants: readonly {
   description: string;
   partCount: number;
   assemblyCount: number;
-}[]): 'joint' | 'station' | 'nuclear' | 'demo' | 'stress';
+}[]): 'joint' | 'station' | 'nuclear' | 'demo' | 'stress' | 'stress-million';
 export function seedUuid(kind: 'instance' | 'assembly', code: string, plant?: string): string;
