@@ -12,9 +12,13 @@ Enter your username and password. The administrator of the installation creates 
 
 ## Choose a facility
 
-Each card shows how many assemblies and parts a facility has. **Open facility** shows it in 3D.
+The demo has two cards. Choose **Open facility** on **Mátra & Harbor City** for the
+whole electricity network, or on **Kőris District Heating Station** for its seven systems.
+The shared card counts both inventories together, with 12,035 assemblies and 258,906 parts.
 
-![List of facilities](guide/facilities.png)
+Choose **Mátra** or **Harbor City** above the tree. If the tree is hidden, select
+**Assemblies** first. The camera moves to that site and the tree lists its equipment or districts.
+**Overview** returns to the whole network. Some earlier recordings show separate cards.
 
 ## Look around
 
@@ -33,14 +37,15 @@ at the bottom left tells how many parts are drawn.
 
 ## Follow simulated electricity generation
 
-Open **Mátra Nuclear Power Station** and use the switch in **Energy flow**. The ten fictional
+Open **Mátra & Harbor City** and use the switch in **Energy flow**. The ten fictional
 units each supply up to 2 GW. Follow the moving markers from the generators to the grid or read
 the diagram in the panel. On smaller screens, select **Energy flow** to expand the diagram.
 The compact panel shows live output while power is flowing. Reduced motion keeps the paths still.
 
 **Net output** takes four seconds to reach 20 GW from zero. Switching off brings it back to zero.
 **Session energy** in GWh includes both ramps. Collapsing the panel keeps the simulation running.
-The direct links between Mátra and Harbor City preserve the session. Leaving the explorer resets it. All controls run locally and represent an illustrative animation.
+Switching between Mátra and Harbor City preserves the clock and settings. Leaving the
+explorer resets the simulation. All controls run locally and represent an illustrative animation.
 
 [Watch generation start and stop](guide/matra.webm).
 
@@ -52,8 +57,9 @@ on one of the ten generating units.
 ### Follow the energy to the data centre
 
 The controls below the 3D view show the plant, grid, data centre and Harbor City.
-The **Nuclear plant** switch starts generation and shows the network. The camera buttons
-move between the plant and the places it supplies.
+The **Nuclear plant** switch starts generation and shows the network. Choose **Plant** or
+**City** to change the active site. **Grid** and **Data centre** move the camera to those
+connections. **Whole network** brings both sites back into view.
 
 - Plant output equals line losses plus the power supplied to the towns, data centre and city.
   The losses grow with the square of the power and reach 0.60 GW at 20 GW.
@@ -67,9 +73,8 @@ move between the plant and the places it supplies.
 
 [Watch the heatwave and reserve demonstration](guide/harbor-tour.webm).
 
-Choose **City** on the plant view for a preview across the grid. **Open Harbor City** loads
-the detailed model. You can also choose Harbor City on the Facilities page. Start generation
-and follow the illuminated routes from the river intake across the two banks.
+Choose **City** in the network controls and follow the illuminated routes from the
+river intake across the two banks while the plant is running.
 
 ![Harbor City and its waterfront feeders](guide/harbor-city.png)
 
@@ -82,7 +87,7 @@ and follow the illuminated routes from the river intake across the two banks.
   With the plant running, press **Use base only**, then **Enable reserve**. Watch the shortfall
   appear and clear as the additional generation comes online. **Demand response** allows
   flexible customers to put off some consumption.
-- Return with **Open Mátra**. Violet traces show the extra power from the modular units.
+- Return with **Plant**. Violet traces show the extra power from the modular units.
   Expand **Grid export and transformers** and **Modular generation annex** to inspect them.
 
 [See the same hour with only the original 20 GW plant](guide/harbor-shortfall.png).
@@ -109,6 +114,10 @@ Point at a part to see its code, name and failure probability.
 Click it to keep it selected. The panel on the right shows its material, size, weight and assembly.
 "Catalogue default" means that the probability comes from the catalogue. "Part override" marks
 a value of its own. The address of the page contains the selection, so you can share it as a link.
+
+Mátra (`MNP-001`) and Harbor City (`HBC-001`) keep separate `/plants/{id}` addresses.
+Copy the full address including `?part=…` or `?assembly=…`. Existing bookmarks and
+catalogue links open the shared viewer with the correct site and selection.
 
 ![The selected pump casing](guide/part.png)
 

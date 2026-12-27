@@ -157,7 +157,7 @@ Pump casing and drive share the same shaft elevation.
 
 Ratings are illustrative annual percentages. A deterministic subset of
 occurrences receives overrides, including explicit zeroes. The template tests
-assemble a sample in memory. Compose installs all three facilities by default.
+assemble a sample in memory. Compose installs all three inventories by default.
 
 ### Circuit inventory
 
@@ -200,8 +200,8 @@ IDs remain stable. The plant and city publish the same additional capacity,
 `HarborCity` creates `HBC-001`, with 75,973 parts across 905 assemblies and
 216 definitions. Each district reports its feeder number, sector, building
 count and mean demand in MW. The intake's `cityGrid` metadata links back
-to the generating site. The plant uses the same building locations, footprints
-and roof heights for a lightweight preview. The [energy model](../docs/harbor-energy.md)
+to the generating site. The shared viewer loads both inventories using their
+own plant IDs and scene revisions. The [energy model](../docs/harbor-energy.md)
 explains how loads, losses and supply fit together.
 
 ### Full installation
