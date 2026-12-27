@@ -61,7 +61,7 @@ function allowed(source, target) {
 
 function check(source, content, options = project.options) {
   const file = join(root, 'src', source);
-  const tree = ts.createSourceFile(file, content, options.target);
+  const tree = ts.createSourceFile(file, content, options.target, true);
   const from = layer(source);
   assert(Object.hasOwn(dependencies, from), 'Unassigned module ' + source);
   const violations = [];
@@ -102,12 +102,18 @@ function check(source, content, options = project.options) {
       inspect(node.argument.literal);
     } else if (ts.isExternalModuleReference(node)) {
       inspect(node.expression);
-    } else if (ts.isCallExpression(node)) {
-      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) inspect(node.arguments[0]);
-      if (ts.isIdentifier(node.expression) && node.expression.text === 'require') {
-        const line = tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1;
-        violations.push(`${source}:${line} → require (use an explicit import)`);
-      }
+    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      inspect(node.arguments[0]);
+    } else if (ts.isIdentifier(node) && node.text === 'require') {
+      // Check the reference itself, including a parenthesized or aliased loader.
+      const parent = node.parent;
+      if (
+        (ts.isFunctionDeclaration(parent) || ts.isPropertyAccessExpression(parent)) &&
+        parent.name === node
+      )
+        return;
+      const line = tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1;
+      violations.push(`${source}:${line} → require (use an explicit import)`);
     }
     ts.forEachChild(node, visit);
   }
@@ -204,5 +210,11 @@ test('ambient references and CommonJS calls cannot bypass the production import 
     `${source}:2 → ../app.ts (use an explicit import)`,
     `${source}:4 → require (use an explicit import)`,
   ]);
+  for (const expression of ["(require)('@angular/core')", "const load = require; load('three')"]) {
+    assert.deepEqual(check(source, expression).violations, [
+      `${source}:1 → require (use an explicit import)`,
+    ]);
+  }
+  assert.deepEqual(check(source, 'rules.require(value)').violations, []);
   assert.throws(() => check('app/portable/probe.ts', ''), /Unassigned module/);
 });
