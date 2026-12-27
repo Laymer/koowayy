@@ -5,9 +5,10 @@ results and caveats. All files here describe the public synthetic fixtures.
 
 - [station.json](station.json) and [stress.json](stress.json) are the
   unmodified output of the [standard benchmark](../../../e2e/README.md#benchmark-on-graphics-hardware).
-  For each installation run `node benchmark.mjs report.json` in `e2e`
-  with the documented base URL and viewer credential. Leave all three
-  `BENCH_` settings unset for the standard five runs.
+  To repeat with the current client, run
+  `BENCH_FIXTURE=station node benchmark.mjs report.json` in `e2e` with the documented base URL
+  and viewer credential. Use `BENCH_FIXTURE=stress` for the larger plant. Leave the three
+  sampling settings unset for the standard five runs.
 - [api-stress.json](api-stress.json) is the traversal artifact downloaded
   from [stress CI](https://github.com/Laymer/koowayy/actions/runs/51982452442).
   This measures HTTP delivery separately from browser rendering.
@@ -46,11 +47,12 @@ const post = await page.evaluate(() => ({
 post.memory = await cdp.send('Runtime.getHeapUsage');
 ```
 
-With the same environment as the standard benchmark, run this once
-against each deployment, saving the output separately.
+Set the base URL and viewer credential for each deployment before running
+its command from `e2e/`.
 
 ```sh
-BENCH_RUNS=1 BENCH_REPEATS=30 BENCH_ORBIT_SECONDS=3 node repeat.mjs memory.json
+BENCH_FIXTURE=station BENCH_RUNS=1 BENCH_REPEATS=30 BENCH_ORBIT_SECONDS=3 node repeat.mjs memory-station.json
+BENCH_FIXTURE=stress BENCH_RUNS=1 BENCH_REPEATS=30 BENCH_ORBIT_SECONDS=3 node repeat.mjs memory-stress.json
 ```
 
 The `post.memory` values use bytes. The per-cycle heap and backing

@@ -1,4 +1,4 @@
-import { Box3, BufferGeometry, Mesh, Texture } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, Mesh, Texture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GeometryDescriptor, GeometryProvider, ResolvedGeometry } from './geometry-provider';
 
@@ -29,8 +29,15 @@ export class ModelGeometryProvider implements GeometryProvider {
     scene.traverse((object) => {
       if (!(object instanceof Mesh)) return;
       const mesh = object as Mesh;
-      // Bake the node transforms, so that every primitive uses the part's own coordinates.
-      geometries.push(mesh.geometry.clone().applyMatrix4(mesh.matrixWorld));
+      // GLTFLoader uses flat shading when normals are absent. The combined mesh needs explicit
+      // normals, so split shared vertices before computing one normal per triangle.
+      const source = mesh.geometry;
+      const flat = !source.hasAttribute('normal');
+      const geometry = flat && source.index ? source.toNonIndexed() : source.clone();
+      geometry.applyMatrix4(mesh.matrixWorld);
+      if (mesh.matrixWorld.determinant() < 0) reverseWinding(geometry);
+      if (flat) geometry.computeVertexNormals();
+      geometries.push(geometry);
       mesh.geometry.dispose();
       for (const material of [mesh.material].flat()) {
         for (const value of Object.values(material)) {
@@ -58,4 +65,20 @@ export class ModelGeometryProvider implements GeometryProvider {
       },
     };
   }
+}
+
+/** A baked reflection reverses triangle order. Only change the private copy of each mesh. */
+function reverseWinding(geometry: BufferGeometry): void {
+  const index =
+    geometry.index ??
+    new BufferAttribute(
+      Uint32Array.from({ length: geometry.getAttribute('position').count }, (_, i) => i),
+      1,
+    );
+  for (let i = 1; i < index.count; i += 3) {
+    const second = index.getX(i);
+    index.setX(i, index.getX(i + 1));
+    index.setX(i + 1, second);
+  }
+  geometry.setIndex(index);
 }

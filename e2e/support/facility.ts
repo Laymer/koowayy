@@ -33,7 +33,7 @@ export async function openDeployment(page: Page, fixture: FixtureName, { require
   const plants = await getJson<Schemas['Plant'][]>(page, '/api/v1/plants');
   const actual = identifyFixture(plants);
   const installed = actual === fixture || (actual === 'demo' && fixture !== 'joint');
-  if (actual === 'stress' || (required && !installed)) {
+  if (actual === 'stress' || actual === 'stress-million' || (required && !installed)) {
     throw new Error(`Expected ${fixture}, found ${actual}`);
   }
   test.skip(!installed, `The ${fixture} is not installed`);

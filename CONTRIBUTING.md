@@ -120,3 +120,35 @@ Compose, model, security and kind results. Playwright runs without retries
 and checks its minimum passing inventory. Select only applicable journeys
 for each fixture and update the counts when expanding the suite. Record
 independent review against the precise head SHA before merging.
+
+### Angular results and coverage
+
+Run the following from the repository root with a full Git checkout.
+Commit the candidate locally first so the comparison uses the intended diff.
+
+```sh
+npm ci --prefix frontend
+npm --prefix frontend run lint
+npm --prefix frontend run test:ci
+scripts/frontend-coverage.sh "$(git rev-parse origin/main)"
+python3 -B scripts/frontend-mutations.py
+npm --prefix frontend run build
+```
+
+The CI test command checks every `.spec.ts` and `.test.ts` in `frontend/src`
+for a nonempty result and one successful attempt per test. It rejects skips,
+retries, missing files and unhandled errors. Use the regular `npm test` command
+inside `frontend` for focused development runs.
+
+The [coverage check](scripts/frontend_coverage.py) inventories TypeScript
+sources independently of the test imports. It excludes test files, declarations
+and four named fixture helpers. Inspect the HTML report in
+`frontend/coverage/koowayy`. The check measures the base in a temporary
+directory and compares overall line and branch ratios without rounding.
+At least 95% of changed executable lines and 90% of changed branch outcomes
+must be covered. Type-only edits can contribute no executable locations.
+
+The two frontend mutations remove cancellation of an obsolete chunk request
+and disposal of the renderer in separate temporary copies. Each must fail
+at the intended assertion after a clean control. When refactoring these paths,
+update the source and assertion anchors in the same change.

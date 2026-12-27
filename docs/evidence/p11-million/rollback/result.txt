@@ -1,0 +1,12 @@
+2026-12-27T07:51:48Z Disposable kw-m27 database and isolated initializer image verified
+2026-12-27T07:51:55Z Before 35d17591829bc8a3d320c12fa67c2f6d0513071bbcee616915ee6dca9d85c221  before.txt
+2026-12-27T07:51:55Z Test triggers installed
+2026-12-27T07:51:56Z Verified kw-m27 initializer, local image and migrator volume
+2026-12-27T07:52:39Z Initializer entered fault trigger after 1280 memberships in revision 2
+2026-12-27T07:52:49Z During 35d17591829bc8a3d320c12fa67c2f6d0513071bbcee616915ee6dca9d85c221  during.txt
+2026-12-27T07:52:50Z Terminated exactly the marked initializer backend
+2026-12-27T07:52:50Z Initializer failure exit 1
+2026-12-27T07:52:50Z No staging objects remain
+2026-12-27T07:52:58Z After 35d17591829bc8a3d320c12fa67c2f6d0513071bbcee616915ee6dca9d85c221  after.txt
+2026-12-27T07:52:59Z Test triggers and functions removed
+2026-12-27T07:52:59Z PASS full snapshot unchanged. Zero remaining hooks and migrator sessions.

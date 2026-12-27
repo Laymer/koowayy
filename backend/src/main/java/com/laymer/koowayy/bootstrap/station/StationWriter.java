@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.IntFunction;
 import java.util.stream.Gatherers;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -29,6 +30,21 @@ public final class StationWriter {
   }
 
   private record Marker(UUID id, String code, String description) {}
+
+  public enum Hall {
+    STRESS("DN100 valve stress fixture", StressStation.ROWS, StressStation::row),
+    MILLION("DN100 valve million-part fixture", StressStation.TILES, StressStation::tile);
+
+    private final String description;
+    private final int roots;
+    private final IntFunction<Station> generate;
+
+    Hall(String description, int roots, IntFunction<Station> generate) {
+      this.description = description;
+      this.roots = roots;
+      this.generate = generate;
+    }
+  }
 
   private StationWriter() {}
 
@@ -89,22 +105,27 @@ public final class StationWriter {
     return List.copyOf(items.values());
   }
 
-  public static void installStress(JdbcClient jdbc) {
-    var hall = new Station();
-    prepare(jdbc, List.of(new Sample(hall, "Valve test hall", "DN100 valve stress fixture")));
+  public static void installStress(JdbcClient jdbc, Hall hall) {
+    var station = new Station();
+    prepare(jdbc, List.of(new Sample(station, "Valve test hall", hall.description)));
     int offset = 0;
-    for (int i = 0; i < StressStation.ROWS; i++) {
-      var row = StressStation.row(i);
+    for (int i = 0; i < hall.roots; i++) {
+      var block = hall.generate.apply(i);
       if (i == 0) {
-        catalogue(jdbc, row.definitions());
+        catalogue(jdbc, block.definitions());
         DefinitionValidator.validate(jdbc);
       }
-      offset += hierarchy(jdbc, row, offset);
-      place(jdbc, row);
+      offset += hierarchy(jdbc, block, offset);
+      place(jdbc, block);
     }
-    publish(jdbc, hall.plantId(), StressStation.INSTANCES, offset);
+    // Autovacuum cannot see the new rows until commit. Give subtree lookups
+    // current cardinalities before reading each tile in this transaction.
+    jdbc.sql("ANALYZE assembly (plant_id, parent_assembly_id)").update();
+    jdbc.sql("ANALYZE part_instance (plant_id, parent_assembly_id)").update();
+    int expected = hall.roots * StressStation.PARTS_PER_ROOT;
+    publish(jdbc, station.plantId(), expected, offset);
     LoggerFactory.getLogger(StationWriter.class)
-        .info("Stress fixture: {} assemblies, {} parts", offset, StressStation.INSTANCES);
+        .info("{}: {} assemblies, {} parts", hall.description, offset, expected);
   }
 
   private static void prepare(JdbcClient jdbc, List<Sample> samples) {

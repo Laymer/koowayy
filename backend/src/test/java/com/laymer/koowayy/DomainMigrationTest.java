@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.laymer.koowayy.bootstrap.joint.JointSeed;
+import com.laymer.koowayy.scene.SceneStoreChecks;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -144,6 +145,7 @@ class DomainMigrationTest {
         });
     assertThat(jdbc.sql(COUNT_ERRORS).query(Integer.class).single()).isZero();
     assertThat(current.migrate().migrationsExecuted).isZero();
+    SceneStoreChecks.verify(source);
   }
 
   private static final String COUNT_ERRORS =
