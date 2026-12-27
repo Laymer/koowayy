@@ -1,9 +1,10 @@
 // Measures the 3D view on real graphics hardware, following section 14.2 of the plan.
-// Usage: E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD=... node benchmark.mjs [report.json]
+// Usage: BENCH_FIXTURE=station E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD=... node benchmark.mjs [report.json]
 // See README.md for the settings, the meaning of the numbers and their limits.
 import { writeFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { launchHardwareBrowser } from './support/hardware-browser.mjs';
+import { verifyBrowserBenchmark } from '../scripts/fixture.mjs';
 import { readOrigin } from './support/origin.mjs';
 
 const VIEWPORT = { width: 1920, height: 1080 };
@@ -162,8 +163,7 @@ async function prepare(browser) {
       return response.json();
     }, `/api/v1${path}`);
 
-  const [plant] = await get('/plants');
-  if (!plant) throw new Error('No facility is installed');
+  const plant = verifyBrowserBenchmark(await get('/plants'), environment.BENCH_FIXTURE);
   const api = `/plants/${plant.id}`;
   const roots = await get(`${api}/assemblies`);
   // The pump system, or the first one of a facility without it.
@@ -513,6 +513,9 @@ try {
     renderer: session.renderer,
     browser: browser.version(),
     facility: session.plant.code,
+    fixture: environment.BENCH_FIXTURE,
+    partCount: session.plant.partCount,
+    revision: session.plant.sceneRevision,
     bolt: session.bolt.instanceCode,
     viewport: VIEWPORT,
     load,

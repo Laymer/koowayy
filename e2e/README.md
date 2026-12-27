@@ -21,7 +21,7 @@ E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD=… npm test
 ```
 
 - Add `--workers=1` for the station. Several browsers that draw it in software at once are too slow.
-- The tests find out which fixture is installed. Those for the joint or the station skip themselves on
+- The tests verify the fixture ID, code, seed description, exact part count and manifest revision. Those for the joint or the station skip themselves on
   the other one, so a complete run needs both.
 - All integrated tests share one session, because the server limits sign-ins. It is stored in `.auth`,
   which must not be published. Traces and the HTML report are off, because they would contain the password. Run only one browser at a time against a deployment.
@@ -52,11 +52,12 @@ The last command replaces the approved pictures. Look at every changed picture b
 display and a graphics card. With the variables from above:
 
 ```bash
-node benchmark.mjs station.json
+BENCH_FIXTURE=station node benchmark.mjs station.json
 ```
 
-Repeat it with a deployment of the stress facility. The report file is optional, and an existing one is
-overwritten.
+Repeat with `BENCH_FIXTURE=stress node benchmark.mjs stress.json` on the stress deployment.
+Both hardware tools require `BENCH_FIXTURE`. They check the UUID, code, seed description and
+exact part count before measuring. The optional report file is overwritten if it exists.
 
 | Variable              | Default | Allowed | Meaning                             |
 | --------------------- | ------- | ------- | ----------------------------------- |

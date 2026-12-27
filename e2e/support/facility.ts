@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { identifyFixture } from '../../scripts/fixture.mjs';
 import type { Schemas } from './examples';
 
 /** Password of the account on a running deployment. Integrated tests are skipped without it. */
@@ -28,14 +29,20 @@ async function getJson<T>(page: Page, url: string): Promise<T> {
  * be worthless when all of them skip set `required`, and fail instead.
  */
 export async function openDeployment(page: Page, fixture: FixtureName, { required = false } = {}) {
-  const [plant] = await getJson<Schemas['Plant'][]>(page, '/api/v1/plants');
+  const plants = await getJson<Schemas['Plant'][]>(page, '/api/v1/plants');
+  const actual = identifyFixture(plants);
+  if (actual === 'stress' || (required && actual !== fixture)) {
+    throw new Error(`Expected ${fixture}, found ${actual}`);
+  }
+  test.skip(actual !== fixture, `The ${fixture} is not installed`);
+  const [plant] = plants;
   if (!plant) throw new Error('No facility is installed');
   const api = `/api/v1/plants/${plant.id}`;
   const manifest = await getJson<Schemas['SceneManifest']>(page, `${api}/scene`);
   const parts = manifest.rootAssemblies.reduce((sum, root) => sum + root.descendantPartCount, 0);
-  const installed = parts > 1000 === (fixture === 'station');
-  if (required && !installed) throw new Error(`The ${fixture} is not installed`);
-  test.skip(!installed, `The ${fixture} is not installed`);
+  expect(manifest.plantId).toBe(plant.id);
+  expect(manifest.sceneRevision).toBe(plant.sceneRevision);
+  expect(parts).toBe(plant.partCount);
   return {
     api,
     manifest,

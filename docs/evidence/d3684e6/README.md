@@ -5,9 +5,10 @@ results and caveats. All files here describe the public synthetic fixtures.
 
 - [station.json](station.json) and [stress.json](stress.json) are the
   unmodified output of the [standard benchmark](../../../e2e/README.md#benchmark-on-graphics-hardware).
-  For each installation run `node benchmark.mjs report.json` in `e2e`
-  with the documented base URL and viewer credential. Leave all three
-  `BENCH_` settings unset for the standard five runs.
+  To repeat with the current client, run
+  `BENCH_FIXTURE=station node benchmark.mjs report.json` in `e2e` with the documented base URL
+  and viewer credential. Use `BENCH_FIXTURE=stress` for the larger plant. Leave the three
+  sampling settings unset for the standard five runs.
 - [api-stress.json](api-stress.json) is the traversal artifact downloaded
   from [stress CI](https://github.com/Laymer/koowayy/actions/runs/51982452442).
   This measures HTTP delivery separately from browser rendering.

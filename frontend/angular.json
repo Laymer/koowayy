@@ -70,6 +70,7 @@
           "builder": "@angular/build:unit-test",
           "configurations": {
             "ci": {
+              "reporters": ["default", "../scripts/frontend-results.mjs"],
               "coverage": true,
               "coverageInclude": ["src/**/*.ts"],
               "coverageExclude": [
