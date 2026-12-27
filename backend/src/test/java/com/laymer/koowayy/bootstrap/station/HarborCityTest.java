@@ -112,8 +112,43 @@ class HarborCityTest {
   }
 
   @Test
+  void previewContainsEveryBuildingAtItsWorldPositionAndHighestRoofFeature() {
+    var walls =
+        Map.of("CAMPUS", "-MAIN", "TOWER", "-F1", "RESIDENCE", "-HOUSE", "WORKSHOP", "-SHED");
+    var roof = new HashMap<String, Double>();
+    var footprints = new HashMap<String, Stock>();
+    for (var part : city.parts()) {
+      var building = places.get(part.parent());
+      var tag = walls.get(building.type());
+      if (tag == null) continue;
+      if (part.code().equals(building.code() + tag)) footprints.put(building.code(), part.item());
+      roof.merge(building.code(), part.pose().y() + part.item().height(), Math::max);
+    }
+    var skyline = grid.get("skyline");
+    assertThat(skyline.size()).isEqualTo(620);
+    int index = 0;
+    for (var building : city.assemblies()) {
+      if (!walls.containsKey(building.type())) continue;
+      var block = places.get(building.parent());
+      var district = places.get(block.parent()).pose();
+      var entry = skyline.get(index++);
+      assertThat(entry.size()).isEqualTo(5);
+      assertThat(entry.get(0).asDouble())
+          .isEqualTo((district.x() + block.pose().x() + building.pose().x()) / 1000);
+      assertThat(entry.get(1).asDouble())
+          .isEqualTo((district.z() + block.pose().z() + building.pose().z()) / 1000);
+      assertThat(entry.get(2).asDouble())
+          .isCloseTo((building.pose().y() + roof.get(building.code())) / 1000, within(.001));
+      var wall = footprints.get(building.code());
+      assertThat(entry.get(3).asDouble()).isEqualTo(wall.length() / 1000);
+      assertThat(entry.get(4).asDouble()).isEqualTo(wall.width() / 1000);
+    }
+    assertThat(index).isEqualTo(skyline.size());
+  }
+
+  @Test
   void representsTheCentralSpireInTheOverviewAndKeepsLightsNearTheirWindows() {
-    assertThat(grid.get("skyline").size()).isEqualTo(131);
+
     assertThat(grid.get("windows").size()).isBetween(1, 300);
     var spire = part("D09-B5-T1-SPIRE");
     assertThat(spire.item().code()).isEqualTo("HC-L2-CROWN-SPIRE");

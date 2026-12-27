@@ -207,6 +207,6 @@ final class HarborServices {
         p.detail(id, "CAB-" + i, "Driver windscreen", SLATE, x, 1, -25.9, 2.8, 1.8, .2);
       }
     }
-    return h + 2;
+    return h + (hospital ? 2 : 1);
   }
 }
