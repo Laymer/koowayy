@@ -152,13 +152,36 @@ test('memory pressure releases a paused graphics context immediately', async ({ 
   await expect.poll(released).toBe(true);
 });
 
+function contextLoss(page: Page) {
+  return canvas(page).evaluateHandle((element) =>
+    (element as HTMLCanvasElement).getContext('webgl2')?.getExtension('WEBGL_lose_context'),
+  );
+}
+
+test('leaving during graphics context loss forces a fresh viewer on return', async ({ page }) => {
+  const api = await MockApi.install(page, { signedIn: true });
+  await page.goto(`/plants/${api.catalogue.plant.id}`);
+  await expect(partsShown(page)).toBeVisible();
+  const extension = await contextLoss(page);
+  await extension.evaluate((lose) => lose?.loseContext());
+  await expect(page.getByText('The browser stopped the 3D view.')).toBeVisible();
+  await page.getByRole('link', { name: 'Catalogue' }).click();
+  await expect(page.getByText('1–25 of 31 components')).toBeVisible();
+  api.requests.length = 0;
+  await page.goBack();
+  await expect(partsShown(page)).toBeVisible();
+  expect(api.requests).toContain(`GET /plants/${api.catalogue.plant.id}/scene`);
+  const released = await watchRelease(page);
+  expect(await released()).toBe(false);
+  await hoverFirstBolt(page, api);
+  await expect(tooltip(page)).toContainText('J-101-B01');
+});
+
 test('the view continues after the graphics device was lost', async ({ page }) => {
   const api = await MockApi.install(page, { signedIn: true });
   await page.goto(`/plants/${api.catalogue.plant.id}`);
   await expect(partsShown(page)).toBeVisible();
-  const extension = await canvas(page).evaluateHandle((element) =>
-    (element as HTMLCanvasElement).getContext('webgl2')?.getExtension('WEBGL_lose_context'),
-  );
+  const extension = await contextLoss(page);
   await page.mouse.move(5, 5);
   const before = await canvas(page).screenshot();
 
