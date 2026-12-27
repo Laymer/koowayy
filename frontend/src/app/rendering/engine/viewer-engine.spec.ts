@@ -142,6 +142,36 @@ describe('ViewerEngine', () => {
     engine.destroy();
   });
 
+  it('keeps the panoramic overview transition when only the drawing resolution changes', () => {
+    const { engine, renderer, runFrames, resizeTo } = setup();
+    runFrames();
+    const { rig } = engine;
+    rig.setRecommendedView(
+      { position: { x: 0, y: 0, z: 10 }, target: { x: 0, y: 0, z: 0 }, verticalFovDegrees: 45 },
+      1.65,
+    );
+    // A slow drag lowered the resolution for the next movement.
+    const drag = vi.spyOn(rig, 'update').mockImplementation(engine.requestRender);
+    engine.requestRender();
+    runFrames(12, 50);
+    drag.mockRestore();
+    runFrames();
+
+    const start = rig.camera.position.clone();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+    rig.showOverview(true);
+    now.mockReturnValue(225);
+    runFrames(1);
+    now.mockRestore();
+    expect(renderer.setDrawingBufferSize).toHaveBeenLastCalledWith(800, 600, 0.8);
+    // The camera is still halfway home when the renderer draws the prepared shadows.
+    expect(rig.camera.position.x).toBeCloseTo(start.x / 2);
+
+    resizeTo(1200, 600);
+    expect(rig.camera.position.distanceTo(new Vector3(0, 0, 10))).toBeLessThan(1e-6);
+    engine.destroy();
+  });
+
   it('draws before there is a container, which then shows the picture at once', () => {
     const { engine, canvas, container, renderer, runFrames } = setup({ width: 800, height: 600 });
     expect([canvas.width, canvas.height]).toEqual([800, 600]);

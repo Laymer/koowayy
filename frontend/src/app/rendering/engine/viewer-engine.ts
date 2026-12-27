@@ -286,7 +286,9 @@ export class ViewerEngine {
   private setPixelRatio(ratio: number): void {
     if (ratio === this.pixelRatio) return;
     this.pixelRatio = ratio;
-    this.applySize();
+    // The CSS size is unchanged. Resizing the rig here could move a panoramic overview
+    // after streaming, picking and shadow culling have already used the camera.
+    this.renderer.setDrawingBufferSize(this.size.width, this.size.height, ratio);
   }
 
   private applySize(): void {
