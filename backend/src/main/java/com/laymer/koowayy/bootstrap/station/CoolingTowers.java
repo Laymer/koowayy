@@ -27,9 +27,13 @@ final class CoolingTowers {
       String pier = code + "-PIER-" + (i + 1);
       s.assembly(
           code, pier, "Intake support " + (i + 1), "SUPPORT", new Pose(0, 600, 0, 0, i * 10, 0));
-      Equipment.mountingPlate(s, pier, "BASE", 0, 0, 7450, 680, 600, 40, 580, 510, 260);
+      s.part(pier, "FOOTING", slab(760, 300, 700), at(0, 0, 7450));
+      Equipment.mountingPlate(s, pier, "BASE", 0, 300, 7450, 680, 600, 40, 580, 510, 260);
       s.part(
-          pier, "LEG", box("CT-COLUMN", "Intake column", "FRAME", 300, 2360, 360), at(0, 40, 7450));
+          pier,
+          "LEG",
+          box("CT-COLUMN", "Intake column", "FRAME", 300, 2060, 360),
+          at(0, 340, 7450));
     }
     s.part(
         code,
