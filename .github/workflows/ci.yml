@@ -188,12 +188,12 @@ jobs:
           test "$after" = "$(snapshot)"
           npm ci --prefix contracts
           scripts/check-station.sh demo
-      - name: Compare six Kőris, ten Mátra and three Harbor City views in pinned Chromium
+      - name: Compare the combined network and all 19 site views in pinned Chromium
         id: visual
         env:
           E2E_BASE_URL: http://127.0.0.1:8080
         run: |
-          scripts/browser-check.sh 20 npm --prefix e2e run test:visual -- --workers=1 --timeout=120000 \
+          scripts/browser-check.sh 21 npm --prefix e2e run test:visual -- --workers=1 --timeout=120000 \
             --trace=off --output=test-results/visual
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() && steps.visual.outcome == 'failure'

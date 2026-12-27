@@ -36,3 +36,12 @@ allocation preserved, the original 20 GW plant cannot cover that load.
 The expanded demo uses 24.8 GW of installed net capacity. The original plant remains
 available as the standalone nuclear fixture. Neither grid losses nor the maximum
 data centre workload change when adding generation.
+
+## CITY-10 · Combined facility display
+
+The demo groups Mátra and Harbor City in one card and streams both inventories in a
+single full-scale world. This supersedes the scaled skyline and deferred city opening in
+CITY-05 for paired installations. Each inventory retains its authenticated API, catalogue
+identity, scene revision and selection addresses. Kőris and standalone fixtures remain
+independent. See the [combined view](frontend/docs/user-guide.md#choose-a-facility) and
+[rendering architecture](frontend/docs/rendering.md#power-grid-data-centre-and-city).

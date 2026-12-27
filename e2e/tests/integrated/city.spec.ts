@@ -56,6 +56,55 @@ function expectBalanced(values: Awaited<ReturnType<typeof meters>>) {
   expect(Math.abs(demand - supplied - shortfall)).toBeLessThan(0.02);
 }
 
+test('pick both inventories from the same overview and reload the owning site', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const city = await openDeployment(page, 'city');
+  const plant = await openDeployment(page, 'nuclear');
+  const manifests: string[] = [];
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.endsWith('/scene')) manifests.push(pathname);
+  });
+  await page.goto('/plants');
+  await openCard(page, plant);
+  await expect(settled(page)).toBeVisible(sceneWait);
+  const scene = canvas(page);
+  const original = await scene.elementHandle();
+  const selector = page.getByRole('group', { name: 'Assembly site' });
+  const selected = page.getByRole('complementary', { name: /Selected (part|assembly)/ });
+  // Tower facade and generating unit in the approved matra-harbor-network view.
+  for (const [owner, label, position] of [
+    [city, 'Harbor City', { x: 589, y: 125 }],
+    [plant, 'Mátra', { x: 145, y: 341 }],
+  ] as const) {
+    await scene.hover({ position });
+    const code = await tooltip(page).locator('strong').innerText();
+    await scene.click({ position });
+    await expect(selected.getByRole('heading', { level: 2 })).toHaveText(code, sceneWait);
+    const url = new URL(page.url());
+    expect(url.pathname).toBe(owner.path);
+    expect(url.searchParams.get('part') ?? url.searchParams.get('assembly')).toBeTruthy();
+    await expect(selector.getByRole('button', { name: label })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(await scene.evaluate((element, before) => element === before, original)).toBe(true);
+    if (owner === city) {
+      await page.getByRole('button', { name: 'Clear selection' }).click();
+      await page.getByRole('button', { name: 'Overview' }).click();
+      await expect(settled(page)).toBeVisible(sceneWait);
+    }
+  }
+  expect(manifests.sort()).toEqual([city.api + '/scene', plant.api + '/scene'].sort());
+  const address = page.url();
+  const code = await selected.getByRole('heading', { level: 2 }).innerText();
+  await page.reload();
+  await expect(page).toHaveURL(address);
+  await expect(selected.getByRole('heading', { level: 2 })).toHaveText(code, sceneWait);
+});
+
 test('open Harbor City, inspect a tower spire and reload a substation anchor', async ({ page }) => {
   const city = await openDeployment(page, 'city');
   await page.goto('/plants');

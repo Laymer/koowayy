@@ -30,7 +30,7 @@ E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD=… npm test
 
 ## Approved pictures
 
-`visual.sh` compares six Kőris, ten Mátra and three Harbor City views with the pictures in `tests/visual/approved`. It needs
+`visual.sh` compares the combined overview, six Kőris, ten Mátra and three Harbor City views with the pictures in `tests/visual/approved`. It needs
 Docker with host networking, `npm ci` in `e2e`, and a deployment with the default demo.
 
 ```bash

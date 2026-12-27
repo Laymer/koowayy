@@ -95,15 +95,26 @@ instanced boxes and cylinders, with one draw call per shape and material.
   not count as loaded parts. Diagnostics includes their memory.
 - `PowerLine` moves markers along the conductors. Their size grows with the power on that line.
   `Lamps` lights windows and racks in proportion to the supply. Fans turn with the data centre's load.
-- Shadows cover the facility only. A larger shadow area would blur them.
+- When just one site is visible, the shadow map covers that inventory to keep shadows sharp.
 - `features/explorer/energy-balance.ts` calculates the power without any 3D code. The plant's panel
   emits every step of its clock (`advanced`), so all connected sites show the same moment.
 
-The grid preview draws the same 620 building footprints and roof heights as Harbor City with
-instancing. Opening the city requests its own manifest. The detailed city uses the normal
-streaming, catalogue, picking and deep link machinery. The `HC-L2-` definitions keep roads,
-river, towers and other landmarks visible across the whole site. L3 adds smaller architectural
-detail and L4 adds fasteners. The city has a separate panoramic camera.
+In the demo, `streaming/combined-source.ts` loads both manifests, checks the reciprocal
+station and intake links and validates each revision. One streamer schedules both sets of
+chunks. Every descriptor keeps a route to its own publication, including children requested
+later. The translated instances and assemblies keep their original IDs. A weak set identifies
+city hits without retaining evicted objects. Leaving the shared explorer releases the viewer
+because a single cached scene revision cannot validate both publications.
+
+Harbor City sits at (1649, 0, −196) metres in the station world. This places its intake at
+(819, 8, −91), in line with the eastern switchyard connection. The same translation applies
+to world matrices, bounds, previews, camera targets and feeder lights. The combined overview
+uses the detailed city in place of the miniature skyline. Roads, the river and towers stay
+visible at L2. L3 adds smaller architectural details and L4 adds fasteners.
+
+`camera/facility-panorama.ts` fits the two sites and grid above the controls. Both site
+cameras retain their published directions for close-ups. The tree follows the owner in the
+URL. Its site selector and the network panel share a single viewer and simulation clock.
 
 The intake publishes 18 paths in feeder order. `CityFeeders` lights them in proportion to
 district loads. The plant's extra modules have a separate set of violet `EnergyTrails` that

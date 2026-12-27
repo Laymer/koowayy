@@ -16,9 +16,15 @@ The demo has two cards. Choose **Open facility** on **Mátra & Harbor City** for
 whole electricity network, or on **Kőris District Heating Station** for its seven systems.
 The shared card counts both inventories together, with 12,035 assemblies and 258,906 parts.
 
+![Facilities showing the combined network and Kőris](guide/facilities.png)
+
 Choose **Mátra** or **Harbor City** above the tree. If the tree is hidden, select
 **Assemblies** first. The camera moves to that site and the tree lists its equipment or districts.
-**Overview** returns to the whole network. Some earlier recordings show separate cards.
+**Overview** returns to the whole network. You can also pick a tower or generating unit
+directly in the overview. The tree follows your selection. On small screens, use the arrow
+next to **City demand** to show the meters. Some earlier recordings show separate cards.
+
+![Mátra and Harbor City connected by the power grid in one viewer](guide/matra-harbor.png)
 
 ## Look around
 
