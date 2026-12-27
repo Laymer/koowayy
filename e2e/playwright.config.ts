@@ -51,6 +51,13 @@ export default defineConfig({
       snapshotPathTemplate: '{testDir}/visual/approved/{arg}{ext}',
       use: chromium,
     },
+    {
+      name: 'visual-million',
+      dependencies,
+      testMatch: '**/visual/million/*.spec.ts',
+      snapshotPathTemplate: '{testDir}/visual/approved/{arg}{ext}',
+      use: chromium,
+    },
     // Signing in and the catalogue, also against a deployment. The 3D view is tested in Chromium.
     ...(['firefox', 'webkit'] as const).map((name) => ({
       name,
