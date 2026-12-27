@@ -41,7 +41,8 @@ type GetArguments<P extends GetPath> = [PathParameters<P>] extends [never]
   ? [options?: GetOptions<P>]
   : [options: GetOptions<P>];
 
-type Parameters = Readonly<Record<string, string | number | null | undefined>>;
+type Parameter = string | number | readonly string[];
+type Parameters = Readonly<Record<string, Parameter | null | undefined>>;
 
 export const API_BASE = '/api/v1';
 
@@ -80,9 +81,9 @@ export class ApiClient {
   }
 }
 
-function definedOnly(query: Parameters = {}): Record<string, string | number> {
+function definedOnly(query: Parameters = {}): Record<string, Parameter> {
   return Object.fromEntries(
-    Object.entries(query).filter((entry): entry is [string, string | number] => entry[1] != null),
+    Object.entries(query).filter((entry): entry is [string, Parameter] => entry[1] != null),
   );
 }
 

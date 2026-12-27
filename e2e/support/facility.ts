@@ -25,6 +25,14 @@ async function getJson<T>(page: Page, url: string): Promise<T> {
   return (await response.json()) as T;
 }
 
+/** Count requested descriptors, including members sent together in one GET. */
+export function requestedChunks(url: string): string[] {
+  const { pathname, searchParams } = new URL(url);
+  if (pathname.endsWith('/scene/chunks')) return searchParams.getAll('chunkId');
+  const match = /\/scene\/chunks\/([^/]+)$/.exec(pathname);
+  return match ? [match[1]!] : [];
+}
+
 /**
  * Reads the installed facility and skips the test if it is another one. Tests whose result would
  * be worthless when all of them skip set `required`, and fail instead.

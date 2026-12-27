@@ -151,7 +151,7 @@ test('switching facilities releases old viewers and ignores a late Mátra chunk'
   const resume = Promise.withResolvers<void>();
   const finished = Promise.withResolvers<void>();
   await page.route(
-    `**${nuclear.api}/scene/chunks/**`,
+    `**${nuclear.api}/scene/chunks**`,
     async (route) => {
       const response = await route.fetch();
       delayed.resolve();

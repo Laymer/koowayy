@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { stressRoute } from '../../../scripts/fixture.mjs';
-import { openCard, openDeployment, useDeployment } from '../../support/facility';
+import { openCard, openDeployment, requestedChunks, useDeployment } from '../../support/facility';
 import {
   canvas,
   hoverNearCentre,
@@ -27,7 +27,7 @@ test('inspect distant bolts, follow a catalogue occurrence and release the stres
   page.on('request', (request) => {
     const path = new URL(request.url()).pathname;
     if (path.startsWith('/api/')) requests++;
-    if (path.includes('/scene/chunks/')) chunks.add(path);
+    for (const id of requestedChunks(request.url())) chunks.add(id);
   });
   await page.goto('/plants');
   await openCard(page, deployment);

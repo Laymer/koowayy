@@ -1,31 +1,15 @@
-import { firstValueFrom, fromEvent, Observable, takeUntil } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../core/http/api-client';
-import { ApiError } from '../../core/http/api-error';
-import { SceneSource, StaleSceneError } from '../../rendering/streaming/scene-source';
+import { SceneSource } from '../../rendering/streaming/scene-source';
+import { chunkRequests } from './chunk-requests';
+import { sceneRequest } from './scene-request';
 
 /** Loads the scene of one facility through the API. */
 export function apiSceneSource(api: ApiClient, plantId: string): SceneSource {
   return {
-    manifest: (signal) => request(api.get('/plants/{id}/scene', { path: { id: plantId } }), signal),
+    manifest: (signal) =>
+      sceneRequest(() => api.get('/plants/{id}/scene', { path: { id: plantId } }), signal),
     model: (url) => firstValueFrom(api.download(url)),
-    chunk: async (chunkId, revision, signal) => {
-      try {
-        return await request(
-          api.get('/plants/{id}/scene/chunks/{chunkId}', {
-            path: { id: plantId, chunkId },
-            query: { revision },
-          }),
-          signal,
-        );
-      } catch (error) {
-        throw error instanceof ApiError && error.status === 409 ? new StaleSceneError() : error;
-      }
-    },
+    chunk: chunkRequests(api, plantId),
   };
-}
-
-/** Rejects and cancels the HTTP request when the signal is aborted. */
-function request<T>(response: Observable<T>, signal: AbortSignal): Promise<T> {
-  signal.throwIfAborted();
-  return firstValueFrom(response.pipe(takeUntil(fromEvent(signal, 'abort'))));
 }

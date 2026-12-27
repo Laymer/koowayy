@@ -3,6 +3,7 @@ import {
   stationJointPosition,
   StationScene,
 } from '../../frontend/src/app/rendering/testing/station-scene';
+import { requestedChunks } from '../support/facility';
 import { MockApi } from '../support/mock-api';
 import { canvas, locate } from '../support/scene';
 
@@ -15,15 +16,20 @@ async function open(page: Page, delayMs = 0) {
   const station = new StationScene(id, SIZE);
   const chunks: string[] = [];
   const cancelled: string[] = [];
+  const batches: string[][] = [];
   await page.route(`**/api/v1/plants/${id}/scene`, (route) =>
     route.fulfill({ json: station.manifest() }),
   );
-  await page.route(`**/api/v1/plants/${id}/scene/chunks/**`, async (route) => {
-    const chunkId = new URL(route.request().url()).pathname.split('/').at(-1) ?? '';
-    chunks.push(chunkId);
+  await page.route(`**/api/v1/plants/${id}/scene/chunks**`, async (route) => {
+    const url = route.request().url();
+    const ids = requestedChunks(url);
+    const batch = new URL(url).pathname.endsWith('/scene/chunks');
+    if (batch) batches.push(ids);
+    chunks.push(...ids);
     if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
     // A cancelled request can no longer be answered.
-    await route.fulfill({ json: station.chunk(chunkId) }).catch(() => undefined);
+    const payload = ids.map((id) => station.chunk(id));
+    await route.fulfill({ json: batch ? payload : payload[0] }).catch(() => undefined);
   });
   page.on('requestfailed', (request) => cancelled.push(request.url()));
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -32,14 +38,14 @@ async function open(page: Page, delayMs = 0) {
     const { x, z } = stationJointPosition(SIZE, index, 4); // The joint in the middle.
     return locate(page, station.manifest(), [x, 1.03, z]);
   };
-  return { chunks, cancelled, system };
+  return { chunks, cancelled, system, batches };
 }
 
 const status = (page: Page, text: string | RegExp) =>
   page.getByRole('status').filter({ hasText: text });
 
 test('loads parts only when the camera comes near', async ({ page }) => {
-  const { chunks, system } = await open(page);
+  const { chunks, system, batches } = await open(page);
   await expect(status(page, /^0 of 945 parts shown/)).toBeVisible();
   expect(chunks).toEqual([]);
 
@@ -62,6 +68,8 @@ test('loads parts only when the camera comes near', async ({ page }) => {
   const loaded = chunks.length;
   expect(loaded).toBeGreaterThan(1);
   expect(new Set(chunks).size).toBe(loaded);
+  expect(batches.length).toBeGreaterThan(0);
+  expect(batches.every((ids) => ids.length >= 2 && ids.length <= 4)).toBe(true);
 
   // The boxes return in the overview, and coming back needs no request.
   await page.keyboard.press('Escape');
