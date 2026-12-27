@@ -1,9 +1,9 @@
 # Koowayy
 
-Explore three fictional facilities in 3D. Follow electricity from **Mátra Nuclear Power
-Station** to the towns, data centre and **Harbor City**, or inspect the seven systems at
-**Kőris District Heating Station**. All three share a searchable catalogue and have
-individually selectable parts down to the fasteners.
+Explore **Mátra & Harbor City** in one 3D view. Follow electricity from the nuclear
+station to the towns, data centre and waterfront districts. A second facility,
+**Kőris District Heating Station**, has seven systems to inspect. All three fictional
+sites share a searchable catalogue and individually selectable parts down to the fasteners.
 Angular and Spring Boot serve the application on one origin with PostgreSQL 19.
 
 [Illustrated user guide](frontend/docs/user-guide.md) ·
@@ -58,8 +58,10 @@ for cookie handling and failure codes.
 
 ## Send power to the grid at Mátra
 
-Open **Mátra Nuclear Power Station** and switch **Energy flow** on. Follow
-the moving markers through the generator transformers onto two transmission
+Open **Mátra & Harbor City**. **Overview** shows the whole network.
+Choose **Plant** to see Mátra up close and switch on **Power generation**
+in the **Energy flow** panel. Follow the moving markers through the
+generator transformers onto two transmission
 lines. Each unit contributes 2 GW at full output. The display ramps to 20 GW
 in four seconds. Expand the panel to see the diagram and cumulative energy
 sent to the grid in GWh. Switching off preserves the total until you leave
@@ -73,9 +75,9 @@ annex adds 1,409 for **182,933 inspectable parts** in the demo. The standalone
 
 ## Supply Harbor City at peak demand
 
-Choose **City** for the grid preview or **Open Harbor City** to visit its
-18 districts and 75,973 parts. Both facilities share a clock and power meters
-when you follow the links between them. Open **City demand** and try a
+Choose **City** in the network controls or **Harbor City** above the assembly
+tree to explore 18 districts and 75,973 parts. Switching sites keeps the same
+clock, demand settings and power meters running. Open **City demand** and try a
 16:00 heatwave with 100% electrification. The plant can call on 16 extra 300 MW
 modules, bringing installed capacity to **24.80 GW**. Toggle **Automatic reserve**
 to see how much of the city's demand the original plant could supply.
@@ -99,7 +101,9 @@ To compare individual fasteners, search for `PW-HB-M16`. Follow an
 occurrence into the station and inspect a neighbouring bolt. Each bolt
 has its own identity and can override the catalogue failure probability.
 
-Compose and kind install all three facilities by default (`KOOWAYY_FIXTURE=demo`).
+Compose and kind install all three inventories by default (`KOOWAYY_FIXTURE=demo`).
+The Facilities page shows two cards. Mátra and Harbor City keep their original
+addresses, so existing links to parts and assemblies still open the correct site.
 For a single facility, use `station` or `nuclear` in a fresh Compose
 project. Upgrading the sample joint keeps
 its 35 part IDs and moves J-101 to the bench. For the small regression fixture,
