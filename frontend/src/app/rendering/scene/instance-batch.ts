@@ -1,14 +1,8 @@
-import {
-  Box3,
-  BufferGeometry,
-  InstancedMesh,
-  Material as ThreeMaterial,
-  Matrix4,
-  Vector3,
-} from 'three';
+import { Box3, BufferGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3 } from 'three';
 import { Definition, SceneAssembly, SceneInstance } from '../../core/contracts/api';
 import { ResolvedGeometry } from '../geometry/geometry-provider';
 import { Lease } from '../lease-cache';
+import { Shape, SurfaceMesh } from './combined-mesh';
 
 /** Everything the interface shows about one physical part, without another request. */
 export interface ScenePart {
@@ -24,10 +18,10 @@ export type ScreenSize = (sizeM: number, bounds: Box3) => number;
 const FULL_DETAIL_SIZE = 60;
 const HYSTERESIS = 0.8;
 
-/** Draws all parts of one definition in one chunk. Instance indexes equal positions in `parts`. */
+/** All parts of one definition in one chunk. Instance indexes equal positions in `parts`. */
 export class InstanceBatch {
   /** One mesh per geometry primitive. All of them use the same instance indexes. */
-  readonly meshes: readonly InstancedMesh[];
+  readonly meshes: readonly SurfaceMesh[];
   /** Bounds of the origins of all parts. Set only if there is a simpler geometry. */
   private readonly origins: readonly Box3[];
   private readonly sizeM: number;
@@ -38,7 +32,7 @@ export class InstanceBatch {
     readonly parts: readonly ScenePart[],
     worldMatrices: readonly (readonly number[])[],
     private readonly geometry: Lease<ResolvedGeometry>,
-    private readonly material: Lease<ThreeMaterial>,
+    private readonly material: Lease<MeshStandardMaterial>,
     castShadow: boolean,
     private readonly simpler: Lease<ResolvedGeometry> | null = null,
   ) {
@@ -51,7 +45,6 @@ export class InstanceBatch {
       mesh.computeBoundingBox();
       mesh.computeBoundingSphere();
       mesh.castShadow = castShadow;
-      mesh.receiveShadow = true;
       return mesh;
     });
     this.sizeM = Math.max(...geometry.value.bounds.getSize(new Vector3()).toArray());
@@ -70,10 +63,14 @@ export class InstanceBatch {
     return this.geometry.value.primitives.map(({ geometry }) => geometry);
   }
 
-  /** Every geometry that stays in memory with this batch, whether or not it is drawn now. */
-  get retainedGeometries(): readonly BufferGeometry[] {
-    const simpler = this.simpler?.value.primitives.map(({ geometry }) => geometry) ?? [];
-    return [...this.detailedGeometries, ...simpler];
+  /** For the mesh that draws them. */
+  get shapes(): readonly Shape[] {
+    return this.meshes.map((mesh, i) => ({
+      mesh,
+      geometries: [this.geometry, this.simpler].flatMap(
+        (lease) => lease?.value.primitives[i]?.geometry ?? [],
+      ),
+    }));
   }
 
   /** Draws all details only if at least one part is large enough on the screen to show them. */
@@ -101,10 +98,6 @@ export class InstanceBatch {
   }
 
   dispose(): void {
-    this.meshes.forEach((mesh) => {
-      mesh.removeFromParent();
-      mesh.dispose();
-    });
     this.geometry.release();
     this.simpler?.release();
     this.material.release();
