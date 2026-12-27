@@ -91,7 +91,10 @@ final class ScenePartition {
             Math.max(
                 size.length().doubleValue(),
                 Math.max(size.width().doubleValue(), size.height().doubleValue()));
-        if (longest >= 3200) major.add(part);
+        if (longest >= 3200
+            || (longest >= 2000
+                && definition.geometry() instanceof Definition.GeneratedGeometry g
+                && g.generator().equals("box-enclosure"))) major.add(part);
         else if (definition.geometry() instanceof Definition.GeneratedGeometry g
             && HARDWARE.contains(g.generator())) hardware.add(part);
         else equipment.add(part);
@@ -118,7 +121,14 @@ final class ScenePartition {
     var result = new ArrayList<Descriptor>();
     for (int i = 0; i < groups.size(); i++) {
       var item =
-          chunk(owner, level, i, groups.get(i), i == 0 ? children : List.of(), List.of(), error);
+          chunk(
+              owner,
+              level,
+              i,
+              groups.get(i),
+              i == 0 ? children : List.of(),
+              List.of(),
+              i == 0 && !children.isEmpty() ? error : 0);
       chunks.add(start + i, item);
       result.add(item.chunk());
     }

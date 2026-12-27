@@ -465,7 +465,9 @@ class StationInstallationTest {
     int total = 0;
     var queue = new ArrayDeque<Pending>();
     references(inventory, manifest, "rootAssemblies");
-    assertThat(manifest.get("proxies").size()).isPositive();
+    if (inventory.parts().containsKey("J-101-B01"))
+      assertThat(manifest.get("proxies").size()).isPositive();
+    else assertThat(manifest.get("proxies").size()).isZero();
     for (var root : manifest.get("rootChunks")) {
       queue.add(new Pending(null, root, manifest.get("bounds")));
     }
