@@ -51,10 +51,11 @@ final class ScenePartition {
   Manifest manifest(List<Assembly> roots, Bounds bounds, Camera camera) {
     var descriptors = new ArrayList<Descriptor>();
     var proxies = new ArrayList<Proxy>();
+    boolean city = roots.stream().anyMatch(a -> a.properties().has("cityGrid"));
     boolean campus = roots.stream().anyMatch(a -> a.properties().has("energyFlow"));
     for (var root : roots) {
-      if (campus) {
-        descriptors.addAll(landmarks(root));
+      if (campus || city) {
+        descriptors.addAll(landmarks(root, city));
         continue;
       }
       proxies.add(proxy(root));
@@ -75,7 +76,7 @@ final class ScenePartition {
    * Wide sites need visible silhouettes even when the individual buildings are small. Keep actual
    * large objects resident and add fittings and fasteners by projected size.
    */
-  private List<Descriptor> landmarks(Assembly root) {
+  private List<Descriptor> landmarks(Assembly root, boolean city) {
     int start = chunks.size();
     var major = new ArrayList<Instance>();
     var childrenDescriptors = new ArrayList<Descriptor>();
@@ -91,10 +92,12 @@ final class ScenePartition {
             Math.max(
                 size.length().doubleValue(),
                 Math.max(size.width().doubleValue(), size.height().doubleValue()));
-        if (longest >= 3200
-            || (longest >= 2000
-                && definition.geometry() instanceof Definition.GeneratedGeometry g
-                && g.generator().equals("box-enclosure"))) major.add(part);
+        if (city
+            ? definition.code().startsWith("HC-L2-")
+            : longest >= 3200
+                || (longest >= 2000
+                    && definition.geometry() instanceof Definition.GeneratedGeometry g
+                    && g.generator().equals("box-enclosure"))) major.add(part);
         else if (definition.geometry() instanceof Definition.GeneratedGeometry g
             && HARDWARE.contains(g.generator())) hardware.add(part);
         else equipment.add(part);
@@ -105,7 +108,7 @@ final class ScenePartition {
           equipment.isEmpty() ? detail : sections(area, "L3", equipment, detail, 0.07, before));
     }
     major.addAll(direct.getOrDefault(root.id(), List.of()));
-    return sections(root, "L2", major, childrenDescriptors, 1.0, start);
+    return sections(root, "L2", major, childrenDescriptors, city ? 5.0 : 1.0, start);
   }
 
   private List<Descriptor> sections(

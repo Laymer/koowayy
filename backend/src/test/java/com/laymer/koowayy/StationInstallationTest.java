@@ -141,7 +141,12 @@ class StationInstallationTest {
     try (var db = new PostgreSQLContainer(KoowayyApplicationTest.POSTGRES)) {
       db.start();
       var fresh = install(db, "demo");
-      assertThat(fresh).containsOnlyKeys("KDH-001", "MNP-001").containsEntry("MNP-001", nuclear);
+      assertThat(fresh)
+          .containsOnlyKeys("KDH-001", "MNP-001", "HBC-001")
+          .containsEntry("MNP-001", nuclear);
+      var city = fresh.get("HBC-001");
+      assertThat(city.partCount()).isEqualTo(75973);
+      assertThat(city.assemblies()).hasSize(905);
       var heating = fresh.get("KDH-001");
       assertThat(heating.parts()).hasSize(10937);
       assertThat(heating.assemblies()).hasSize(563);
@@ -169,9 +174,11 @@ class StationInstallationTest {
           .containsOnlyKeys("KDH-001")
           .containsEntry("KDH-001", station);
       var demo = install(db, "demo");
-      assertThat(demo).containsOnlyKeys("KDH-001", "MNP-001").containsEntry("KDH-001", station);
+      assertThat(demo)
+          .containsOnlyKeys("KDH-001", "MNP-001", "HBC-001")
+          .containsEntry("KDH-001", station);
       assertThat(install(db, "demo")).isEqualTo(demo);
-      verifyNavigation(db, station, demo.get("MNP-001"));
+      verifyNavigation(db, station, demo.get("MNP-001"), demo.get("HBC-001"));
     }
   }
 
@@ -219,7 +226,8 @@ class StationInstallationTest {
                   jdbc,
                   """
                   SELECT instance_code, id FROM part_instance WHERE plant_id=?
-                    AND (? OR instance_code LIKE '%NM-JOINT-B1' OR instance_code LIKE '%NMA-1001-IMPELLER')
+                    AND (? OR instance_code LIKE '%NM-JOINT-B1' OR instance_code LIKE '%NMA-1001-IMPELLER'
+                      OR instance_code='D09-B5-LAMP-1-1-BOLT')
                   """,
                   plant,
                   code.equals("KDH-001"));
@@ -270,7 +278,8 @@ class StationInstallationTest {
     return result;
   }
 
-  private void verifyNavigation(PostgreSQLContainer db, Inventory inventory, Inventory nuclear)
+  private void verifyNavigation(
+      PostgreSQLContainer db, Inventory inventory, Inventory nuclear, Inventory city)
       throws Exception {
     try (var context =
             SpringApplication.run(
@@ -312,6 +321,9 @@ class StationInstallationTest {
         if (code.equals("GRID")) {
           assertThat(root.get("descendantPartCount").asInt()).isEqualTo(1244);
           assertThat(root.at("/properties/energyFlow/paths").size()).isEqualTo(10);
+          assertThat(root.at("/properties/energyFlow/cityId").asString())
+              .isEqualTo(city.plant().toString());
+          assertThat(root.at("/properties/energyFlow/skyline").size()).isGreaterThan(100);
         } else {
           assertThat(code).matches("UNIT-(0[1-9]|10)");
           assertThat(root.get("descendantPartCount").asInt()).isEqualTo(18028);
@@ -324,11 +336,31 @@ class StationInstallationTest {
       api.select(nuclear, "NM-JOINT-B1", "UNIT-01", "NPP-1000", "NMA-1001", "NM-JOINT");
       api.select(
           nuclear, "U10-NM-JOINT-B1", "UNIT-10", "U10-NPP-1000", "U10-NMA-1001", "U10-NM-JOINT");
+      String cityPath = "plants/" + city.plant();
+      var cityScene = api.get(cityPath + "/scene");
+      assertThat(cityScene.get("rootAssemblies").size()).isEqualTo(19);
+      int demand = 0;
+      for (var root : cityScene.get("rootAssemblies")) {
+        var properties = root.get("properties");
+        if (root.get("code").asString().equals("INTAKE")) {
+          assertThat(properties.at("/cityGrid/plantId").asString())
+              .isEqualTo(nuclear.plant().toString());
+          assertThat(properties.at("/cityGrid/paths").size()).isEqualTo(18);
+        } else {
+          demand += properties.get("demandMw").asInt();
+        }
+      }
+      assertThat(demand).isEqualTo(5708);
+      String bolt = "D09-B5-LAMP-1-1-BOLT";
+      traverse(api, jdbc, city, cityScene, bolt);
+      api.select(city, bolt, "D09", "D09-B5");
       var foreignPart = nuclear.parts().get("NMA-1001-IMPELLER");
       var foreignChunk = nuclearScene.get("rootChunks").get(0).get("id").asString();
       for (String path :
           new String[] {
             plant + "/parts/" + foreignPart,
+            nuclearPath + "/parts/" + city.parts().get(bolt),
+            cityPath + "/parts/" + foreignPart,
             plant + "/parts/" + foreignPart + "/location",
             plant + "/scene/chunks/" + foreignChunk + "?revision=" + inventory.revision(),
             nuclearPath + "/assemblies/" + inventory.assemblies().get("SYS-100")
@@ -393,7 +425,7 @@ class StationInstallationTest {
         .isEqualTo(inventory.assemblies().size());
     String plant = "plants/" + inventory.plant();
     var details = api.get(plant);
-    assertThat(api.get("plants").values()).hasSize(2).contains(details);
+    assertThat(api.get("plants").values()).hasSize(3).contains(details);
     assertThat(details.get("sceneRevision").asLong()).isEqualTo(inventory.revision());
     assertThat(details.get("partCount").asInt()).isEqualTo(inventory.parts().size());
     assertThat(details.get("assemblyCount").asInt()).isEqualTo(inventory.assemblies().size());
