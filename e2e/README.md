@@ -48,6 +48,24 @@ The last command replaces the approved pictures. Look at every changed picture b
 - Software draws the pictures. They say nothing about speed or about faults of a graphics driver.
 - Pictures of a failed comparison are in `test-results`. The session is stored in `.auth`, as above.
 
+### Million-part pictures
+
+On a separate `stress-million` deployment, export its `E2E_BASE_URL` and
+`E2E_PASSWORD` and run the pinned browser from `e2e`.
+
+```bash
+../scripts/browser-check.sh 4 npm run test:visual -- --million --workers=1 \
+  --timeout=180000 --trace=off --update-snapshots=none
+```
+
+The `visual-million` project signs in and checks three views at the same 0.2%
+tolerance. Each starts from its own link. The overview checks the 100-tile
+layout. The first bay and bolt on the stress route check assembly framing
+and individual selection. The pointer leaves the bolt after the hover check.
+The three pictures use the `million-` prefix in `tests/visual/approved`.
+To capture candidates for review, replace `--update-snapshots=none` with
+`--update-snapshots`. Inspect every candidate before accepting it.
+
 ## Stress navigation in Chromium
 
 Use a separate [stress installation](../docs/scene-benchmark.md) for each size. With
