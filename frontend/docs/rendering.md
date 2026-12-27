@@ -76,14 +76,20 @@ enough: 120 CSS pixels for a system, 180 for an assembly inside it. Fasteners ap
 larger than 8 pixels. The box stays until its replacement is complete, and it returns when the
 assembly becomes 20 % smaller than these sizes. The meaning of chunks is described in issue #22.
 
-Four slots cover chunk requests and geometry preparation. Each free slot takes the next chunk
-from the largest and most central assemblies in the current view. A camera change replaces the
-queue and cancels obsolete requests. Chunks for a single box appear together, in manifest order.
-A failed or cancelled group releases its prepared geometry and leaves the box in place. The viewer
-checks the plant, chunk ID and revision before creating geometry.
+Four work slots cover chunk requests and geometry preparation. Each slot takes the next
+chunk from the largest and most central assemblies in view. A separate pool permits at
+most four simultaneous transfers across both sites, including manifests, model downloads
+and batches of up to four chunk IDs per plant and revision. A camera change replaces
+the queue and cancels obsolete requests. Chunks for a single box appear together, in
+manifest order. The viewer checks the plant, chunk ID, revision and expected part count.
+A failed or cancelled group releases its prepared geometry and leaves the box in place.
 
-Unused parts stay in memory up to 25,000 parts. Above that, the viewer removes the parts that have
-been unused for the longest time.
+The budget includes pending work. It allows 25,000 parts, 512 chunks including routing
+nodes, and an estimated 512 MiB of graphics resources. A pending chunk reserves 256 KiB
+until its buffer and texture sizes are known. Shared source buffers count once. The
+viewer first evicts unused groups, starting with the oldest. Under part pressure it can
+defer lower-priority additive detail until the user zooms in. Whole replacement groups
+stay together. Fixed targets that cannot fit even without geometry produce an error.
 
 ## Power grid, data centre and city
 

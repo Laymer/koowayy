@@ -1,5 +1,7 @@
 # P11-C03 and P11-F03 · Scene delivery and rendering
 
+See the [hardware runs](hardware/README.md) for completed series and pending checks.
+
 ## Scope and independent review
 
 These records describe intermediate builds for [PR #86](https://github.com/Laymer/koowayy/pull/86).
