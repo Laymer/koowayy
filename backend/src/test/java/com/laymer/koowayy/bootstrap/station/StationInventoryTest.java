@@ -6,6 +6,55 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import org.junit.jupiter.api.Test;
 
 class StationInventoryTest {
+  // Separate racks keep this inventory test independent of the full equipment generator.
+  static Station nuclearRackFixture() {
+    var station = new Station(Station.NUCLEAR);
+    for (int i = 1; i <= 10; i++) {
+      String root = "NPP-" + 100 * i;
+      station.assembly(null, root, root, "SYSTEM", Pose.at(0, 0, i * 3000));
+      StructuralBay.rack(station, root, "RACK-" + i, Pose.ORIGIN, 32, 2400, 1000, 4000);
+    }
+    return station;
+  }
+
+  @Test
+  void checksNuclearRootsAndAllowsDisconnectedFlangesOnlyInTheWorkshop() {
+    rejects(new Station("UNKNOWN"), "Unknown station");
+    var incomplete = new Station(Station.NUCLEAR);
+    rejects(incomplete, "Missing or empty system");
+    incomplete.assembly(null, Layout.PRIMARY, "Unexpected", "SYSTEM", Pose.ORIGIN);
+    rejects(incomplete, "Unreachable assembly");
+
+    var station = nuclearRackFixture();
+    station.part("NPP-1000", "SPARE", Pipework.FLANGE, Pose.at(-2000, 200, 0));
+    Pipework.joint(station, "NPP-1000", "J-101", Pose.at(-1000, 200, 0));
+    var inventory = StationInventory.inspect(station);
+    assertThat(inventory.bySystem()).hasSize(10);
+    assertThat(inventory.instances()).isEqualTo(station.parts().size());
+
+    Pipework.run(
+        station,
+        "NPP-700",
+        "BARE",
+        "RETURN",
+        Pose.at(-2000, 100, 0),
+        Pose.at(-1000, 100, 0),
+        1,
+        false,
+        false,
+        0);
+    rejects(station, "Unmatched pipe connection");
+    station.part("NPP-700", "LOOSE", Pipework.FLANGE, Pose.at(-2000, 400, 0));
+    rejects(station, "Unmatched flange NPP-700-LOOSE");
+  }
+
+  @Test
+  void rejectsUnpairedJointHardware() {
+    var station = FullStation.generate();
+    station.part("J-101", "EXTRA", Pipework.WASHER, Pose.at(0, 200, 0));
+    rejects(station, "Unexpected joint hardware J-101-EXTRA");
+  }
+
   @Test
   void reportIsStableAcrossInstallationsAndAccountsForEveryPart() {
     var station = FullStation.generate();
@@ -17,7 +66,8 @@ class StationInventoryTest {
     assertThat(report.bySystem()).hasSize(7);
     assertThat(report.bySystem().values().stream().mapToInt(Integer::intValue).sum())
         .isEqualTo(report.instances());
-    assertThat(report.sha256()).matches("[0-9a-f]{64}");
+    assertThat(report.sha256())
+        .isEqualTo("1fae117b89a66826b92017918a2ea038c6c91979e5ebda0598155229b319271e");
     station.part(Layout.MAINTENANCE, "EXTRA", Pipework.WASHER, Pose.at(16000, 0, 500));
     assertThat(StationInventory.inspect(station).sha256()).isNotEqualTo(report.sha256());
   }

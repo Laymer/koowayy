@@ -152,10 +152,6 @@ public final class StationWriter {
     }
   }
 
-  private static UUID parent(String code) {
-    return code == null ? null : id("assembly", Station.CODE + "/" + code);
-  }
-
   private record AssemblyRow(
       UUID id, UUID parent, String code, String name, String kind, Pose pose) {}
 
@@ -167,7 +163,12 @@ public final class StationWriter {
         s.assemblies().stream()
             .map(a ->
                 new AssemblyRow(
-                    a.uuid(), parent(a.parent()), a.code(), a.name(), a.type(), a.pose()))
+                    s.assemblyId(a.code()),
+                    s.assemblyId(a.parent()),
+                    a.code(),
+                    a.name(),
+                    a.type(),
+                    a.pose()))
             .toList();
     // Insert the hierarchy in one statement so the cycle trigger sees every new edge.
     int count =
@@ -184,7 +185,7 @@ public final class StationWriter {
                   rotation_z=EXCLUDED.rotation_z,sort_order=EXCLUDED.sort_order
                 WHERE assembly.plant_id=EXCLUDED.plant_id
                 """)
-            .params(PLANT, offset, JSON.writeValueAsString(rows))
+            .params(s.plantId(), offset, JSON.writeValueAsString(rows))
             .update();
     if (count != rows.size()) throw new IllegalStateException("Assembly identity collision");
     return count;
@@ -196,7 +197,7 @@ public final class StationWriter {
             .map(p ->
                 new PartRow(
                     p.uuid(),
-                    parent(p.parent()),
+                    s.assemblyId(p.parent()),
                     id("definition", p.item().code()),
                     p.code(),
                     p.pose(),
@@ -220,7 +221,7 @@ public final class StationWriter {
                 failure_period_override=EXCLUDED.failure_period_override
               WHERE part_instance.plant_id=EXCLUDED.plant_id AND part_instance IS DISTINCT FROM EXCLUDED
               """)
-          .params(PLANT, JSON.writeValueAsString(batch))
+          .params(s.plantId(), JSON.writeValueAsString(batch))
           .update();
     }
   }

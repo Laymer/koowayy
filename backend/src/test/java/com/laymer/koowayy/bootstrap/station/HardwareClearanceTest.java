@@ -13,7 +13,7 @@ class HardwareClearanceTest {
   }
 
   private static void place(HardwareClearance check, Stock stock, Pose pose) {
-    check.add(new Station.Part("FRAME", stock.code(), stock, pose), world(pose));
+    check.add(new Station.Part(Station.CODE, "FRAME", stock.code(), stock, pose), world(pose));
   }
 
   private static void rejects(HardwareClearance check, String body) {

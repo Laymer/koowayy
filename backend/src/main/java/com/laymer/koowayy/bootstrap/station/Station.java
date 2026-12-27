@@ -9,19 +9,39 @@ import java.util.Objects;
 import java.util.UUID;
 
 /** Parent-first construction guarantees reachability and a stable inventory order. */
-final class Station {
+public final class Station {
   static final String CODE = "KDH-001";
+  static final String NUCLEAR = "MNP-001";
   static final UUID PLANT = id("plant", CODE);
 
-  record Assembly(String parent, String code, String name, String type, Pose pose) {
-    UUID uuid() {
-      return id("assembly", CODE + "/" + code);
-    }
+  private final String plantCode;
+
+  Station() {
+    this(CODE);
   }
 
-  record Part(String parent, String code, Stock item, Pose pose) {
+  Station(String plantCode) {
+    if (plantCode.isBlank()) throw new IllegalArgumentException("Missing plant identity");
+    this.plantCode = plantCode;
+  }
+
+  String plantCode() {
+    return plantCode;
+  }
+
+  UUID plantId() {
+    return id("plant", plantCode);
+  }
+
+  UUID assemblyId(String code) {
+    return code == null ? null : id("assembly", plantCode + "/" + code);
+  }
+
+  record Assembly(String parent, String code, String name, String type, Pose pose) {}
+
+  record Part(String plantCode, String parent, String code, Stock item, Pose pose) {
     UUID uuid() {
-      return id("instance", CODE + "/" + code);
+      return id("instance", plantCode + "/" + code);
     }
   }
 
@@ -42,11 +62,11 @@ final class Station {
     requireParent(assembly);
     if (suffix.isBlank()) throw new IllegalArgumentException("Missing part suffix");
     // Retain links to the original demonstration joint on the maintenance bench.
-    if (assembly.equals("J-101")) {
+    if (plantCode.equals(CODE) && assembly.equals("J-101")) {
       suffix = suffix.equals("G") ? "G01" : suffix.replaceFirst("([1-8])$", "0$1");
     }
     String code = assembly + "-" + suffix;
-    var part = new Part(assembly, code, item, Objects.requireNonNull(pose));
+    var part = new Part(plantCode, assembly, code, item, Objects.requireNonNull(pose));
     if (hierarchy.containsKey(code) || instances.containsKey(code)) throw duplicate(code);
     var existing = catalogue.putIfAbsent(item.code(), item);
     if (existing != null && !existing.equals(item))
