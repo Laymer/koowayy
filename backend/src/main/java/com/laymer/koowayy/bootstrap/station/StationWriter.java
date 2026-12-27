@@ -9,6 +9,7 @@ import com.laymer.koowayy.scene.SceneBuilder;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.UUID;
+import java.util.function.IntFunction;
 import java.util.stream.Gatherers;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -19,12 +20,27 @@ import tools.jackson.databind.json.JsonMapper;
 public final class StationWriter {
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
-  private static final String STRESS = "DN100 valve stress fixture";
+  private static final String STATION = "District heating transfer station";
+
+  public enum Hall {
+    STRESS("DN100 valve stress fixture", StressStation.ROWS, StressStation::row),
+    MILLION("DN100 valve million-part fixture", StressStation.TILES, StressStation::tile);
+
+    private final String description;
+    private final int roots;
+    private final IntFunction<Station> generate;
+
+    Hall(String description, int roots, IntFunction<Station> generate) {
+      this.description = description;
+      this.roots = roots;
+      this.generate = generate;
+    }
+  }
 
   private StationWriter() {}
 
   public static void install(JdbcClient jdbc) {
-    prepare(jdbc, false);
+    prepare(jdbc, STATION);
     var station = FullStation.generate();
     var inventory = StationInventory.inspect(station);
     catalogue(jdbc, station);
@@ -36,32 +52,39 @@ public final class StationWriter {
         .info("Station inventory {}", JSON.writeValueAsString(inventory));
   }
 
-  public static void installStress(JdbcClient jdbc) {
-    prepare(jdbc, true);
+  public static void installStress(JdbcClient jdbc, Hall hall) {
+    prepare(jdbc, hall.description);
     int offset = 0;
-    for (int i = 0; i < StressStation.ROWS; i++) {
-      var row = StressStation.row(i);
+    for (int i = 0; i < hall.roots; i++) {
+      var block = hall.generate.apply(i);
       if (i == 0) {
-        catalogue(jdbc, row);
+        catalogue(jdbc, block);
         DefinitionValidator.validate(jdbc);
       }
-      offset += hierarchy(jdbc, row, offset);
-      place(jdbc, row);
+      offset += hierarchy(jdbc, block, offset);
+      place(jdbc, block);
     }
-    publish(jdbc, StressStation.INSTANCES, offset);
+    int expected = hall.roots * StressStation.PARTS_PER_ROOT;
+    publish(jdbc, expected, offset);
     LoggerFactory.getLogger(StationWriter.class)
-        .info("Stress fixture: {} assemblies, {} parts", offset, StressStation.INSTANCES);
+        .info("{}: {} assemblies, {} parts", hall.description, offset, expected);
   }
 
-  private static void prepare(JdbcClient jdbc, boolean stress) {
+  private static void prepare(JdbcClient jdbc, String description) {
     if (!TransactionSynchronizationManager.isActualTransactionActive())
       throw new IllegalStateException("Station installation needs a transaction");
-    String incompatible =
-        stress
-            ? "SELECT EXISTS (SELECT FROM plant WHERE id <> ? OR description IS DISTINCT FROM ?)"
-            : "SELECT EXISTS (SELECT FROM plant WHERE id = ? AND description = ?)";
-    if (jdbc.sql(incompatible).params(PLANT, STRESS).query(Boolean.class).single())
-      throw new IllegalStateException("Use a separate Compose project for the stress fixture");
+    // All four samples reuse the same plant UUID. Only the joint may grow into the station.
+    boolean station = description.equals(STATION);
+    var incompatible =
+        station
+            ? jdbc.sql("SELECT EXISTS (SELECT FROM plant WHERE id = ? AND description IN (?,?))")
+                .params(PLANT, Hall.STRESS.description, Hall.MILLION.description)
+            : jdbc.sql(
+                    "SELECT EXISTS (SELECT FROM plant WHERE id <> ? OR description IS DISTINCT FROM ?)")
+                .params(PLANT, description);
+    if (incompatible.query(Boolean.class).single())
+      throw new IllegalStateException(
+          "Use separate Compose projects for the station, stress and stress-million fixtures");
     MaterialCatalogue.install(jdbc);
     DefinitionValidator.register(jdbc);
     jdbc.sql(
@@ -72,8 +95,8 @@ public final class StationWriter {
         .params(
             PLANT,
             Station.CODE,
-            stress ? "Valve test hall" : "Kőris District Heating Station",
-            stress ? STRESS : "District heating transfer station")
+            station ? "Kőris District Heating Station" : "Valve test hall",
+            description)
         .update();
     jdbc.sql("SELECT id FROM plant WHERE id=? FOR UPDATE").param(PLANT).query(UUID.class).single();
   }
