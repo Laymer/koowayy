@@ -94,6 +94,7 @@ export class SceneViewer {
   private readonly streamer: SceneStreamer;
   private readonly pointer: PointerInput;
   private trails: EnergyTrails | null = null;
+  private reserve: EnergyTrails | null = null;
   private network: EnergyNetwork | null = null;
   private feeders: CityFeeders | null = null;
   cityGrid: unknown = null;
@@ -104,8 +105,9 @@ export class SceneViewer {
     this.engine.requestRender();
   }
 
-  /** Shows how the grid and the data centre share the exported power. */
+  /** Draw the reserve only while the modular generators are supporting the grid. */
   setNetworkFlow(flow: NetworkFlow): void {
+    this.reserve?.setPower(Math.sqrt(flow.reserve ?? 0));
     this.feeders?.setFlow(flow);
     this.network?.setFlow(flow);
     this.engine.requestRender();
@@ -130,6 +132,8 @@ export class SceneViewer {
     this.network?.dispose();
     this.network = null;
     this.surroundings = null;
+    this.reserve?.dispose();
+    this.reserve = null;
     this.trails?.dispose();
     this.trails = null;
     this.energyFlow = null;
@@ -178,9 +182,11 @@ export class SceneViewer {
           this.updateHover();
           const now = performance.now();
           const trailsMove = this.trails?.update(now, options.animate);
+          const reserveMoves = this.reserve?.update(now, options.animate);
           const networkMoves = this.network?.update(now, options.animate);
           const feedersMove = this.feeders?.update(now, options.animate);
-          if (trailsMove || networkMoves || feedersMove) this.engine.requestRender();
+          if (trailsMove || reserveMoves || networkMoves || feedersMove)
+            this.engine.requestRender();
           this.view.beforeDrawing();
         },
       },
@@ -256,7 +262,12 @@ export class SceneViewer {
       chunks: chunks.length,
       parts: this.streamer.loadedParts,
       gpuBytes:
-        engine.targetBytes + bufferBytes + (this.network?.bytes ?? 0) + (this.feeders?.bytes ?? 0),
+        engine.targetBytes +
+        bufferBytes +
+        (this.trails?.bytes ?? 0) +
+        (this.reserve?.bytes ?? 0) +
+        (this.network?.bytes ?? 0) +
+        (this.feeders?.bytes ?? 0),
     };
   }
 
@@ -393,6 +404,9 @@ export class SceneViewer {
       ] ?? null;
     if (this.energyFlow) {
       this.trails = new EnergyTrails(this.engine.content, this.energyFlow);
+      const paths = (this.energyFlow as { reservePaths?: unknown }).reservePaths;
+      if (Array.isArray(paths))
+        this.reserve = new EnergyTrails(this.engine.content, { paths }, 'reserve');
       this.network = EnergyNetwork.create(this.engine.content, this.energyFlow);
     }
     this.surroundings = this.sceneBounds.clone();

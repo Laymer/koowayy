@@ -20,3 +20,19 @@ Use the normal facility API. Store the city link and a simplified skyline on
 the plant's grid assembly, and metadata for feeder routes and the source on the
 city intake. Link to inspect the full city rather than fetching it at plant startup.
 Use world metres for animation routes and millimetres for component templates.
+
+## Peak demand extension
+
+The highest selectable case combines a 16:00 heatwave, full electrification,
+no demand response and full data centre workload. With grid losses and the towns'
+allocation preserved, the original 20 GW plant cannot cover that load.
+
+| Bundle | Work | Verification |
+| --- | --- | --- |
+| CITY-07 | Add an inspectable annex with 16 fictional 300 MW modules to the linked plant | Keep existing part IDs, trace each module to its bus and validate each mounting |
+| CITY-08 | Ramp extra power up to 4.8 GW only when needed. Offer a switch to compare against the original plant | Test all hourly peaks, power and energy accounting, shutdown and returning between views |
+| CITY-09 | Illuminate the annex separately, integrate publication and document the capacity calculation | Compare demand against delivery on the deployed grid, check visual and API budgets |
+
+The expanded demo uses 24.8 GW of installed net capacity. The original plant remains
+available as the standalone nuclear fixture. Neither grid losses nor the maximum
+data centre workload change when adding generation.

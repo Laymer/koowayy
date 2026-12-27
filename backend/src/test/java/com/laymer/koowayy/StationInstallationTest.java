@@ -128,7 +128,7 @@ class StationInstallationTest {
 
   @Test
   @DisabledIfEnvironmentVariable(named = "KOOWAYY_TEST_URL", matches = ".*")
-  void freshNuclearAndDemoInstallationsPublishTheSameNuclearScene() {
+  void linkedDemoExtendsTheSameNuclearPlantWithModularGeneration() {
     Inventory nuclear;
     try (var db = new PostgreSQLContainer(KoowayyApplicationTest.POSTGRES)) {
       db.start();
@@ -141,9 +141,15 @@ class StationInstallationTest {
     try (var db = new PostgreSQLContainer(KoowayyApplicationTest.POSTGRES)) {
       db.start();
       var fresh = install(db, "demo");
-      assertThat(fresh)
-          .containsOnlyKeys("KDH-001", "MNP-001", "HBC-001")
-          .containsEntry("MNP-001", nuclear);
+      assertThat(fresh).containsOnlyKeys("KDH-001", "MNP-001", "HBC-001");
+      var linked = fresh.get("MNP-001");
+      assertThat(linked.plant()).isEqualTo(nuclear.plant());
+      assertThat(linked.assemblies())
+          .containsAllEntriesOf(nuclear.assemblies())
+          .containsKeys("ANNEX", "SMR-01", "SMR-16")
+          .hasSize(11130);
+      assertThat(linked.parts()).containsAllEntriesOf(nuclear.parts());
+      assertThat(linked.partCount()).isEqualTo(182933);
       var city = fresh.get("HBC-001");
       assertThat(city.partCount()).isEqualTo(75973);
       assertThat(city.assemblies()).hasSize(905);
@@ -319,7 +325,10 @@ class StationInstallationTest {
       for (var root : nuclearScene.get("rootAssemblies")) {
         String code = root.get("code").asString();
         if (code.equals("GRID")) {
-          assertThat(root.get("descendantPartCount").asInt()).isEqualTo(1244);
+          assertThat(root.get("descendantPartCount").asInt()).isEqualTo(2653);
+          assertThat(root.at("/properties/energyFlow/reserveUnits").asInt()).isEqualTo(16);
+          assertThat(root.at("/properties/energyFlow/reserveUnitMw").asInt()).isEqualTo(300);
+          assertThat(root.at("/properties/energyFlow/reservePaths").size()).isEqualTo(16);
           assertThat(root.at("/properties/energyFlow/paths").size()).isEqualTo(10);
           assertThat(root.at("/properties/energyFlow/cityId").asString())
               .isEqualTo(city.plant().toString());
@@ -346,6 +355,8 @@ class StationInstallationTest {
           assertThat(properties.at("/cityGrid/plantId").asString())
               .isEqualTo(nuclear.plant().toString());
           assertThat(properties.at("/cityGrid/paths").size()).isEqualTo(18);
+          assertThat(properties.at("/cityGrid/reserveUnits").asInt()).isEqualTo(16);
+          assertThat(properties.at("/cityGrid/reserveUnitMw").asInt()).isEqualTo(300);
         } else {
           demand += properties.get("demandMw").asInt();
         }

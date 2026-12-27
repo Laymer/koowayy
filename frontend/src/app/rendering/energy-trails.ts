@@ -29,7 +29,7 @@ export class EnergyTrails {
   private power = 0;
   private distance = 0;
   private lastTime = 0;
-  constructor(container: Group, metadata: unknown) {
+  constructor(container: Group, metadata: unknown, source: 'base' | 'reserve' = 'base') {
     const paths = (metadata as { paths?: unknown } | null)?.paths;
     const vertices: Vector3[] = [];
     const edges = new Set<string>();
@@ -58,7 +58,7 @@ export class EnergyTrails {
     this.line = new LineSegments(
       new BufferGeometry().setFromPoints(vertices),
       new LineBasicMaterial({
-        color: 0x39e6d1,
+        color: source === 'base' ? 0x39e6d1 : 0xaa9cff,
         transparent: true,
         toneMapped: false,
         depthWrite: false,
@@ -69,7 +69,7 @@ export class EnergyTrails {
     this.dots = new Points(
       new BufferGeometry().setAttribute('position', this.positions),
       new PointsMaterial({
-        color: 0xffdc83,
+        color: source === 'base' ? 0xffdc83 : 0xf3dbff,
         size: 4,
         sizeAttenuation: false,
         transparent: true,
@@ -83,6 +83,11 @@ export class EnergyTrails {
     this.dots.renderOrder = 11;
     container.add(this.line, this.dots);
     this.setPower(0);
+  }
+  get bytes(): number {
+    return (
+      this.positions.array.byteLength + this.line.geometry.getAttribute('position').array.byteLength
+    );
   }
   setPower(fraction: number): void {
     this.power = Math.max(0, Math.min(1, fraction));

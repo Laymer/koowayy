@@ -181,6 +181,48 @@ describe('SceneViewer', () => {
     vi.unstubAllGlobals();
   });
 
+  it('activates the auxiliary lines only for reserve dispatch and releases them on exit', async () => {
+    const m = jointManifest(PLANT);
+    const energyFlow = {
+      paths: [
+        [
+          [0, 0, 0],
+          [1, 0, 0],
+        ],
+      ],
+      reservePaths: [
+        [
+          [0, 1, 0],
+          [1, 1, 0],
+        ],
+      ],
+    };
+    const { viewer, draw } = setup({
+      manifest: () => ({
+        ...m,
+        rootAssemblies: m.rootAssemblies.map((a) => ({ ...a, properties: { energyFlow } })),
+      }),
+    });
+    await viewer.load();
+    const [main, reserve] = internals(viewer).engine.content.children.filter(
+      (c) => c.renderOrder === 11,
+    );
+    viewer.setEnergyFlow(1);
+    const flow = { exported: 1, cityLoad: 1, region: 0.6, dataCentre: 0, dataCentreLoad: 0 };
+    viewer.setNetworkFlow(flow);
+    draw();
+    expect(main?.visible).toBe(true);
+    expect(reserve?.visible).toBe(false);
+    viewer.setNetworkFlow({ ...flow, reserve: 0.8 });
+    draw();
+    expect(reserve?.visible).toBe(true);
+    expect(viewer.diagnostics.gpuBytes).toBeGreaterThan(0);
+    viewer.detach();
+    expect(reserve?.visible).toBe(false);
+    viewer.destroy();
+    expect(reserve?.parent).toBeNull();
+  });
+
   it('clears live traces on detach and removes the metadata on destruction', async () => {
     const m = jointManifest(PLANT);
     const energyFlow = {
