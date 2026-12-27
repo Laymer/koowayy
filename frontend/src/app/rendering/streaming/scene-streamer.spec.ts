@@ -372,6 +372,46 @@ describe('SceneStreamer', () => {
     expect(streamer.loadedParts).toBeLessThanOrEqual(80);
   });
 
+  it('drops queued children when a parent leaves the cache near the edge of the view', async () => {
+    const { look, open, requested, streamer, geometries, materials } = setup({
+      size: { systems: 1, jointsPerSystem: 4 },
+      maxLoadedParts: 1,
+    });
+    await look(new Vector3(0.25, 1, 0.25), 1);
+    await open[0]?.answer();
+    await open.find(({ id }) => id === jointChunkId(0, 0))?.answer();
+    const id = fastenerChunkId(0, 0);
+    const child = open.find((request) => request.id === id);
+    expect(open).toHaveLength(4);
+
+    // Its parent moves offscreen but this child remains inside the cancellation margin.
+    await look(new Vector3(0.57, 1, 0.25), 1);
+    expect(child?.signal.aborted).toBe(true);
+    expect(requested.filter((chunk) => chunk === id)).toHaveLength(1);
+    streamer.close();
+    await flush();
+    expect(open).toHaveLength(0);
+    expect(geometries.size).toBe(0);
+    expect(materials.size).toBe(0);
+  });
+
+  it('settles when eviction cancels the last visible request', async () => {
+    const { look, open, streamer, visible } = setup({
+      size: { systems: 1, jointsPerSystem: 1 },
+      maxLoadedParts: 1,
+    });
+    await look(new Vector3(0, 1, 0), 1);
+    await open[0]?.answer();
+    await open[0]?.answer();
+    expect(open.map(({ id }) => id)).toEqual([fastenerChunkId(0, 0)]);
+    expect(streamer.busy).toBe(true);
+    await look(new Vector3(0.57, 1, 0), 1);
+    expect(open).toHaveLength(0);
+    expect(streamer.busy).toBe(false);
+    expect(visible()).toEqual({ boxes: 1, parts: 0 });
+    streamer.close();
+  });
+
   it('keeps the other parts after a failure and can try again', async () => {
     const { look, open, settle, streamer, visible, requested } = setup();
     await look(joint(1, 0), 0.6);

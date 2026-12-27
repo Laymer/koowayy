@@ -146,7 +146,7 @@ export class SceneStreamer {
   update(camera: PerspectiveCamera, viewportHeight: number): boolean {
     this.updates++;
     const visibility = new Visibility(camera, viewportHeight);
-    const missing: { group: ChunkGroup; priority: number }[] = [];
+    let missing: { group: ChunkGroup; priority: number }[] = [];
     let changed = false;
 
     const visit = (group: ChunkGroup): void => {
@@ -183,13 +183,16 @@ export class SceneStreamer {
       if (group.active) group.children.forEach(visit);
     };
     this.roots.forEach(visit);
+    // A child inside the cancellation margin may have lost its offscreen parent.
+    // Drop the detached subtree before counting or scheduling the remaining work.
+    const evicted = this.evict();
+    if (evicted) missing = missing.filter(({ group }) => group.lastNeeded === this.updates);
     const complete = this.roots.length > 0 && this.roots.every(({ active }) => active);
     for (const assemblyId of this.shared) this.layer?.setVisible(assemblyId, !complete);
 
     missing.sort((a, b) => b.priority - a.priority);
     this.waiting = missing.length > 0;
     this.requests.replace(this.tasks(missing));
-    const evicted = this.evict();
     this.options.view.updateDetail((sizeM, bounds) => visibility.projectedDetail(sizeM, bounds));
     return evicted || changed;
   }
@@ -279,6 +282,7 @@ export class SceneStreamer {
     });
     group.views = [];
     group.children = [];
+    group.lastNeeded = 0;
     group.state = 'idle';
   }
 
