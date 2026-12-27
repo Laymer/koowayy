@@ -7,7 +7,7 @@ import {
   Group,
   LineBasicMaterial,
   Matrix4,
-  Mesh,
+  InstancedMesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   Object3D,
@@ -59,15 +59,17 @@ export class Highlight {
 
   /** One object for each way in which something can be marked. */
   get samples(): readonly Object3D[] {
-    return [new Mesh(new BoxGeometry(), this.material), this.outline];
+    return [new InstancedMesh(new BoxGeometry(), this.material, 1), this.outline];
   }
 
   show(geometries: readonly BufferGeometry[], matrix: Matrix4): void {
     this.clear();
     for (const geometry of geometries) {
-      const mesh = new Mesh(geometry, this.material);
-      mesh.matrixAutoUpdate = false;
-      mesh.matrix.copy(matrix);
+      // Match the part shader's order of transforms. Precomposing the camera
+      // and world matrices on the CPU produces different depth values for
+      // millimetre details hundreds of metres from the origin.
+      const mesh = new InstancedMesh(geometry, this.material, 1);
+      mesh.setMatrixAt(0, matrix);
       this.object.add(mesh);
     }
   }
@@ -80,6 +82,9 @@ export class Highlight {
   }
 
   clear(): void {
+    for (const child of this.object.children) {
+      if (child instanceof InstancedMesh) child.dispose();
+    }
     this.object.clear();
   }
 

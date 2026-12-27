@@ -95,7 +95,34 @@ describe('FacilityViewers', () => {
     await signIn();
     open('a');
     await viewers.prepare('a');
+    await viewers.prepare('b');
     expect(created).toHaveLength(1);
+  });
+
+  it('keeps the previous choice on returning to a list with another facility first', async () => {
+    await signIn();
+    await viewers.prepare('a', 'idle');
+    const first = open('a');
+    close(first);
+    await viewers.prepare('b');
+    const second = open('b');
+    expect(first.destroy).toHaveBeenCalledOnce();
+    close(second);
+    await viewers.prepare('a', 'idle');
+    expect(open('b')).toBe(second);
+    expect(second.destroy).not.toHaveBeenCalled();
+    expect(created).toHaveLength(2);
+  });
+
+  it('loads only the last choice when a session check is pending', async () => {
+    const first = viewers.prepare('a', 'idle');
+    const second = viewers.prepare('b');
+    await signIn();
+    await Promise.all([first, second]);
+    expect(created[0]?.destroy).toHaveBeenCalledOnce();
+    expect(created[0]?.load).not.toHaveBeenCalled();
+    expect(created[1]?.load).toHaveBeenCalledOnce();
+    expect(open('b')).toBe(created[1]);
   });
 
   it('keeps a closed facility and looks for changes when it is opened again', async () => {

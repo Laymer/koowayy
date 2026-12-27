@@ -66,7 +66,8 @@ class StressInstallationTest {
               "INSERT INTO plant (id,code,name,description) VALUES (?, 'KDH-001', 'Valve test hall', ?)")
           .params(plant, MILLION)
           .update();
-      for (var fixture : List.of("joint", "station", "stress")) reject(flyway, fixture);
+      for (var fixture : List.of("joint", "station", "stress", "demo", "nuclear"))
+        reject(flyway, fixture);
       for (var description :
           List.of(
               "DN100 joint fixture",

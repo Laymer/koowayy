@@ -23,7 +23,7 @@ record StationInventory(
     int instances, int definitions, int assemblies, Map<String, Integer> bySystem, String sha256) {
   private static final JsonMapper JSON =
       JsonMapper.builder().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).build();
-  private static final Set<String> SYSTEMS =
+  private static final Set<String> HEATING_SYSTEMS =
       Set.of(
           Layout.PRIMARY,
           Layout.SECONDARY,
@@ -32,8 +32,27 @@ record StationInventory(
           Layout.STRUCTURE,
           Layout.MAINTENANCE,
           Layout.INSTRUMENTS);
+  private static final Set<String> NUCLEAR_SYSTEMS =
+      Set.of(
+          "NPP-100",
+          "NPP-200",
+          "NPP-300",
+          "NPP-400",
+          "NPP-500",
+          "NPP-600",
+          "NPP-700",
+          "NPP-800",
+          "NPP-900",
+          "NPP-1000");
 
   static StationInventory inspect(Station station) {
+    boolean campus = station.properties("GRID").containsKey("energyFlow");
+    var requiredSystems =
+        switch (station.plantCode()) {
+          case Station.CODE -> HEATING_SYSTEMS;
+          case Station.NUCLEAR -> campus ? NuclearCampus.ROOTS : NUCLEAR_SYSTEMS;
+          default -> throw new IllegalArgumentException("Unknown station " + station.plantCode());
+        };
     var digest = sha256Digest();
     var stock = new TreeMap<String, Stock>();
     for (var item : station.definitions()) {
@@ -54,19 +73,24 @@ record StationInventory(
     var systems = new HashMap<String, String>();
     var counts = new TreeMap<String, Integer>();
     var worlds = new HashMap<String, double[]>();
-    var connections = new Connections();
+    var sectors = new HashMap<String, Connections>();
+    var areas = new HashMap<String, String>();
     var entities = new TreeMap<String, Object>();
     for (var a : hierarchy) {
       require(codes.add(a.code()), "Duplicate identifier " + a.code());
       boolean root = a.parent() == null;
       require(
           root == a.type().equals("SYSTEM")
-              && (root ? SYSTEMS.contains(a.code()) : systems.containsKey(a.parent())),
+              && (root ? requiredSystems.contains(a.code()) : systems.containsKey(a.parent())),
           "Unreachable assembly " + a.code());
       systems.put(a.code(), root ? a.code() : systems.get(a.parent()));
+      String sector = campus ? systems.get(a.code()) : station.plantCode();
+      var connections =
+          sectors.computeIfAbsent(sector, k -> new Connections(k.equals(Station.CODE)));
+      areas.put(a.code(), root || a.type().equals("GROUP") ? a.code() : areas.get(a.parent()));
       double[] world = transform(worlds.get(a.parent()), a.pose());
       worlds.put(a.code(), world);
-      entities.put(a.code(), List.of(a.uuid(), a));
+      entities.put(a.code(), List.of(station.assemblyId(a.code()), a));
       if (a.type().equals("JOINT")) connections.joints.put(a.code(), world);
     }
     var used = new HashSet<String>();
@@ -89,18 +113,27 @@ record StationInventory(
               p.item().code(),
               p.pose(),
               override == null ? "inherit" : override));
-      connections.add(p, transform(worlds.get(p.parent()), p.pose()), system);
+      sectors
+          .get(campus ? system : station.plantCode())
+          .add(p, transform(worlds.get(p.parent()), p.pose()), areas.get(p.parent()));
     }
 
     require(used.equals(stock.keySet()), "Unused definitions");
-    require(counts.keySet().equals(SYSTEMS), "Missing or empty system " + counts.keySet());
+    require(counts.keySet().equals(requiredSystems), "Missing or empty system " + counts.keySet());
     require(
-        parts.size() >= 10000 && parts.size() <= 25000, "Invalid instance count " + parts.size());
-    connections.verify();
+        campus
+            ? parts.size() >= 150000 && parts.size() <= 250000
+            : parts.size() >= 10000 && parts.size() <= 25000,
+        "Invalid instance count " + parts.size());
+    sectors.values().forEach(Connections::verify);
     // Sort keys recursively, including geometry maps. Keep poses local and hash definitions once.
     digest.update(JSON.writeValueAsBytes(stock));
     for (var item : stock.values()) digest.update(JSON.writeValueAsBytes(Ratings.of(item)));
-    digest.update(JSON.writeValueAsBytes(entities));
+    if (campus) {
+      digest.update(JSON.writeValueAsBytes(station.properties("GRID")));
+      entities.forEach(
+          (code, entry) -> digest.update(JSON.writeValueAsBytes(List.of(code, entry))));
+    } else digest.update(JSON.writeValueAsBytes(entities));
     return new StationInventory(
         parts.size(),
         stock.size(),
@@ -171,11 +204,16 @@ record StationInventory(
 
   /** DN100 connections use the attachment origins and axes from contracts/geometry. */
   private static final class Connections {
+    final boolean heating;
     final HardwareClearance clearance = new HardwareClearance();
     final Map<String, double[]> joints = new LinkedHashMap<>();
     final Map<String, Station.Part> hardware = new HashMap<>();
     final Map<Point, Face> faces = new LinkedHashMap<>();
     final Map<Point, List<End>> ends = new LinkedHashMap<>();
+
+    Connections(boolean heating) {
+      this.heating = heating;
+    }
 
     void end(String code, double[] w, double x, double y, double z, int axis) {
       ends.computeIfAbsent(Point.local(w, x, y, z), k -> new ArrayList<>())
@@ -212,20 +250,19 @@ record StationInventory(
       if (joints.containsKey(p.parent())) {
         // Preserve the vertical slice's zero-padded engineering identifiers.
         String key =
-            p.parent().equals("J-101")
+            p.plantCode().equals(Station.CODE) && p.parent().equals("J-101")
                 ? code.replace("-G01", "-G").replaceFirst("0([1-8])$", "$1")
                 : code;
         require(hardware.put(key, p) == null, "Duplicate connection hardware " + code);
       }
       clearance.add(p, w);
       if (item.modelId() != null) return;
-      if (system.equals(Layout.MAINTENANCE)
-          && item.generator().equals("flange")
-          && !joints.containsKey(p.parent())) return;
+      boolean workshop = heating ? system.equals(Layout.MAINTENANCE) : system.endsWith("NPP-1000");
+      if (workshop && item.generator().equals("flange") && !joints.containsKey(p.parent())) return;
       switch (item.generator()) {
         case "flange", "blind-flange" -> {
           face(p, w, 0, 0, 2, "");
-          if (item.generator().equals("flange") && !system.equals(Layout.MAINTENANCE))
+          if (item.generator().equals("flange") && !workshop)
             end(code, w, 0, -parameter(item, "thicknessMm"), 0, -2);
         }
         case "pump-casing" -> {
@@ -292,6 +329,22 @@ record StationInventory(
     void verify() {
       joints.forEach(this::joint);
       clearance.verify();
+      if (heating) heatingTerminals();
+      if (!faces.isEmpty())
+        throw new IllegalArgumentException(
+            "Unmatched flange " + faces.values().iterator().next().code());
+      if (!hardware.isEmpty())
+        throw new IllegalArgumentException(
+            "Unexpected joint hardware " + hardware.keySet().iterator().next());
+      ends.forEach((point, pair) ->
+          require(
+              pair.size() == 2
+                  && pair.getFirst().normal().equals(pair.getLast().normal().opposite()),
+              "Unmatched pipe connection " + point + " " + pair));
+    }
+
+    // Only the heating hall has these utility connections and free discharge points.
+    void heatingTerminals() {
       for (int side : new int[] {-1, 1})
         for (int z : new int[] {-9570, -9130}) {
           var terminal = faces.remove(Point.at(side * 18000, 4200, z));
@@ -299,13 +352,6 @@ record StationInventory(
               terminal != null && terminal.normal().equals(Point.at(side, 0, 0)),
               "Misaligned utility terminal " + z);
         }
-      if (!faces.isEmpty())
-        throw new IllegalArgumentException(
-            "Unmatched flange " + faces.values().iterator().next().code());
-      if (!hardware.isEmpty())
-        throw new IllegalArgumentException(
-            "Unexpected joint hardware " + hardware.keySet().iterator().next());
-      // External connections and free discharge points are deliberately unpaired in the hall.
       for (int z : new int[] {Layout.PRIMARY_SUPPLY_Z, Layout.SECONDARY_SUPPLY_Z})
         boundary(-16000, 2000, z, -1);
       for (int z : new int[] {Layout.PRIMARY_RETURN_Z, Layout.SECONDARY_RETURN_Z})
@@ -313,11 +359,6 @@ record StationInventory(
       boundary(15300, 100, 4350, -2);
       boundary(12700, 100, 6550, -2);
       boundary(16300, 0, 8600, -2);
-      ends.forEach((point, pair) ->
-          require(
-              pair.size() == 2
-                  && pair.getFirst().normal().equals(pair.getLast().normal().opposite()),
-              "Unmatched pipe connection " + point + " " + pair));
     }
 
     void boundary(int x, int y, int z, int axis) {

@@ -53,6 +53,70 @@ final class ScenePartition {
     return group(root, singleRoot && root.descendantPartCount() <= CAPACITY);
   }
 
+  /**
+   * Wide sites need visible silhouettes even when the individual buildings are small. Keep actual
+   * large objects resident and add fittings and fasteners by projected size.
+   */
+  List<Descriptor> landmarks(Assembly root) {
+    int start = chunks.size();
+    var major = new ArrayList<Instance>();
+    var childrenDescriptors = new ArrayList<Descriptor>();
+    for (var area : children.getOrDefault(root.id(), List.of())) {
+      var members = new ArrayList<Instance>();
+      collect(area, members);
+      var equipment = new ArrayList<Instance>();
+      var hardware = new ArrayList<Instance>();
+      for (var part : members) {
+        var definition = catalogue.get(part.definitionId());
+        var size = definition.dimensionsMm();
+        var longest =
+            Math.max(
+                size.length().doubleValue(),
+                Math.max(size.width().doubleValue(), size.height().doubleValue()));
+        if (longest >= 3200
+            || (longest >= 2000
+                && definition.geometry() instanceof Definition.GeneratedGeometry g
+                && g.generator().equals("box-enclosure"))) major.add(part);
+        else if (definition.geometry() instanceof Definition.GeneratedGeometry g
+            && HARDWARE.contains(g.generator())) hardware.add(part);
+        else equipment.add(part);
+      }
+      int before = chunks.size();
+      var detail = sections(area, "L4", hardware, List.of(), 0, before);
+      childrenDescriptors.addAll(
+          equipment.isEmpty() ? detail : sections(area, "L3", equipment, detail, 0.07, before));
+    }
+    major.addAll(direct.getOrDefault(root.id(), List.of()));
+    return sections(root, "L2", major, childrenDescriptors, 1.0, start);
+  }
+
+  private List<Descriptor> sections(
+      Assembly owner,
+      String level,
+      List<Instance> parts,
+      List<Descriptor> children,
+      double error,
+      int start) {
+    var groups = new ArrayList<List<Instance>>();
+    split(parts, groups);
+    if (groups.isEmpty() && !children.isEmpty()) groups.add(List.of());
+    var result = new ArrayList<Descriptor>();
+    for (int i = 0; i < groups.size(); i++) {
+      var item =
+          chunk(
+              owner,
+              level,
+              i,
+              groups.get(i),
+              i == 0 ? children : List.of(),
+              List.of(),
+              i == 0 && !children.isEmpty() ? error : 0);
+      chunks.add(start + i, item);
+      result.add(item.chunk());
+    }
+    return result;
+  }
+
   Proxy proxy(Assembly assembly) {
     Assembly node = assembly;
     while (!direct.containsKey(node.id())) node = children.get(node.id()).getFirst();

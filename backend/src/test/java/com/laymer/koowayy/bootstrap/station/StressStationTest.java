@@ -56,7 +56,7 @@ class StressStationTest {
       String tag = Layout.tag("TILE", i + 1);
       assertThat(root.parent()).isNull();
       assertThat(root.code()).isEqualTo(tag);
-      assertThat(root.uuid()).isEqualTo(id("assembly", "KDH-001/" + tag));
+      assertThat(tile.assemblyId(root.code())).isEqualTo(id("assembly", "KDH-001/" + tag));
       assertThat(root.pose()).isEqualTo(Pose.at(i % 10 * 20000 - 90000, 0, i / 10 * 20000 - 90000));
       assertThat(tile.definitions()).isEqualTo(catalogue);
       int index = 0;

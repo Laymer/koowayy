@@ -98,6 +98,7 @@ public final class SceneMath {
       case "support-bracket-v1", "stair-tread-v1" -> new Point(hx, -hy, 0);
       case "exchanger-plate-v1", "exchanger-frame-v1" -> new Point(hx, hy, 0);
       case "pipe-clamp-v1" -> new Point(0, 0, hz);
+      case "shell-course-v1" -> new Point(0, hy, p.get("sweepDegrees").intValue() == 180 ? -hz : 0);
       case "pipe-elbow-v1" -> new Point(hx - metres(p, "outerDiameterMm") / 2, hy, 0);
       case "pipe-tee-v1" -> new Point(hx - metres(p, "mainOuterDiameterMm") / 2, 0, 0);
       case "handwheel-v1" -> new Point(0, metres(p, "hubHeightMm") / 2, 0);

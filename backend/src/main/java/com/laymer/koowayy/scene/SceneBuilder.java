@@ -135,25 +135,39 @@ public final class SceneBuilder {
         catalogue.materials().stream().filter(m -> materialIds.contains(m.id())).toList();
 
     var store = new SceneStore(jdbc, json);
-    var rootIds =
+    // A single energy-flow marker (possibly on the last root) selects the
+    // campus layout for every subtree. Read it before staging any chunks.
+    record RootInfo(UUID id, boolean energyFlow) {}
+    var rootInfo =
         jdbc.sql(
                 """
-                SELECT id FROM assembly WHERE plant_id=? AND parent_assembly_id IS NULL ORDER BY sort_order,id
+                SELECT id, jsonb_exists(properties, 'energyFlow') AS energy_flow
+                FROM assembly WHERE plant_id=? AND parent_assembly_id IS NULL ORDER BY sort_order,id
                 """)
             .param(plant)
-            .query(UUID.class)
+            .query((rs, row) ->
+                new RootInfo(rs.getObject("id", UUID.class), rs.getBoolean("energy_flow")))
             .list();
+    boolean campus = rootInfo.stream().anyMatch(RootInfo::energyFlow);
     var roots = new ArrayList<Assembly>();
     var proxies = new ArrayList<Proxy>();
     var descriptors = new ArrayList<Descriptor>();
     store.begin();
-    for (var rootId : rootIds) {
+    for (var info : rootInfo) {
       // Only overview records survive the iteration. Stage each detailed subtree
       // in the caller's transaction before constructing the next one.
       var root =
-          prepareRoot(plant, revision, rootId, rootIds.size() == 1, definitions, materials, store);
+          prepareRoot(
+              plant,
+              revision,
+              info.id(),
+              rootInfo.size() == 1,
+              campus,
+              definitions,
+              materials,
+              store);
       roots.add(root.assembly());
-      proxies.add(root.proxy());
+      proxies.addAll(root.proxies());
       descriptors.addAll(root.descriptors());
     }
     var bounds = roots.stream().map(Assembly::bounds).reduce(Bounds::union).orElseThrow();
@@ -161,16 +175,24 @@ public final class SceneBuilder {
     var overview = materials.stream().filter(m -> used.contains(m.id())).toList();
     store.finish(
         new Manifest(
-            plant, revision, bounds, frame(bounds), roots, proxies, descriptors, overview));
+            plant,
+            revision,
+            bounds,
+            campus ? panorama(bounds) : frame(bounds),
+            roots,
+            proxies,
+            descriptors,
+            overview));
   }
 
-  private record Root(Assembly assembly, Proxy proxy, List<Descriptor> descriptors) {}
+  private record Root(Assembly assembly, List<Proxy> proxies, List<Descriptor> descriptors) {}
 
   private Root prepareRoot(
       UUID plant,
       long revision,
       UUID rootId,
       boolean singleRoot,
+      boolean campus,
       Map<UUID, Definition> definitions,
       List<Material> materials,
       SceneStore store) {
@@ -270,9 +292,18 @@ public final class SceneBuilder {
     var partition =
         new ScenePartition(
             plant, revision, assemblies, parents, definitions, parts, materials, boxes);
-    var descriptors = partition.rootChunks(root, singleRoot);
+    var descriptors = campus ? partition.landmarks(root) : partition.rootChunks(root, singleRoot);
     store.stage(plant, revision, descriptors, partition.chunks(), assemblies, boxes);
-    return new Root(root, partition.proxy(root), descriptors);
+    return new Root(root, campus ? List.of() : List.of(partition.proxy(root)), descriptors);
+  }
+
+  private static Camera panorama(Bounds bounds) {
+    var a = bounds.min();
+    var b = bounds.max();
+    double x = (a.x() + b.x()) / 2, z = (a.z() + b.z()) / 2;
+    double span = b.x() - a.x();
+    return new Camera(
+        new Point(x + span * .07, span * .52, z + span * .52), new Point(x, 8, z), 55);
   }
 
   private static Camera frame(Bounds bounds) {

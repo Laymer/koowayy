@@ -1,0 +1,103 @@
+<section aria-label="Energy network">
+  <div class="views" role="group" aria-label="Show in 3D">
+    @for (view of views; track view.site) {
+      <button type="button" class="kw-button" (click)="siteShown.emit(view.site)">
+        {{ view.name }}
+      </button>
+    }
+  </div>
+
+  <div class="chain">
+    <article [class.live]="power().exported > 0">
+      <header>
+        <h2>Nuclear plant</h2>
+        <button
+          type="button"
+          role="switch"
+          aria-label="Nuclear plant"
+          [attr.aria-checked]="plantOn()"
+          (click)="togglePlant()"
+        >
+          {{ plantOn() ? 'On' : 'Off' }}<span class="track"></span>
+        </button>
+      </header>
+      <p class="value" data-testid="plant-power">
+        {{ power().exported.toFixed(2) }} <small>GW produced</small>
+      </p>
+      <p class="detail">
+        <span>{{ plantPhase() }}</span>
+        <span data-testid="plant-energy">{{ energy().exported.toFixed(4) }} GWh</span>
+      </p>
+    </article>
+
+    <div class="link" aria-hidden="true" [class.live]="power().exported > 0">
+      <span>{{ power().exported.toFixed(2) }} GW</span>
+      <i [style.height.px]="2 + 8 * share(power().exported)"></i>
+    </div>
+
+    <article [class.live]="power().delivered > 0">
+      <header>
+        <h2>Power grid</h2>
+        <button
+          type="button"
+          role="switch"
+          aria-label="Power grid"
+          [attr.aria-checked]="gridOn()"
+          (click)="toggleGrid()"
+        >
+          {{ gridOn() ? 'On' : 'Off' }}<span class="track"></span>
+        </button>
+      </header>
+      <p class="value" data-testid="region-power">
+        {{ power().region.toFixed(2) }} <small>GW to towns</small>
+      </p>
+      <p class="detail">
+        <span>{{ gridPhase() }}</span>
+        <span data-testid="grid-losses">{{ power().losses.toFixed(2) }} GW lost in lines</span>
+      </p>
+    </article>
+
+    <div class="link" aria-hidden="true" [class.live]="power().dataCentre > 0">
+      <span>{{ power().dataCentre.toFixed(2) }} GW</span>
+      <i [style.height.px]="2 + 8 * share(power().dataCentre)"></i>
+    </div>
+
+    <article [class.live]="power().dataCentre > 0">
+      <header>
+        <h2>Data centre</h2>
+        <button
+          type="button"
+          role="switch"
+          aria-label="Data centre"
+          [attr.aria-checked]="dataCentreOn()"
+          (click)="toggleDataCentre()"
+        >
+          {{ dataCentreOn() ? 'On' : 'Off' }}<span class="track"></span>
+        </button>
+      </header>
+      <p class="value" data-testid="data-centre-power">
+        {{ power().dataCentre.toFixed(2) }} <small>GW consumed</small>
+      </p>
+      <p class="detail">
+        <span role="status">{{ dataCentrePhase() }}</span>
+        <span data-testid="data-centre-energy">{{ energy().dataCentre.toFixed(4) }} GWh</span>
+      </p>
+      <p class="detail extra">
+        <span>Computers {{ computing().toFixed(2) }} GW</span>
+        <span>Cooling {{ (power().dataCentre - computing()).toFixed(2) }} GW</span>
+      </p>
+      <label class="extra">
+        Workload
+        <input
+          type="range"
+          min="0"
+          max="100"
+          [value]="workload()"
+          [attr.aria-valuetext]="workload() + ' %'"
+          (input)="setWorkload($event)"
+        />
+        <output>{{ workload() }} %</output>
+      </label>
+    </article>
+  </div>
+</section>

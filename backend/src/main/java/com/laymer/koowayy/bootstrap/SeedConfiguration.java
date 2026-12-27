@@ -1,6 +1,7 @@
 package com.laymer.koowayy.bootstrap;
 
 import com.laymer.koowayy.bootstrap.joint.JointSeed;
+import com.laymer.koowayy.bootstrap.station.NuclearCampus;
 import com.laymer.koowayy.bootstrap.station.StationWriter;
 import com.laymer.koowayy.bootstrap.station.StationWriter.Hall;
 import org.flywaydb.core.Flyway;
@@ -31,13 +32,15 @@ class SeedConfiguration {
             switch (fixture) {
               case "joint" -> {
                 if (jdbc.sql(
-                        "SELECT EXISTS (SELECT FROM plant WHERE code='KDH-001' AND description <> 'DN100 joint fixture')")
+                        "SELECT EXISTS (SELECT FROM plant WHERE code <> 'KDH-001' OR description IS DISTINCT FROM 'DN100 joint fixture')")
                     .query(Boolean.class)
                     .single())
                   throw new IllegalStateException(
                       "Use a separate Compose project for the joint fixture");
                 JointSeed.seed(jdbc);
               }
+              case "demo", "nuclear" ->
+                  StationWriter.installDemo(jdbc, fixture.equals("demo"), NuclearCampus.generate());
               case "station" -> StationWriter.install(jdbc);
               case "stress" -> StationWriter.installStress(jdbc, Hall.STRESS);
               case "stress-million" -> StationWriter.installStress(jdbc, Hall.MILLION);
