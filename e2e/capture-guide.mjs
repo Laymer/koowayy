@@ -41,6 +41,7 @@ function showPointer() {
 
 /** The steps of the user guide. Pauses are for the people who watch the video. */
 async function walkthrough(page, { picture, pause, glide }) {
+  const station = page.getByRole('listitem').filter({ hasText: 'KDH-001' }).getByRole('link');
   const button = (name) => page.getByRole('button', { name, exact: true });
   const row = (name) => page.getByRole('treeitem', { name }).first();
   const settle = async () => {
@@ -62,7 +63,7 @@ async function walkthrough(page, { picture, pause, glide }) {
     await page.getByLabel('Password').fill(password);
     await pause();
     await click(page.getByRole('button', { name: 'Sign in' }));
-    await page.getByRole('link', { name: /^Open facility/ }).waitFor();
+    await station.waitFor();
   } catch {
     // The original error can contain the text typed into the fields.
     throw new Error('Could not sign in with E2E_USERNAME and E2E_PASSWORD');
@@ -70,7 +71,7 @@ async function walkthrough(page, { picture, pause, glide }) {
   await pause();
   await picture('facilities');
 
-  await click(page.getByRole('link', { name: /^Open facility/ }));
+  await click(station);
   await settle();
   await pause();
   await picture('overview');

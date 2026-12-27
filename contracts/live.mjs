@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { parse } from 'yaml';
+import { identifyFixture } from '../scripts/fixture.mjs';
 
 const origin = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8080';
 assert(URL.canParse(origin), 'Invalid E2E_BASE_URL');
@@ -90,20 +91,15 @@ async function call(name, { params = {}, query = {}, form, status = 200 } = {}) 
   return value;
 }
 
-async function station() {
-  await call('currentUser');
-  const [plant] = await call('plants');
-  assert(plant, 'Expected an installed station');
+async function facility(plant, installations) {
   const params = { id: plant.id };
-  await call('plant', { params });
+  assert.deepEqual(await call('plant', { params }), plant);
   const [root] = await call('assemblies', { params });
   await call('assembly', { params: { ...params, assemblyId: root.id } });
   await call('assemblies', { params, query: { parentId: root.id } });
-  await call('categories');
-  await call('materials');
-  await call('definitions');
-
   const scene = await call('scene', { params });
+  assert.equal(scene.plantId, plant.id);
+  assert.equal(scene.sceneRevision, plant.sceneRevision);
   const queue = [...scene.rootChunks];
   const seen = new Set();
   const revision = scene.sceneRevision;
@@ -111,25 +107,52 @@ async function station() {
     params: { ...params, chunkId: queue[0].id }, query: { revision: revision + 1 }, status: 409,
   });
   let model;
+  const modelInstances = new Set();
   for (const descriptor of queue) {
     assert(!seen.has(descriptor.id), 'Repeated chunk descriptor');
     seen.add(descriptor.id);
     const chunk = await call('sceneChunk', {
       params: { ...params, chunkId: descriptor.id }, query: { revision },
     });
-    model ??= Object.values(chunk.definitions).find(item => item.geometry.type === 'MODEL_FILE');
+    assert.equal(chunk.plantId, plant.id);
+    assert.equal(chunk.sceneRevision, revision);
+    for (const part of chunk.instances) {
+      const definition = chunk.definitions[part.definitionId];
+      if (definition.geometry.type !== 'MODEL_FILE') continue;
+      model ??= definition;
+      if (definition.id === model.id) modelInstances.add(part.id);
+    }
     queue.push(...chunk.children);
   }
   assert(model, 'Expected the station fixture with a model-file definition');
   const definition = { id: model.id };
   await call('definition', { params: definition });
-  const page = await call('occurrences', { params: definition });
-  const occurrence = page.items.find(item => item.plantId === plant.id);
-  assert(occurrence, 'Expected a model occurrence in the station');
-  const part = { ...params, partId: occurrence.id };
-  await call('part', { params: part });
-  await call('location', { params: part });
+  const occurrences = [];
+  for (let page = 0; ; page++) {
+    const { items, totalElements } = await call('occurrences', { params: definition, query: { page } });
+    occurrences.push(...items);
+    if (occurrences.length === totalElements) break;
+    assert(items.length && occurrences.length < totalElements, 'Invalid model occurrence pagination');
+  }
+  assert.deepEqual(new Set(occurrences.map(item => item.plantId)), new Set(installations.map(p => p.id)));
+  const local = occurrences.filter(item => item.plantId === plant.id);
+  assert.equal(local.length, modelInstances.size);
+  assert.deepEqual(new Set(local.map(item => item.id)), modelInstances);
+  const part = { ...params, partId: local[0].id };
+  assert.equal((await call('part', { params: part })).plantId, plant.id);
+  assert.equal((await call('location', { params: part })).plantId, plant.id);
   await call('model', { params: { assetId: model.geometry.url.split('/').at(-1) } });
+
+  for (const other of installations) {
+    if (other.id === plant.id) continue;
+    const id = other.id;
+    await call('assembly', { params: { id, assemblyId: root.id }, status: 404 });
+    await call('part', { params: { id, partId: part.partId }, status: 404 });
+    await call('location', { params: { id, partId: part.partId }, status: 404 });
+    await call('sceneChunk', {
+      params: { id, chunkId: queue[0].id }, query: { revision: other.sceneRevision }, status: 404,
+    });
+  }
   return seen.size;
 }
 
@@ -137,11 +160,19 @@ await call('csrf');
 await call('login', { form: { username: process.env.E2E_USERNAME ?? 'viewer', password } });
 const session = cookies.get('JSESSIONID');
 assert(session, 'Login must issue a session cookie');
-let chunks;
+let chunks = 0;
+let plants;
 let failure;
 try {
   await call('csrf');
-  chunks = await station();
+  await call('currentUser');
+  plants = await call('plants');
+  const fixture = identifyFixture(plants);
+  assert(['demo', 'station', 'nuclear'].includes(fixture), 'Expected a full installation');
+  await call('categories');
+  await call('materials');
+  await call('definitions');
+  for (const plant of plants) chunks += await facility(plant, plants);
 } catch (error) {
   failure = error;
 }
@@ -155,5 +186,6 @@ if (failure) throw failure;
 // Replay the authenticated cookie to verify server-side invalidation.
 cookies.set('JSESSIONID', session);
 await call('currentUser', { status: 401 });
+for (const { id } of plants) await call('scene', { params: { id }, status: 401 });
 assert.deepEqual(covered, new Set(operations.keys()), 'Unexercised OpenAPI operations');
 console.log(`Validated ${covered.size} live operations, ${chunks} chunks, GLB delivery and 401/409 errors.`);
