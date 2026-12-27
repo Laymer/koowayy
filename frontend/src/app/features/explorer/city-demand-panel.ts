@@ -9,7 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { CityConditions, CityDemand, Feeder } from './city-demand';
+import { cityDemand, CityConditions, CityDemand, Feeder } from './city-demand';
 import type { EnergyTotals, PowerBalance } from './energy-balance';
 
 /** A sector breakdown of the same load that drives the 3D district feeders. */
@@ -37,6 +37,16 @@ export class CityDemandPanel implements AfterViewInit {
     Math.max(0, this.city().requested - this.power().city),
   );
   protected readonly peak = computed(() => Math.max(...this.city().sectors.map((s) => s.gw)));
+
+  protected readonly day = computed(() => {
+    const hours = Array.from(
+      { length: 24 },
+      (_, hour) => cityDemand({ ...this.conditions(), hour }).requested,
+    );
+    const peak = Math.max(...hours);
+    const time = String(hours.indexOf(peak)).padStart(2, '0') + ':00';
+    return { hours, peak, label: peak.toFixed(2) + ' GW at ' + time };
+  });
 
   protected adjust(values: Partial<CityConditions>): void {
     this.changed.emit({ ...this.conditions(), ...values });

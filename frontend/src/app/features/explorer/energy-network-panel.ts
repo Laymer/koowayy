@@ -41,6 +41,8 @@ const VIEWS: readonly { readonly site: NetworkSite; readonly name: string }[] = 
 })
 export class EnergyNetworkPanel {
   readonly generation = input.required<Generation>();
+  readonly inspecting = input(false);
+  protected readonly collapsed = linkedSignal(() => this.inspecting() && !!this.linkedSite());
   readonly plantOn = input.required<boolean>();
   readonly plantPhase = input.required<string>();
   readonly plantToggle = output();

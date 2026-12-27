@@ -1,6 +1,6 @@
 :host {
   position: relative;
-  container-type: inline-size;
+  container-type: size;
   display: block;
   min-width: 0;
   min-height: 0;
