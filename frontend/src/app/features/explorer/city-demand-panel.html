@@ -26,6 +26,29 @@
     </div>
   </div>
   @let profile = conditions();
+  <div class="daily">
+    <div
+      role="img"
+      [attr.aria-label]="
+        'Hourly demand from midnight to 23:00. Peak ' +
+        day().label +
+        '. Selected hour ' +
+        profile.hour +
+        ':00.'
+      "
+    >
+      @for (load of day().hours; track $index) {
+        <i
+          [style.height.%]="(100 * load) / day().peak"
+          [class.selected]="$index === profile.hour"
+          [attr.title]="$index + ':00 · ' + load.toFixed(2) + ' GW'"
+        ></i>
+      }
+    </div>
+    <span
+      >24h peak<b data-testid="city-peak">{{ day().label }}</b></span
+    >
+  </div>
   <div class="controls">
     <label
       >Time of day <output>{{ profile.hour < 10 ? '0' : '' }}{{ profile.hour }}:00</output>
@@ -126,6 +149,11 @@
     }
     <details>
       <summary>What uses electricity?</summary>
+      <p>
+        Electrification adds heat pumps, electric vehicles and industrial equipment to existing use.
+        Demand response defers flexible work. The hour sets demand while meters track real elapsed
+        time.
+      </p>
       @for (sector of city().sectors; track sector.id) {
         <p>
           <b>{{ sector.name }}</b> · {{ sector.uses }}

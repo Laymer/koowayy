@@ -23,8 +23,11 @@ export interface Generation {
 /** Optional display metadata. The rest of the explorer works without it. */
 export function hasGeneration(value: unknown): value is Generation {
   if (!value || typeof value !== 'object') return false;
-  const { unitCount, netPowerPerUnitGw } = value as Partial<Generation>;
+  const { unitCount, netPowerPerUnitGw, cityId, plantId, feeders } = value as Partial<Generation>;
   return (
+    (cityId === undefined || typeof cityId === 'string') &&
+    (plantId === undefined || typeof plantId === 'string') &&
+    (feeders === undefined || (Array.isArray(feeders) && feeders.every(validFeeder))) &&
     typeof unitCount === 'number' &&
     Number.isInteger(unitCount) &&
     unitCount > 0 &&
@@ -32,6 +35,20 @@ export function hasGeneration(value: unknown): value is Generation {
     typeof netPowerPerUnitGw === 'number' &&
     netPowerPerUnitGw > 0 &&
     Number.isFinite(unitCount * netPowerPerUnitGw)
+  );
+}
+
+function validFeeder(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const { id, name, sector, feeder, demandMw } = value as Partial<Feeder>;
+  return (
+    typeof id === 'string' &&
+    typeof name === 'string' &&
+    typeof sector === 'string' &&
+    Number.isInteger(feeder) &&
+    typeof demandMw === 'number' &&
+    Number.isFinite(demandMw) &&
+    demandMw > 0
   );
 }
 

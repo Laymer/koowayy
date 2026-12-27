@@ -4,8 +4,21 @@ import type { NetworkFlow } from '../../rendering/energy/energy-network';
 import type { SceneListener } from '../../rendering/scene-viewer';
 import { FacilityViewers } from './facility-viewers';
 import { SceneViewport } from './scene-viewport';
+import { NetworkSession } from './network-session';
 
 describe('a linked city and generating station', () => {
+  it('keeps the original meters if the user goes back while the city is loading', () => {
+    const session = new NetworkSession();
+    session.enter('plant');
+    session.connect('city');
+    const previous = session.meters;
+    session.enter('city');
+    session.enter('plant');
+    expect(session.meters).toBe(previous);
+    session.enter('heating');
+    expect(session.meters).not.toBe(previous);
+  });
+
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
@@ -94,6 +107,9 @@ describe('a linked city and generating station', () => {
     expect(strengths).toHaveLength(2);
     expect(strengths?.[0]).not.toBe(strengths?.[1]);
     click('City demand');
+    expect(host.querySelectorAll('.daily i')).toHaveLength(24);
+    expect(host.querySelector('.daily i.selected')?.getAttribute('title')).toContain('16:00');
+    expect(read('city-peak')).toBeGreaterThanOrEqual(read('city-demand'));
     click('Districts');
     expect(host.querySelector('a[aria-label="Maple Heights"]')?.getAttribute('href')).toContain(
       'assembly=one',
@@ -136,6 +152,10 @@ describe('a linked city and generating station', () => {
     expect(read('city-deferred')).toBeGreaterThan(0);
     click('Close city demand');
     expect(document.activeElement?.textContent.trim()).toBe('City demand');
+    click('Hide network meters');
+    expect(host.querySelector<HTMLElement>('.chain')?.hidden).toBe(true);
+    click('Show network meters');
+    expect(host.querySelector<HTMLElement>('.chain')?.hidden).toBe(false);
     click('Harbor City supply');
     tick(100);
     expect(flows.at(-1)?.cityFeeders).toEqual([0, 0]);

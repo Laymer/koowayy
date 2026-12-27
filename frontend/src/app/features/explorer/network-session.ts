@@ -24,9 +24,12 @@ export class NetworkSession {
   private counterpart?: string;
 
   enter(id: string): void {
-    if (this.current !== id && this.counterpart !== id) this.meters = new NetworkMeters();
+    if (this.current === id) return;
+    const linked = this.counterpart === id;
+    if (!linked && this.current) this.meters = new NetworkMeters();
+    // Back can be pressed before the new scene delivers its own metadata.
+    this.counterpart = linked ? this.current : undefined;
     this.current = id;
-    this.counterpart = undefined;
   }
 
   connect(id: string | undefined): void {

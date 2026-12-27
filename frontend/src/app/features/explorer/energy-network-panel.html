@@ -16,6 +16,17 @@
       }}</a>
       <button
         type="button"
+        class="kw-button fold"
+        [attr.aria-expanded]="!collapsed()"
+        [attr.aria-label]="collapsed() ? 'Show network meters' : 'Hide network meters'"
+        (click)="collapsed.set(!collapsed())"
+      >
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="M2 4l4 4 4-4" stroke="currentColor" fill="none" stroke-width="2" />
+        </svg>
+      </button>
+      <button
+        type="button"
         #demandButton
         class="kw-button demand"
         [attr.aria-expanded]="demandOpen()"
@@ -26,7 +37,7 @@
     }
   </div>
 
-  <div class="chain">
+  <div class="chain" [hidden]="collapsed()">
     <article [class.live]="power().exported > 0">
       <header>
         <h2>Nuclear plant</h2>
