@@ -123,10 +123,13 @@ step in the same browser:
 - **Turning and pointing** cannot be faster than the display. "Frame without display limit" switches
   that limit off and compares the viewer with an empty picture. This value varies by a quarter.
 
-`request-limits.mjs` needs no graphics card and takes about 50 seconds. It sends every kind of request
-300 times, one after another, and then for a moment on 32 connections. The lower limit is a bare server
-that sends the same number of bytes. "Most possible per second" is what the measuring program itself
-achieves with that server.
+`BENCH_PLANT=MNP-001 node request-limits.mjs` needs no graphics card. On deployments
+with multiple plants, specify the plant code. Use a disposable deployment since the
+test makes 300 timed requests per route, then sends traffic over 32 connections.
+Throughput includes the time to finish outstanding requests. A separate loopback
+server returns the same byte count without authentication or application work.
+Its results are an empirical reference for this client and machine. The script
+keeps credentials on the application origin and signs out when finished.
 
 `frontend/docs/performance.md` contains and explains the results.
 

@@ -1,6 +1,5 @@
-// Shows how far each request is from the lowest time that is possible here: the time that the same
-// client needs for the same number of bytes from a server that does nothing else.
-// Usage: E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD=... node request-limits.mjs
+// Compare a deployment with a loopback server returning the same number of bytes.
+// Usage: BENCH_PLANT=MNP-001 E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD=... node request-limits.mjs
 // See frontend/docs/performance.md for the meaning of the results.
 import { once } from 'node:events';
 import http from 'node:http';
@@ -30,20 +29,23 @@ const openConnections = (address, maxSockets) => {
 /** Returns the content as it was sent, and the time from the request until its last byte. */
 function send(agent, address, { method = 'GET', headers = {}, content } = {}) {
   const { request } = address.startsWith('https') ? https : http;
-  const cookie = [...cookies].map((pair) => pair.join('=')).join('; ');
+  const application = new URL(address).origin === origin;
+  const auth = application ? { Cookie: [...cookies].map((pair) => pair.join('=')).join('; ') } : {};
   return new Promise((resolve, reject) => {
     const start = performance.now();
     request(
       address,
-      { agent, method, headers: { 'Accept-Encoding': 'gzip, br', Cookie: cookie, ...headers } },
+      { agent, method, headers: { 'Accept-Encoding': 'gzip, br', ...auth, ...headers } },
       (response) => {
         const parts = [];
+        response.on('error', reject);
         response.on('data', (part) => parts.push(part));
         response.on('end', () => {
           const time = performance.now() - start;
-          for (const line of response.headers['set-cookie'] ?? []) {
+          for (const line of application ? (response.headers['set-cookie'] ?? []) : []) {
             const [, name, value] = /^([^=]+)=([^;]*)/.exec(line);
-            cookies.set(name, value);
+            if (value) cookies.set(name, value);
+            else cookies.delete(name);
           }
           if (response.statusCode >= 300) {
             reject(new Error(`${new URL(address).pathname} returned ${response.statusCode}`));
@@ -83,7 +85,10 @@ async function addresses() {
   const sizes = await Promise.all(files.map(async (file) => (await read(file)).length));
   const library = files[sizes.indexOf(Math.max(...sizes))];
 
-  const [plant] = await api('/plants');
+  const plants = await api('/plants');
+  const code = environment.BENCH_PLANT;
+  const plant = code ? plants.find((p) => p.code === code) : plants.length === 1 && plants[0];
+  if (!plant) throw new Error('Set BENCH_PLANT to an installed plant code');
   const facility = `/plants/${plant.id}`;
   const scene = await api(`${facility}/scene`);
   const chunkPath = ({ id }) => `${facility}/scene/chunks/${id}?revision=${scene.sceneRevision}`;
@@ -127,7 +132,8 @@ const rank = (values, share) =>
 /** Requests per second when all connections ask again as soon as they have an answer. */
 async function throughput(agent, address) {
   let answers = 0;
-  const end = performance.now() + LOAD_MS;
+  const start = performance.now();
+  const end = start + LOAD_MS;
   await Promise.all(
     Array.from({ length: CONNECTIONS }, async () => {
       while (performance.now() < end) {
@@ -136,10 +142,11 @@ async function throughput(agent, address) {
       }
     }),
   );
-  return Math.round((answers * 1000) / LOAD_MS);
+  return Math.round((answers * 1000) / (performance.now() - start));
 }
 
-const worker = new Worker(new URL('./support/bare-server.mjs', import.meta.url));
+const worker = new Worker(new URL('./support/bare-server.mjs', import.meta.url), { env: {} });
+let signedIn = false;
 try {
   const [port] = await once(worker, 'message');
   const bare = `http://127.0.0.1:${port}/`;
@@ -147,6 +154,7 @@ try {
   const many = openConnections(origin, CONNECTIONS);
   const manyBare = openConnections(bare, CONNECTIONS);
   await signIn();
+  signedIn = true;
   const results = {};
   for (const [name, path] of Object.entries(await addresses())) {
     const { length } = (await send(single, origin + path)).content;
@@ -163,13 +171,23 @@ try {
       bytes: length,
       'median ms': Number(rank(now, 0.5).toFixed(2)),
       'p95 ms': Number(rank(now, 0.95).toFixed(2)),
-      'lowest possible ms': Number(rank(lowest, 0.5).toFixed(2)),
+      'loopback median ms': Number(rank(lowest, 0.5).toFixed(2)),
       'requests per second': await throughput(many, origin + path),
-      'most possible per second': await throughput(manyBare, bare + length),
+      'loopback per second': await throughput(manyBare, bare + length),
     };
   }
   console.table(results);
 } finally {
-  await worker.terminate();
-  for (const agent of agents) agent.destroy();
+  try {
+    if (signedIn) {
+      const { token } = await api('/auth/csrf');
+      await send(single, origin + '/api/v1/auth/logout', {
+        method: 'POST',
+        headers: { 'X-XSRF-TOKEN': token },
+      });
+    }
+  } finally {
+    await worker.terminate();
+    for (const agent of agents) agent.destroy();
+  }
 }

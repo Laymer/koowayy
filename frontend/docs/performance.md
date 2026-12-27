@@ -18,11 +18,10 @@ computer described below. "Before" is version `3744812`.
 | Frame while turning                     |      16.7 |      16.7 |        16.6 | The display shows 60 pictures per second         |
 | Pointing until the tooltip              |       8.2 |       8.3 |         8.3 | The next picture                                 |
 
-- **A factor of 100 is impossible for every step.** From the list it would need 6 ms, but the display
-  shows a picture only every 16.7 ms. Turning and pointing have reached this limit already.
-- **The lower limits are measured, not estimated.** For an address, the script opens an empty page that
-  creates the same graphics context, compiles the same two shaders and draws two triangles. Whatever
-  the program does, it cannot be faster than this page.
+- At 60 Hz a new picture can appear every 16.7 ms. A 1,000× increase in visible frame rate
+  would require a 60,000 Hz display. A single input can still arrive just before a refresh.
+- The reference page creates the same graphics context, compiles the same two shaders and draws
+  two triangles. Its timings describe this browser and hardware. Other rendering paths may differ.
 - **The rest of the time by address** is the work of the page on one processor core: reading 1.1 MB of
   program code, starting Angular, creating 116 shapes and the first frames. No single part of it takes
   more than about 40 ms.
@@ -56,7 +55,7 @@ The reflections add 14 KB to the compressed program.
 sends the same number of bytes. Medians in milliseconds from 26 December 2026, station / stress
 facility. "Before" is version `3744812`.
 
-| Request                       |      Before |         Now | Lower limit |
+| Request                       |      Before |         Now |    Loopback |
 | ----------------------------- | ----------: | ----------: | ----------: |
 | Main program                  |   8.4 / 8.3 | 0.55 / 0.53 |        0.25 |
 | Three.js, 734 KB              |        16.0 | 0.57 / 0.57 |        0.24 |
@@ -70,11 +69,15 @@ facility. "Before" is version `3744812`.
 | 3D model, 232 KB, now 52 KB   |         0.8 |        0.65 |        0.21 |
 | Signed-in user, for comparing | 0.45 / 0.45 | 0.46 / 0.44 |        0.20 |
 
-- **What sets the limit:** the last request is the smallest one that the server can answer. It checks
+- The last request is the smallest one that the server can answer. It checks
   the session and needs no database. Every other request asks the database at least once whether the
   data may be shown and is still current, which takes another 0.2 ms.
-- **A factor of 100 is impossible here too.** The slowest request became 40 times faster. For a factor of
-  100 it would need 0.31 ms, less than the smallest request of this server.
+- The first level of the stress tree improved from 31.0 to 0.78 ms (39.7×).
+  Reaching 1,000× from the same baseline would require 0.031 ms. The loopback reference took
+  0.20 ms for the same byte count, about 6.5 times that target. This comparison applies to the
+  measured client and transport. The loopback timings are empirical and can vary with load.
+- These historical medians predate the change to isolate the loopback server from application
+  cookies. Current throughput includes outstanding requests through completion.
 - Searching the component list takes 1.4 / 1.0 ms, because it compares the text of every component.
 
 | Change                                                               | Effect                              |
