@@ -23,6 +23,15 @@ export class FacilityPanorama {
     this.city = toBox(sites.city.bounds);
   }
 
+  /** Both sites use the same field of view, but their original close-ups face different ways. */
+  focusDirection(bounds: Box3): Vector3 {
+    const site = this.city.containsPoint(bounds.getCenter(new Vector3()))
+      ? this.sites.city
+      : this.sites.station;
+    const { position, target } = site.camera;
+    return new Vector3().subVectors(position, target);
+  }
+
   /** Fit the shadow map locally whenever only one of the two sites can be seen. */
   localBounds(camera: Camera): Box3 | null {
     this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);

@@ -301,7 +301,7 @@ describe('SceneViewer', () => {
     expect(route?.parent).toBeNull();
   });
 
-  it('uses one generation clock, restores the panorama and frames both original cameras', async () => {
+  function setupPanorama() {
     const m = jointManifest(PLANT);
     const root = m.rootAssemblies[0];
     if (!root) throw new Error('Missing root');
@@ -337,7 +337,7 @@ describe('SceneViewer', () => {
         ],
       ],
     };
-    const { viewer, draw, camera, statuses } = setup({
+    const scene = setup({
       manifest: () => ({
         ...m,
         sites: { station, city },
@@ -351,6 +351,49 @@ describe('SceneViewer', () => {
         ],
       }),
     });
+    return { ...scene, station, city, energyFlow };
+  }
+
+  it('faces the owning site on first focus and preserves subsequent camera choices', async () => {
+    const { viewer, camera } = setupPanorama();
+    const { rig } = internals(viewer).engine;
+    const direction = () => camera.position.clone().sub(rig.controls.target).normalize();
+    const station = {
+      kind: 'part' as const,
+      id: 'bolt',
+      bounds: { min: { x: 10, y: 1, z: 5 }, max: { x: 11, y: 2, z: 6 } },
+    };
+    const district = {
+      kind: 'assembly' as const,
+      id: 'd01',
+      bounds: { min: { x: 899, y: 0, z: -610 }, max: { x: 999, y: 30, z: -510 } },
+    };
+    const plantDirection = new Vector3(25, 192, 200).normalize();
+    const cityDirection = new Vector3(306, 810, 1692).normalize();
+    await viewer.load();
+    viewer.select(station);
+    expect(viewer.focusSelection()).toBe(true);
+    expect(direction().distanceTo(plantDirection)).toBeCloseTo(0);
+    viewer.select(district);
+    viewer.focusSelection();
+    expect(direction().distanceTo(plantDirection)).toBeCloseTo(0);
+    viewer.showOverview();
+    viewer.focusSelection();
+    expect(direction().distanceTo(cityDirection)).toBeCloseTo(0);
+    viewer.showSite('plant');
+    viewer.focusSelection();
+    expect(direction().distanceTo(plantDirection)).toBeCloseTo(0);
+
+    viewer.showOverview();
+    rig.controls.dispatchEvent({ type: 'start' });
+    camera.position.copy(rig.controls.target).add(new Vector3(0, 0, 500));
+    viewer.focusSelection();
+    expect(direction().z).toBeCloseTo(1);
+    viewer.destroy();
+  });
+
+  it('uses one generation clock, restores the panorama and frames both original cameras', async () => {
+    const { viewer, draw, camera, statuses, station, city, energyFlow } = setupPanorama();
     const { engine } = internals(viewer);
     await viewer.load();
     draw();

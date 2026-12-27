@@ -351,7 +351,9 @@ export class SceneViewer {
   focusSelection(): boolean {
     const bounds = this.selected && this.boundsOf(this.selected);
     if (!bounds) return false;
-    this.engine.rig.frame(bounds, { animate: this.options.animate });
+    const { rig } = this.engine;
+    const direction = rig.atPanorama ? this.panorama?.focusDirection(bounds) : undefined;
+    rig.frame(bounds, { direction, animate: this.options.animate });
     return true;
   }
 
