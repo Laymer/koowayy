@@ -11,6 +11,37 @@ import tools.jackson.databind.json.JsonMapper;
 
 class StationTest {
   @Test
+  void combinesIdenticalCatalogueEntriesAndRejectsConflictingStockAcrossPlants() {
+    var heating = new Station();
+    var nuclear = new Station(Station.NUCLEAR);
+    var plants = java.util.List.of(heating, nuclear);
+    for (var station : plants) {
+      station.assembly(null, "RACK", "Rack", "SYSTEM", Pose.ORIGIN);
+      station.part("RACK", "BOLT", Pipework.BOLT, Pose.ORIGIN);
+    }
+    heating.part("RACK", "NUT", Pipework.NUT, Pose.ORIGIN);
+    assertThat(StationWriter.sharedCatalogue(plants)).containsExactly(Pipework.BOLT, Pipework.NUT);
+    var conflict =
+        Stock.generated(
+            Pipework.NUT.code(),
+            "Another nut",
+            "ZINC",
+            30,
+            25,
+            16,
+            0.1,
+            "hex-nut",
+            Pipework.NUT.parameters());
+    nuclear.part("RACK", "NUT", conflict, Pose.ORIGIN);
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> StationWriter.sharedCatalogue(plants))
+        .withMessageContaining(Pipework.NUT.code());
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> StationWriter.installDemo(null, true, heating))
+        .withMessageContaining("nuclear facility");
+  }
+
+  @Test
   void scopesRepeatedTagsToTheirPlantButRetainsOriginalJointLinks() {
     var heating = new Station();
     var nuclear = new Station(Station.NUCLEAR);

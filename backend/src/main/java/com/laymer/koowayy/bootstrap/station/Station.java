@@ -12,7 +12,6 @@ import java.util.UUID;
 public final class Station {
   static final String CODE = "KDH-001";
   static final String NUCLEAR = "MNP-001";
-  static final UUID PLANT = id("plant", CODE);
 
   private final String plantCode;
 
