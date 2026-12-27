@@ -219,9 +219,6 @@ output {
   .connected .supply {
     font-size: 0.75rem;
   }
-  output {
-    width: 2rem;
-  }
   .connected small {
     display: inline;
   }
@@ -266,12 +263,20 @@ output {
     padding-inline: var(--kw-space-1);
   }
 
-  /* The standalone grid has three cards on one row. Give its slider a full row. */
-  section:not(.connected) {
+  .connected article {
+    padding-inline: var(--kw-space-1);
+  }
+
+  .connected h2 {
+    font-size: var(--kw-text-xs);
+  }
+
+  /* The slider spans all the cards and folds with the meters. */
+  .chain {
     padding-bottom: 2rem;
   }
 
-  section:not(.connected) label {
+  .workload {
     position: absolute;
     inset: auto 0 0;
     padding: var(--kw-space-1) var(--kw-space-2);
