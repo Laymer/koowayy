@@ -3,7 +3,6 @@ import { Box3, BoxGeometry, InstancedMesh, MeshStandardMaterial, Raycaster } fro
 import { toError } from '../shared/to-error';
 import { Bounds } from '../core/contracts/api';
 import { PointerInput, PointerPosition } from './engine/pointer-input';
-import { bufferBytes } from './diagnostics/gpu-memory';
 import { RecentValues } from './diagnostics/recent-values';
 import { EngineDiagnostics, GraphicsBackend, Size, ViewerEngine } from './engine/viewer-engine';
 import { GeometryCache } from './geometry/geometry-cache';
@@ -11,6 +10,7 @@ import { ProceduralGeometryProvider } from './geometry/generators';
 import { ModelGeometryProvider } from './geometry/model-geometry-provider';
 import { MaterialRegistry } from './materials/material-registry';
 import { toBox } from './scene/bounds';
+import { CombinedMesh } from './scene/combined-mesh';
 import { ScenePart } from './scene/instance-batch';
 import { HighlightColors, SceneHit, SceneView } from './scene/scene-view';
 import { SceneSource, StaleSceneError } from './streaming/scene-source';
@@ -118,7 +118,12 @@ export class SceneViewer {
   /** Ends with destroy(). */
   private readonly lifetime = new AbortController();
   /** Keeps the shaders of parts, which are needed again whenever a scene is loaded. */
-  private readonly partSample = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial(), 1);
+  private readonly partSample = new CombinedMesh([
+    {
+      mesh: new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial(), 1),
+      geometries: [new BoxGeometry()],
+    },
+  ]);
 
   constructor(
     private readonly options: SceneViewerOptions,
@@ -136,6 +141,7 @@ export class SceneViewer {
           this.stream();
           this.updateHover();
           if (this.trails?.update(performance.now(), options.animate)) this.engine.requestRender();
+          this.view.beforeDrawing();
         },
       },
       backend,
@@ -202,19 +208,13 @@ export class SceneViewer {
   get diagnostics(): ViewerDiagnostics {
     const engine = this.engine.diagnostics;
     const chunks = this.streamer.loadedChunks;
-    const meshes = chunks.flatMap(({ batches, proxies }) => [
-      ...batches.flatMap((batch) => batch.meshes),
-      ...proxies.meshes,
-    ]);
-    const retained = chunks.flatMap(({ batches }) =>
-      batches.flatMap((batch) => batch.retainedGeometries),
-    );
+    const bufferBytes = chunks.reduce((sum, { object }) => sum + object.bytes, this.view.boxBytes);
     return {
       ...engine,
       pickP95Ms: this.pickTimes.p95,
       chunks: chunks.length,
       parts: this.streamer.loadedParts,
-      gpuBytes: engine.targetBytes + bufferBytes(meshes, retained),
+      gpuBytes: engine.targetBytes + bufferBytes,
     };
   }
 

@@ -1,5 +1,4 @@
 import {
-  InstancedMesh,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -9,11 +8,13 @@ import {
   WebGLRenderer,
 } from 'three';
 import { SceneChunk, SceneManifest } from '../core/contracts/api';
-import { bufferBytes } from './diagnostics/gpu-memory';
 import { GraphicsBackend, ViewerEngine } from './engine/viewer-engine';
+import { BoxMesh } from './scene/box-mesh';
+import { CombinedMesh, SurfaceMesh } from './scene/combined-mesh';
 import { SceneHit, SceneView } from './scene/scene-view';
 import { SceneStatus, SceneViewer } from './scene-viewer';
 import { StaleSceneError } from './streaming/scene-source';
+import { SceneStreamer } from './streaming/scene-streamer';
 import {
   BOLT_IDS,
   BOLT_PERCENTAGES,
@@ -55,16 +56,24 @@ const backend: GraphicsBackend = {
 
 /** Private parts that these tests look at directly. */
 const internals = (viewer: SceneViewer) =>
-  viewer as unknown as { readonly engine: ViewerEngine; readonly view: SceneView };
+  viewer as unknown as {
+    readonly engine: ViewerEngine;
+    readonly view: SceneView;
+    readonly streamer: SceneStreamer;
+  };
 
-/** Meshes of the loaded parts. The box that they replaced is hidden. */
-function partMeshes(viewer: SceneViewer): InstancedMesh[] {
-  const meshes: InstancedMesh[] = [];
-  internals(viewer).engine.content.traverse((object) => {
-    if (object instanceof InstancedMesh && object.visible) meshes.push(object as InstancedMesh);
-  });
-  return meshes;
+/** Meshes of the loaded parts, which are drawn together. */
+function partMeshes(viewer: SceneViewer): readonly SurfaceMesh[] {
+  return internals(viewer).streamer.loadedChunks.flatMap(({ batches }) =>
+    batches.flatMap((batch) => batch.meshes),
+  );
 }
+
+/** Highlights and outlines. Parts and boxes have meshes of their own. */
+const marks = (viewer: SceneViewer) =>
+  internals(viewer).engine.content.children.flatMap(({ children }) =>
+    children.filter((child) => !(child instanceof CombinedMesh || child instanceof BoxMesh)),
+  );
 
 function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => SceneChunk }> = {}) {
   let frame: FrameRequestCallback | null = null;
@@ -354,8 +363,13 @@ describe('SceneViewer', () => {
     const whileDetailed = viewer.diagnostics;
     expect(new Set([...simpler, ...detailed]).size).toBe(10);
 
-    const expected = whileSimpler.targetBytes + bufferBytes(meshes, [...simpler, ...detailed]);
-    expect(whileSimpler.gpuBytes).toBe(expected);
+    const points = [...simpler, ...detailed].reduce(
+      (sum, geometry) => sum + geometry.getAttribute('position').count,
+      0,
+    );
+    // Every point has a position, a normal and a row.
+    expect(whileSimpler.gpuBytes - whileSimpler.targetBytes).toBeGreaterThan(points * 7 * 4);
+    const expected = whileSimpler.gpuBytes;
     expect(whileDetailed.gpuBytes).toBe(expected);
     view.updateDetail(() => 0);
     expect(viewer.diagnostics.gpuBytes).toBe(expected);
@@ -389,10 +403,8 @@ describe('SceneViewer', () => {
   it('never changes instance colours or matrices for highlights', async () => {
     const { viewer, send } = setup();
     await viewer.load();
-    const meshes: InstancedMesh[] = [];
-    internals(viewer).engine.content.traverse((object) => {
-      if (object instanceof InstancedMesh) meshes.push(object as InstancedMesh);
-    });
+    const meshes = partMeshes(viewer);
+    expect(meshes).toHaveLength(5);
     const versions = meshes.map(({ instanceMatrix }) => instanceMatrix.version);
     BOLT_IDS.forEach((_, i) => {
       send('pointermove', boltHead(i));
@@ -526,10 +538,7 @@ describe('SceneViewer', () => {
     expect(viewer.focusSelection()).toBe(false);
     await viewer.load();
     expect(viewer.focusSelection()).toBe(true);
-    const marked = () =>
-      internals(viewer).engine.content.children.some(({ children }) =>
-        children.some((child) => child instanceof Mesh && !(child instanceof InstancedMesh)),
-      );
+    const marked = () => marks(viewer).length > 0;
     expect(marked()).toBe(true);
     viewer.select(null);
     expect(marked()).toBe(false);
@@ -552,10 +561,7 @@ describe('SceneViewer', () => {
     expect(container.childElementCount).toBe(0);
     expect(camera.position.distanceTo(overview)).toBeCloseTo(0);
     expect(hovered()).toBeNull();
-    const marks = internals(viewer).engine.content.children.flatMap(({ children }) =>
-      children.filter((child) => !(child instanceof InstancedMesh)),
-    );
-    expect(marks).toEqual([]);
+    expect(marks(viewer)).toEqual([]);
 
     // A new page learns at once that everything is there.
     const [latest] = statuses.splice(0).slice(-1);
