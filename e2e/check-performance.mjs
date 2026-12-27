@@ -138,6 +138,14 @@ function checkRun({ metrics, cycles }, settings, route, budgets, keys) {
       'Invalid sample for ' + key,
     );
   }
+  // The benchmark reports intervals between draws. Allow 200 ms per cycle for
+  // the partial intervals before the first draw and after the last one.
+  const intervals = cycles.reduce((sum, cycle) => sum + cycle.orbitFrames, 0);
+  const observedSeconds = intervals / metrics['Orbit, frames per second'];
+  assert(
+    observedSeconds >= cycles.length * (settings.orbitSeconds - 0.2),
+    'Orbit samples too short for reported duration',
+  );
   for (const kind of ['Draw calls', 'Triangles']) {
     assert(
       metrics[kind + ', single frame with shadows'] >=
@@ -157,8 +165,10 @@ function checkRun({ metrics, cycles }, settings, route, budgets, keys) {
     key.endsWith('per second') ? metrics[key] < budgets[key] : metrics[key] > budgets[key],
   );
   const resident = Math.max(...cycles.map((c) => c.parts));
+  const chunks = Math.max(...cycles.map((c) => c.chunks));
   if (resident > 25_000) violations.push('Resident parts');
-  return { resident, violations };
+  if (chunks > 512) violations.push('Resident chunks');
+  return { resident, chunks, violations };
 }
 
 export function checkPerformance(fixture, reports, diagnostic = false) {
@@ -219,7 +229,7 @@ export function checkPerformance(fixture, reports, diagnostic = false) {
     );
     checkPeers(report);
     for (const [run, result] of results.entries()) {
-      const { resident, violations } = checkRun(result, settings, route, budgets, keys);
+      const { resident, chunks, violations } = checkRun(result, settings, route, budgets, keys);
       // Compare measured fields only. Renaming a file or adding metadata does not make a new run.
       const canonical = JSON.stringify(result, ['metrics', ...keys, 'cycles', ...fields, ...webgl]);
       assert(!contexts.has(canonical), 'Duplicate browser context');
@@ -229,6 +239,7 @@ export function checkPerformance(fixture, reports, diagnostic = false) {
         report: index + 1,
         run: run + 1,
         resident,
+        chunks,
         passed: !violations.length,
         violations,
       });
