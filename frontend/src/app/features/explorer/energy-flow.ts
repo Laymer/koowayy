@@ -1,4 +1,4 @@
-import { advanceGeneration, GenerationTick } from './energy-balance';
+import { advanceGeneration, advanceNetwork, GenerationTick } from './energy-balance';
 import type { Feeder } from './city-demand';
 import { NetworkMeters, NetworkSession } from './network-session';
 import {
@@ -18,6 +18,19 @@ export interface Generation {
   readonly cityId?: string;
   readonly plantId?: string;
   readonly feeders?: readonly Feeder[];
+  readonly reserveUnits?: number;
+  readonly reserveUnitMw?: number;
+}
+
+export function reserveCapacity({ reserveUnits, reserveUnitMw }: Generation): number {
+  return typeof reserveUnits === 'number' &&
+    Number.isInteger(reserveUnits) &&
+    reserveUnits > 0 &&
+    typeof reserveUnitMw === 'number' &&
+    reserveUnitMw > 0 &&
+    Number.isFinite(reserveUnits * reserveUnitMw)
+    ? (reserveUnits * reserveUnitMw) / 1000
+    : 0;
 }
 
 /** Optional display metadata. The rest of the explorer works without it. */
@@ -71,7 +84,9 @@ export class EnergyFlow implements OnInit, OnDestroy {
   readonly enabled = this.meters.enabled;
   protected readonly collapsed = signal(matchMedia('(width < 90rem), (height < 60rem)').matches);
   protected readonly fraction = this.meters.fraction;
-  protected readonly energy = this.meters.energy;
+  protected readonly energy = computed(() => this.meters.state().energy.exported);
+  protected readonly reserve = computed(() => reserveCapacity(this.generation()));
+  protected readonly exported = computed(() => this.meters.state().power.exported);
   protected readonly capacity = computed(
     () => this.generation().unitCount * this.generation().netPowerPerUnitGw,
   );
@@ -123,9 +138,13 @@ export class EnergyFlow implements OnInit, OnDestroy {
       on: this.enabled(),
       elapsedMs: now - this.meters.lastTick,
     };
-    const { fraction, fullPowerHours } = advanceGeneration(tick.from, tick.on, tick.elapsedMs);
+    const { fraction } = advanceGeneration(tick.from, tick.on, tick.elapsedMs);
     this.meters.lastTick = now;
-    this.energy.update((value) => value + this.capacity() * fullPowerHours);
+    // Inside the explorer, the network panel updates the shared meters on every tick.
+    if (!this.session)
+      this.meters.state.update((state) =>
+        advanceNetwork(state, this.capacity(), { dataCentreOn: false, workload: 0 }, tick),
+      );
     this.fraction.set(fraction);
     if (fraction !== this.sentFraction) {
       this.sentFraction = fraction;

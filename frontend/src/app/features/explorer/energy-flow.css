@@ -93,6 +93,10 @@ small {
   color: var(--kw-color-text-muted);
   font: 500 var(--kw-text-sm) var(--kw-font-sans);
 }
+.annex {
+  margin: 0 var(--kw-space-3) var(--kw-space-2);
+  color: var(--kw-color-text-muted);
+}
 .meter {
   height: 3px;
   margin: 0 var(--kw-space-3);
