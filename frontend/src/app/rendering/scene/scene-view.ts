@@ -18,6 +18,8 @@ export interface HighlightColors {
 
 /** Visible objects of one facility, and the mapping between them and their identities. */
 export class SceneView {
+  /** Active L2 meshes eligible for shadow culling, with the bounds of the actual geometry. */
+  readonly shadowCasters = new Map<Object3D, Box3>();
   private readonly objects = new Group();
   private readonly boxes = new BoxMesh();
   private readonly proxies = new Set<ProxyLayer>();
@@ -65,16 +67,21 @@ export class SceneView {
 
   addChunks(chunks: readonly ChunkView[]): void {
     for (const chunk of chunks) {
-      const { batches, proxies } = chunk;
+      const { batches, proxies, object, chunk: data } = chunk;
       this.chunks.add(chunk);
-      this.objects.add(chunk.object);
+      this.objects.add(object);
       this.addProxies(proxies);
+      const bounds = object.castShadow && data.chunk.level === 'L2' ? new Box3() : null;
       for (const batch of batches) {
-        for (const mesh of batch.meshes) this.batchByMesh.set(mesh, batch);
+        for (const mesh of batch.meshes) {
+          this.batchByMesh.set(mesh, batch);
+          if (mesh.boundingBox) bounds?.union(mesh.boundingBox);
+        }
         batch.parts.forEach(({ instance }, index) => {
           this.positions.set(instance.id, { batch, index });
         });
       }
+      if (bounds && !bounds.isEmpty()) this.shadowCasters.set(object, bounds);
     }
   }
 
@@ -84,6 +91,7 @@ export class SceneView {
       const { batches, proxies } = chunk;
       this.chunks.delete(chunk);
       this.objects.remove(chunk.object);
+      if (this.shadowCasters.delete(chunk.object)) chunk.object.castShadow = true;
       this.removeProxies(proxies);
       for (const batch of batches) {
         for (const mesh of batch.meshes) this.batchByMesh.delete(mesh);

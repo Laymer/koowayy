@@ -126,6 +126,9 @@ geometry. Their GPU buffers are included in diagnostics.
   60 pixels large. Other batches use a simpler geometry with about 30 times fewer triangles per bolt.
 - **Shadows:** level L4 fasteners receive shadows and cast none. Adding or removing only those
   details reuses the shadow map. A change to a caster, a proxy box or a root group still updates it.
+  An L2 chunk skips the shadow pass only when its shadow cannot reach the view. The check follows
+  the light direction down to the bottom of the facility and allows for filtering and normal bias.
+  Camera motion alone refreshes the map only when a previously omitted shadow can enter the view.
 - **No workers:** the 182 generated shapes of the station take 61 ms together and at most 8 ms each, so
   creating them does not interrupt the camera.
 

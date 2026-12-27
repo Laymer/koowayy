@@ -199,6 +199,16 @@ export class ViewerEngine {
     this.requestRender();
   }
 
+  /** Called with the active chunk casters after streaming has updated the camera and scene. */
+  prepareShadowMap(casters: ReadonlyMap<Object3D, Box3>): void {
+    const { shadowMap } = this.renderer;
+    shadowMap.needsUpdate = this.lighting.updateCasters(
+      this.rig.camera,
+      casters,
+      shadowMap.needsUpdate,
+    );
+  }
+
   readonly requestRender = (): void => {
     if (this.paused || this.destroyed || !this.contextAvailable || this.viewportHeight === 0)
       return;

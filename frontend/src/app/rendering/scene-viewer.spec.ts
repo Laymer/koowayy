@@ -565,6 +565,44 @@ describe('SceneViewer', () => {
     viewer.destroy();
   });
 
+  it('culls only the shadow of an offscreen L2 chunk and restores it before drawing', async () => {
+    const data = jointChunk(PLANT);
+    const root = { ...data.chunk, level: 'L2' as const };
+    const { viewer, chunk, send, draw, hovered, camera } = setup({
+      manifest: () => ({ ...jointManifest(PLANT), rootChunks: [root] }),
+      chunk: () => ({ ...data, chunk: root }),
+    });
+    const { engine, view, streamer } = internals(viewer);
+    await viewer.load();
+    const [joint] = streamer.loadedChunks;
+    if (!joint) throw new Error('Missing joint');
+    const pan = (offset: number) => {
+      camera.position.x += offset;
+      engine.rig.controls.target.x += offset;
+      engine.requestRender();
+      draw();
+    };
+    // The first map is still pending. Pan away while the joint stays large enough to keep.
+    pan(1.4);
+    expect(joint.object.castShadow).toBe(false);
+    expect(joint.object.visible).toBe(true);
+    expect(view.partCount).toBe(35);
+    const { shadowMap } = (engine as unknown as { renderer: WebGLRenderer }).renderer;
+    shadowMap.needsUpdate = false; // The fake renderer does not clear this after drawing.
+    pan(-1.4);
+    expect(shadowMap.needsUpdate).toBe(true);
+    expect(joint.object.castShadow).toBe(true);
+    send('pointermove', boltHead(0));
+    expect(hovered()?.id).toBe(BOLT_IDS[0]);
+    expect(chunk).toHaveBeenCalledOnce();
+    pan(1.4);
+    expect(joint.object.castShadow).toBe(false);
+    viewer.destroy();
+    expect(view.shadowCasters.size).toBe(0);
+    expect(joint.object.castShadow).toBe(true);
+    expect(viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
+  });
+
   it('draws additive fasteners without refreshing shadows or losing their hover targets', async () => {
     const data = jointChunk(PLANT);
     const root = { ...data.chunk, level: 'L2' as const, instanceCount: 0, geometricErrorM: 0.07 };

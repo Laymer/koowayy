@@ -187,6 +187,7 @@ export class SceneViewer {
           if (trailsMove || reserveMoves || networkMoves || feedersMove)
             this.engine.requestRender();
           this.view.beforeDrawing();
+          this.engine.prepareShadowMap(this.view.shadowCasters);
         },
       },
       backend,
