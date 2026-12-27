@@ -27,7 +27,7 @@ const control = (page: Page, name: string) =>
 
 // Demand changes while the page is running. Read all rounded meters in the same frame.
 async function meters(page: Page) {
-  return page.evaluate(() => {
+  return page.getByTestId('city-demand').evaluate(() => {
     const read = (id: string) => {
       const field = document.querySelector(`[data-testid="${id}"]`);
       if (!field) throw new Error(`Missing meter ${id}`);

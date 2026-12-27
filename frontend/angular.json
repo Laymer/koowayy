@@ -67,7 +67,24 @@
           }
         },
         "test": {
-          "builder": "@angular/build:unit-test"
+          "builder": "@angular/build:unit-test",
+          "configurations": {
+            "ci": {
+              "reporters": ["default", "../scripts/frontend-results.mjs"],
+              "coverage": true,
+              "coverageInclude": ["src/**/*.ts"],
+              "coverageExclude": [
+                "src/**/*.d.ts",
+                "src/**/*.spec.ts",
+                "src/**/*.test.ts",
+                "src/app/rendering/testing/joint-scene.ts",
+                "src/app/rendering/testing/station-scene.ts",
+                "src/app/rendering/geometry/generators/testing.ts",
+                "src/app/rendering/geometry/generators/equipment-testing.ts"
+              ],
+              "coverageReporters": ["text-summary", "json", "html"]
+            }
+          }
         }
       }
     }
