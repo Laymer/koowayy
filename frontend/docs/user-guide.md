@@ -28,7 +28,7 @@ Each card shows how many assemblies and parts a facility has. **Open facility** 
 | Click, double click        | Select a part, or select it and move there |
 | F, Home, Escape            | Go to the selection, overview, clear it    |
 
-Assemblies that are far away are drawn as boxes. Their parts appear when you come closer. The number
+At Kőris, distant assemblies appear as boxes. At Mátra, the main structures stay visible. Their parts appear when you come closer. The number
 at the bottom left tells how many parts are drawn.
 
 ## Follow simulated electricity generation
@@ -36,7 +36,7 @@ at the bottom left tells how many parts are drawn.
 Open **Mátra Nuclear Power Station** and use the switch in **Energy flow**. The ten fictional
 units each supply up to 2 GW. Follow the moving markers from the generators to the grid or read
 the diagram in the panel. On smaller screens, select **Energy flow** to expand the diagram.
-Reduced motion keeps the paths still.
+The compact panel shows live output while power is flowing. Reduced motion keeps the paths still.
 
 **Net output** takes four seconds to reach 20 GW from zero. Switching off brings it back to zero.
 **Session energy** in GWh includes both ramps. Collapsing the panel keeps the simulation running.

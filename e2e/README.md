@@ -21,15 +21,15 @@ E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD=… npm test
 ```
 
 - Add `--workers=1` for the station. Several browsers that draw it in software at once are too slow.
-- The tests find out which fixture is installed. Those for the joint or the station skip themselves on
-  the other one, so a complete run needs both.
+- The tests find out which fixture is installed. Use the joint and then the two-facility
+  demo to cover all journeys, including switching facilities and generating power.
 - All integrated tests share one session, because the server limits sign-ins. It is stored in `.auth`,
   which must not be published. Traces and the HTML report are off, because they would contain the password. Run only one browser at a time against a deployment.
 
 ## Approved pictures
 
-`visual.sh` compares six views of the station with the pictures in `tests/visual/approved`. It needs
-Docker with host networking, `npm ci` in `e2e`, and a deployment with the standard station:
+`visual.sh` compares six Kőris views and ten Mátra views with the pictures in `tests/visual/approved`. It needs
+Docker with host networking, `npm ci` in `e2e`, and a deployment with the default demo.
 
 ```bash
 read -rs E2E_PASSWORD && export E2E_PASSWORD
@@ -52,7 +52,8 @@ The last command replaces the approved pictures. Look at every changed picture b
 display and a graphics card. With the variables from above:
 
 ```bash
-node benchmark.mjs station.json
+BENCH_FIXTURE=demo BENCH_PLANT=MNP-001 node benchmark.mjs matra.json
+BENCH_FIXTURE=demo BENCH_PLANT=KDH-001 node benchmark.mjs station.json
 ```
 
 Repeat it with a deployment of the stress facility. The report file is optional, and an existing one is

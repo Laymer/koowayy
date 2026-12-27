@@ -57,7 +57,13 @@ The panoramic overview for a generation site fits a 1.65 aspect ratio. A narrowe
 the camera back until the whole site fits. Once the user navigates or focuses an object, resizing
 preserves that camera until they press Home. Other facilities keep the square reference framing.
 
-Each assembly starts as a box. A chunk replaces the box when the assembly is in view and looks large
+The campus starts with real L2 parts for large structures and supports. The server
+groups smaller equipment at L3 and hardware at L4, so approaching one area adds
+detail without replacing whole buildings. The grid paths come from the manifest.
+`EnergyTrails` draws a line and moving points outside the picking index. Detaching
+turns the flow off. Closing the scene releases its materials and buffers.
+
+At Kőris, each assembly starts as a box. A chunk replaces the box when the assembly is in view and looks large
 enough: 120 CSS pixels for a system, 180 for an assembly inside it. Fasteners appear when they are
 larger than 8 pixels. The box stays until its replacement is complete, and it returns when the
 assembly becomes 20 % smaller than these sizes. The meaning of chunks is described in issue #22.

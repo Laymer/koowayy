@@ -75,10 +75,10 @@ The application must accomplish this without downloading the entire detailed pla
 
 | Decision | Agreed direction |
 |---|---|
-| Sample facility | District heating station |
+| Sample facilities | Kőris district heating station and Mátra nuclear power station |
 | Model completeness | All external and serviceable components |
 | Sealed equipment internals | Excluded from v1 |
-| Sample size | 10,000–25,000 physical part instances |
+| Sample size | 10,937 at Kőris and 181,524 at Mátra |
 | Performance fixture | 100,000 instances |
 | Catalogue | Authenticated, browsable and searchable |
 | Authentication | Local Spring Security accounts |
@@ -93,9 +93,8 @@ The application must accomplish this without downloading the entire detailed pla
 - The application targets desktop browsers with WebGL 2 support.
 - English is the initial interface language.
 - Engineering measurements use metric units.
-- The sample facility is fictional. Its dimensions and reliability values are illustrative.
-- The first release serves one facility, while the schema supports multiple facilities.
-- All authenticated viewers can access the sample facility.
+- Both sample facilities are fictional. Dimensions, energy output and reliability values are illustrative.
+- All authenticated viewers can access both facilities in the default deployment.
 - The application operates locally without external runtime services.
 - The backend owns plant structure, placement, catalogue properties, material assignments and geometry parameters.
 - The frontend owns generic rendering algorithms, interaction behaviour and presentation.
