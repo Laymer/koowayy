@@ -66,6 +66,39 @@ test('an expired session removes the facility from the page', async ({ page }) =
   await expect(page).not.toHaveURL(/\/login/);
 });
 
+test('opening a prepared scene checks that the account is still the same', async ({ page }) => {
+  const api = await MockApi.install(page, { signedIn: true });
+  const { plant, chunk } = api.catalogue;
+  await page.goto('/plants');
+  await expect
+    .poll(() => api.requests)
+    .toContain(`GET /plants/${plant.id}/scene/chunks/${chunk.chunk.id}`);
+  await page.waitForLoadState('networkidle');
+  api.requests.length = 0;
+  // Model signing into a different account in a second tab while reading the facility list.
+  api.on('GET /auth/me', (route) =>
+    route.fulfill({
+      json: { ...example('User'), id: 'a5f45d9c-9a8d-4cda-911d-abc1f453dfcb', username: 'other' },
+    }),
+  );
+  await page.getByRole('link', { name: /^Open facility / }).click();
+  await expect(page).toHaveURL(/\/login\?reason=expired/);
+  await expect(canvas(page)).toHaveCount(0);
+  expect(api.requests).toContain('GET /auth/me');
+  expect(api.requests.filter((request) => request.includes('/scene'))).toEqual([]);
+});
+
+test('an uppercase facility link accepts a canonical UUID from the server', async ({ page }) => {
+  const api = await MockApi.install(page, { signedIn: true });
+  const { plant } = api.catalogue;
+  const path = `/plants/${plant.id.toUpperCase()}`;
+  api.on(`GET ${path}`, (route) => route.fulfill({ json: plant }));
+  await page.goto(path);
+  await expect(partsShown(page)).toBeVisible();
+  await hoverFirstBolt(page, api);
+  await expect(tooltip(page)).toContainText('J-101-B01');
+});
+
 /** Leave a loaded joint on the catalogue page without triggering speculative card preparation. */
 async function pauseJoint(page: Page) {
   const api = await MockApi.install(page, { signedIn: true });
