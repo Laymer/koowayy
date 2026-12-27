@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { verifyMillionTiles } from './fixture.mjs';
+import { seedUuid, verifyMillionTiles } from './fixture.mjs';
 
 function checkScene(payload, plant) {
   assert.equal(payload.plantId, plant.id);
@@ -45,11 +45,34 @@ function trackIds(db) {
   return id => uuid.test(id) && insert.run(id).changes === 1;
 }
 
+// The valve template is identical in each tile. Keep only the 10,000 local
+// codes and validate each complete code against its own tile and UUID. With
+// distinct UUIDs and the exact per-tile count, every expected part occurs once.
+export function millionTilePartCodes() {
+  const line = ['V-BODY', 'V-WHEEL', 'V-IN-END', 'V-OUT-START'];
+  for (const side of ['IN', 'OUT']) {
+    line.push('V-' + side + '-S1', 'V-J-' + side + '-G');
+    for (const part of ['SADDLE', 'BEND', 'END', 'S1']) line.push(side + '-' + part);
+    for (let hole = 1; hole <= 8; hole++) {
+      for (const part of ['B', 'WU', 'WL', 'N']) line.push('V-J-' + side + '-' + part + hole);
+    }
+  }
+  const codes = new Set();
+  for (let bay = 1; bay <= 25; bay++) {
+    const prefix = 'BAY-' + String(bay).padStart(3, '0') + '-L';
+    for (let i = 1; i <= 5; i++) {
+      for (const part of line) codes.add(prefix + i + '-' + part);
+    }
+  }
+  return codes;
+}
+
 async function readScene(plant, request, fixture, remember) {
   const path = 'plants/' + plant.id + '/scene';
   const { data: manifest, sample } = await request(path);
   checkScene(manifest, plant);
   const tiles = fixture === 'stress-million' ? verifyMillionTiles(manifest.rootAssemblies) : null;
+  const tileCodes = tiles ? millionTilePartCodes() : null;
   if (tiles) {
     assert.equal(manifest.rootChunks.length, tiles.size, 'Expected one root chunk per tile');
     assert.deepEqual(new Set(manifest.rootChunks.map(c => c.assemblyId)), new Set(tiles.keys()));
@@ -81,6 +104,10 @@ async function readScene(plant, request, fixture, remember) {
       assert(Object.hasOwn(data.definitions, part.definitionId), 'Missing definition for ' + part.id);
       if (tile) {
         assert(part.instanceCode.startsWith(tile.code + '-'), 'Wrong tile for ' + part.id);
+        assert(tileCodes.has(part.instanceCode.slice(tile.code.length + 1)),
+          'Unexpected part code ' + part.instanceCode);
+        assert.equal(part.id.toLowerCase(), seedUuid('instance', part.instanceCode),
+          'Unexpected instance ID for ' + part.instanceCode);
         if (data.definitions[part.definitionId].code === 'PW-W-17') tile.washers++;
       }
     }

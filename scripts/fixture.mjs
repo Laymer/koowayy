@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { hash } from 'node:crypto';
 
 const identities = new Map([
   ['joint', { marker: 'DN100 joint fixture', count: 35 }],
@@ -37,6 +38,16 @@ export function navigationWashers(fixture) {
   return count;
 }
 
+// Match SeedIds.id and Station.Part/Assembly.uuid in the Java fixture. These
+// are version 3 name-based UUIDs computed from the exact UTF-8 seed string.
+export function seedUuid(kind, code) {
+  const bytes = hash('md5', 'koowayy/' + kind + '/KDH-001/' + code, 'buffer');
+  bytes[6] = (bytes[6] & 0x0f) | 0x30;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString('hex');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
+
 export function verifyMillionTiles(roots) {
   assert.equal(roots.length, 100, 'Expected 100 tile assemblies');
   const expected = new Set(Array.from({ length: 100 }, (_, i) =>
@@ -44,7 +55,7 @@ export function verifyMillionTiles(roots) {
   const tiles = new Map();
   for (const { id, code, descendantPartCount } of roots) {
     assert(expected.delete(code), 'Unexpected or repeated tile code ' + code);
-    assert(id && !tiles.has(id), 'Missing or repeated tile assembly ID ' + id);
+    assert.equal(id, seedUuid('assembly', code), 'Unexpected tile assembly ID for ' + code);
     assert.equal(descendantPartCount, 10000, 'Wrong inventory for ' + code);
     tiles.set(id, { code, chunks: 0, parts: 0, washers: 0 });
   }

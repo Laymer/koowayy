@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  identifyFixture, navigationWashers, verifyBrowserBenchmark, verifyFixture, verifyMillionTiles,
+  identifyFixture, navigationWashers, seedUuid, verifyBrowserBenchmark, verifyFixture, verifyMillionTiles,
 } from './fixture.mjs';
 
 const station = {
@@ -50,11 +50,14 @@ test('the million-part deployment requires its own seed marker and inventory', (
 });
 
 test('one distinct assembly is required for every 10,000-part tile', () => {
-  const roots = Array.from({ length: 100 }, (_, i) =>
-    ({ id: 'id' + i, code: 'TILE-' + String(i + 1).padStart(3, '0'), descendantPartCount: 10000 }));
+  const roots = Array.from({ length: 100 }, (_, i) => {
+    const code = 'TILE-' + String(i + 1).padStart(3, '0');
+    return { id: seedUuid('assembly', code), code, descendantPartCount: 10000 };
+  });
+  assert.equal(roots[0].id, 'd0e1ee0d-53c1-3db3-bc75-747e3b919db3');
   assert.equal(verifyMillionTiles(roots.toReversed()).size, 100);
   assert.throws(() => verifyMillionTiles(roots.slice(1)), /100 tile/);
-  for (const change of [{ id: 'id1' }, { code: 'TILE-002' }, { code: 'TILE-101' },
+  for (const change of [{ id: roots[1].id }, { code: 'TILE-002' }, { code: 'TILE-101' },
     { descendantPartCount: 9999 }]) {
     assert.throws(() => verifyMillionTiles([{ ...roots[0], ...change }, ...roots.slice(1)]));
   }
