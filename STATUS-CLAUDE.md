@@ -1,7 +1,7 @@
 # Status of Claude Code · 26 December 2026
 
-The work on performance is paused. All code is on GitHub and none of my programs is running. The work of
-Codex is described in [STATUS.md](STATUS.md).
+This is the 26 December snapshot. The [27 December assignment](CLAUDE.md)
+controls what to resume. Codex owns all tasks that had not started by the handoff.
 
 ## State
 
@@ -10,8 +10,8 @@ Codex is described in [STATUS.md](STATUS.md).
 | Opening a facility           | [PR #55](https://github.com/Laymer/koowayy/pull/55)                                                                | Merged                                   |
 | Server, program files, start | [PR #57](https://github.com/Laymer/koowayy/pull/57)                                                                | Complete, waits for the review by Codex  |
 | Drawing (P11-F03)            | Branch [`claude/P11-F03-combined-drawing`](https://github.com/Laymer/koowayy/tree/claude/P11-F03-combined-drawing) | First version works, not finished        |
-| Loading with fewer requests  | –                                                                                                                  | Not started                              |
-| Final measurements and proof | [Performance results](frontend/docs/performance.md)                                                                | Only the opening of a facility is proven |
+| Loading with fewer requests  | –                                                                                                                  | Transferred to Codex                     |
+| Final measurements and proof | [Performance results](frontend/docs/performance.md)                                                                | Codex handles remaining qualification    |
 
 The only failed check of PR #57 was a browser test of the camera, which also failed on `main`. The test
 depended on the speed of the computer and is corrected together with this report. PR #57 needs the newest
@@ -42,14 +42,10 @@ depended on the speed of the computer and is corrected together with this report
 ## Paste this into Claude Code to resume
 
 ```text
-Resume your Koowayy work as Claude Code from STATUS-CLAUDE.md. Read CLAUDE.md, CONTRIBUTING.md and sections 14, 19 and 23 of FULL_IMPLEMENTATION_PLAN.md. Fetch origin and check the worktrees, open PRs, CI and Docker before you change anything. Preserve local changes and leave the work of Codex alone.
-
-The goal is unchanged: implement the biggest possible performance upgrades at all levels, prove with measurements that the ceiling is reached, and justify each upgrade.
-
-1. PR #57: merge the newest main into it, handle the review by Codex, and merge it when the checks are green.
-2. Branch claude/P11-F03-combined-drawing: finish the open points in STATUS-CLAUDE.md, run all checks, open a PR and merge it.
-3. Loading: fewer requests when a facility opens, for example several chunks in one answer. A new API operation needs a contract review.
-4. Measure everything again with the final versions, complete frontend/docs/performance.md, and tell me the factor and the limit of every level in plain language.
-
-Your notes, measuring scripts and results are in ../koowayy-claude-shutdown-20261226, start with its README.md. You may merge your own PRs without asking me. Continue with the next step without stopping. Keep the project and the impeller unlicensed, and do not tag or publish a release.
+Read CLAUDE.md, STATUS.md, STATUS-CLAUDE.md and CONTRIBUTING.md. Check GitHub
+and the worktrees. Continue only your already-started work on PR #57 and
+claude/P11-F03-combined-drawing. Verify each change, including rendering
+quality and cleanup. Leave all work that was unstarted at the 27 December
+handoff to Codex, including request batching and project-wide qualification.
+Stop after the existing tasks. Do not tag or publish a release.
 ```
