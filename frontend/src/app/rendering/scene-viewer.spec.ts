@@ -9,6 +9,7 @@ import {
 } from 'three';
 import { SceneChunk, SceneManifest } from '../core/contracts/api';
 import { GraphicsBackend, ViewerEngine } from './engine/viewer-engine';
+import type { ModelSource } from './geometry/model-geometry-provider';
 import { BoxMesh } from './scene/box-mesh';
 import { CombinedMesh, SurfaceMesh } from './scene/combined-mesh';
 import { SceneHit, SceneView } from './scene/scene-view';
@@ -75,7 +76,13 @@ const marks = (viewer: SceneViewer) =>
     children.filter((child) => !(child instanceof CombinedMesh || child instanceof BoxMesh)),
   );
 
-function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => SceneChunk }> = {}) {
+function setup(
+  source: Partial<{
+    manifest: () => SceneManifest;
+    chunk: () => SceneChunk;
+    model: ModelSource;
+  }> = {},
+) {
   let frame: FrameRequestCallback | null = null;
   vi.stubGlobal('ResizeObserver', FakeResizeObserver);
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
@@ -98,7 +105,7 @@ function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => Sce
     {
       source: {
         manifest: () => Promise.resolve().then(manifest),
-        model: () => Promise.reject(new Error('This scene has no models')),
+        model: source.model ?? (() => Promise.reject(new Error('This scene has no models'))),
         chunk: () => Promise.resolve().then(chunk),
       },
       backgroundColor: '#1b2024',
@@ -179,6 +186,46 @@ const hitId = (hit: SceneHit | null | undefined) => hit?.id;
 describe('SceneViewer', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('cancels the old model on reload and ignores its late bytes without reporting a failure', async () => {
+    const chunk = structuredClone(jointChunk(PLANT));
+    const washer = Object.values(chunk.definitions).find(({ code }) => code === 'WA-M16');
+    if (!washer) throw new Error('No washer');
+    washer.geometry = { type: 'MODEL_FILE', url: '/api/v1/models/impeller' };
+    let finish: () => void = () => undefined;
+    const download = vi.fn<ModelSource>(
+      () =>
+        new Promise((resolve) => {
+          finish = () => {
+            resolve(new ArrayBuffer(16));
+          };
+        }),
+    );
+    const read = vi.fn(() => jointChunk(PLANT)).mockReturnValueOnce(chunk);
+    const { viewer, statuses } = setup({ chunk: read, model: download });
+    const report = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const old = viewer.load();
+      await vi.waitFor(() => {
+        expect(download).toHaveBeenCalledOnce();
+      });
+      const request = download.mock.calls[0]?.[1];
+      expect(request?.aborted).toBe(false);
+      const current = viewer.load();
+      expect(request?.aborted).toBe(true);
+      await Promise.all([old, current]);
+      const settled = statuses.length;
+      finish();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(statuses).toHaveLength(settled);
+      expect(statuses.at(-1)).toMatchObject({ phase: 'ready', failedParts: 0 });
+      expect(report).not.toHaveBeenCalled();
+    } finally {
+      report.mockRestore();
+      viewer.destroy();
+    }
+    expect(viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
   });
 
   it('activates the auxiliary lines only for reserve dispatch and releases them on exit', async () => {

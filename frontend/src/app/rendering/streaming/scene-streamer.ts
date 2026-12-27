@@ -232,7 +232,7 @@ export class SceneStreamer {
       }
 
       // Geometry resolution can outlive the camera position or even the entire scene.
-      const view = await ChunkView.create(chunk, this.options.resources);
+      const view = await ChunkView.create(chunk, this.options.resources, signal);
       if (signal.aborted) {
         view.dispose();
         return;

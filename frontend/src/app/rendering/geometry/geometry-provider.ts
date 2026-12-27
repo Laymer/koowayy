@@ -30,5 +30,9 @@ export interface ResolvedGeometry {
 
 export interface GeometryProvider {
   supports(descriptor: GeometryDescriptor): boolean;
-  resolve(descriptor: GeometryDescriptor, level: DetailLevel): Promise<ResolvedGeometry>;
+  resolve(
+    descriptor: GeometryDescriptor,
+    level: DetailLevel,
+    signal?: AbortSignal,
+  ): Promise<ResolvedGeometry>;
 }

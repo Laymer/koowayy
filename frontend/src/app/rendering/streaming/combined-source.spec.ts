@@ -78,7 +78,7 @@ function fromCity(assembly: SceneAssembly) {
 
 describe('one scene for Mátra and Harbor City', () => {
   it('places both cameras, proxies and assemblies in metres and leaves feeder data local', async () => {
-    const { source, main, harbor, station, city, open } = setup();
+    const { source, main, harbor, station, city, open, signal } = setup();
     const before = structuredClone([station, city]);
     const combined = await open();
     const request = first(main.manifest.mock.calls)[0];
@@ -118,8 +118,8 @@ describe('one scene for Mátra and Harbor City', () => {
     expect(intake.worldMatrix.slice(12)).toEqual([1651, 1, -199, 1]);
     expect(intake.properties).toEqual(first(city.rootAssemblies).properties);
     expect([station, city]).toEqual(before);
-    expect(await source.model('/models/impeller')).toHaveProperty('byteLength', 16);
-    expect(main.model).toHaveBeenCalledWith('/models/impeller');
+    expect(await source.model('/models/impeller', signal)).toHaveProperty('byteLength', 16);
+    expect(main.model).toHaveBeenCalledWith('/models/impeller', signal);
   });
 
   it('routes equal keys and all descendants with the owning revision and keeps picks attributable', async () => {
