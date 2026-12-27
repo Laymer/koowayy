@@ -49,6 +49,10 @@
   </button>
 </div>
 
+@for (configuration of generation(); track configuration) {
+  <kw-energy-flow [generation]="configuration" (fractionChange)="viewer()?.setEnergyFlow($event)" />
+}
+
 @if (contextLost()) {
   <p class="message" role="alert">
     The browser stopped the 3D view. It continues when the graphics device is available again.

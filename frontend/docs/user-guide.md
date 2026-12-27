@@ -30,6 +30,16 @@ Each card shows how many assemblies and parts a facility has. **Open facility** 
 Assemblies that are far away are drawn as boxes. Their parts appear when you come closer. The number
 at the bottom left tells how many parts are drawn.
 
+## Follow simulated electricity generation
+
+Open **Mátra Nuclear Power Station** and use the switch in **Energy flow**. The ten fictional
+units each supply up to 2 GW. Follow the moving markers from the generators to the grid or read
+the diagram in the panel. Reduced motion keeps the paths still.
+
+**Net output** takes four seconds to reach 20 GW from zero. Switching off brings it back to zero.
+**Session energy** in GWh includes both ramps. Collapsing the panel keeps the simulation running.
+Leaving the explorer resets it. All controls run locally and represent an illustrative animation.
+
 ## Find an assembly
 
 The list on the left contains the systems and their assemblies. The arrow opens a level, a click on
