@@ -50,6 +50,7 @@ export async function openDeployment(page: Page, fixture: FixtureName, { require
   expect(parts).toBe(plant.partCount);
   return {
     plant,
+    fixture: actual,
     api,
     manifest,
     parts,
