@@ -565,12 +565,78 @@ describe('SceneViewer', () => {
     viewer.destroy();
   });
 
+  it('culls only the shadow of an offscreen L2 chunk and restores it before drawing', async () => {
+    const data = jointChunk(PLANT);
+    const root = { ...data.chunk, level: 'L2' as const };
+    const { viewer, chunk, send, draw, hovered, camera } = setup({
+      manifest: () => ({ ...jointManifest(PLANT), rootChunks: [root] }),
+      chunk: () => ({ ...data, chunk: root }),
+    });
+    const { engine, view, streamer } = internals(viewer);
+    await viewer.load();
+    const [joint] = streamer.loadedChunks;
+    if (!joint) throw new Error('Missing joint');
+    const pan = (offset: number) => {
+      camera.position.x += offset;
+      engine.rig.controls.target.x += offset;
+      engine.requestRender();
+      draw();
+    };
+    // The first map is still pending. Pan away while the joint stays large enough to keep.
+    pan(1.4);
+    expect(joint.object.castShadow).toBe(false);
+    expect(joint.object.visible).toBe(true);
+    expect(view.partCount).toBe(35);
+    const { shadowMap } = (engine as unknown as { renderer: WebGLRenderer }).renderer;
+    shadowMap.needsUpdate = false; // The fake renderer does not clear this after drawing.
+    pan(-1.4);
+    expect(shadowMap.needsUpdate).toBe(true);
+    expect(joint.object.castShadow).toBe(true);
+    send('pointermove', boltHead(0));
+    expect(hovered()?.id).toBe(BOLT_IDS[0]);
+    expect(chunk).toHaveBeenCalledOnce();
+    pan(1.4);
+    expect(joint.object.castShadow).toBe(false);
+    viewer.destroy();
+    expect(view.shadowCasters.size).toBe(0);
+    expect(joint.object.castShadow).toBe(true);
+    expect(viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
+  });
+
+  it('draws additive fasteners without refreshing shadows or losing their hover targets', async () => {
+    const data = jointChunk(PLANT);
+    const root = { ...data.chunk, level: 'L2' as const, instanceCount: 0, geometricErrorM: 0.07 };
+    const detail = { ...data.chunk, id: 'fasteners' };
+    let first = true;
+    const { viewer, send, hovered, statuses } = setup({
+      manifest: () => ({ ...jointManifest(PLANT), rootChunks: [root] }),
+      chunk: () => {
+        if (!first) return { ...data, chunk: detail };
+        first = false;
+        return { ...data, chunk: root, instances: [], children: [detail] };
+      },
+    });
+    const { engine } = internals(viewer);
+    const changed = vi.spyOn(engine, 'contentChanged');
+    await viewer.load();
+    // Initial lighting and replacement of the root box each need a shadow pass.
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(statuses.at(-1)).toMatchObject({ phase: 'ready', loadedParts: 35 });
+    send('pointermove', boltHead(0));
+    expect(hovered()?.id).toBe(BOLT_IDS[0]);
+    viewer.destroy();
+    expect(viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
+  });
+
   it('starts again when the scene revision changed', async () => {
     let revision = 1;
     const { viewer, statuses, manifest } = setup({
       manifest: () => jointManifest(PLANT, revision),
       chunk: () => {
-        if (revision++ === 1) throw new StaleSceneError();
+        if (revision === 1) {
+          revision++;
+          throw new StaleSceneError();
+        }
         return jointChunk(PLANT, revision);
       },
     });
@@ -710,38 +776,44 @@ describe('SceneViewer', () => {
     viewer.destroy();
   });
 
-  it('loads a kept scene again only if it has changed', async () => {
+  it('rejects a late speculative manifest older than the protected plant read', async () => {
     let revision = 1;
-    let offline = false;
-    const { viewer, chunk, statuses } = setup({
-      manifest: () => {
-        if (offline) throw new Error('offline');
-        return jointManifest(PLANT, revision);
-      },
-      chunk: () => jointChunk(PLANT, revision),
+    const { viewer, container, manifest, chunk } = setup({
+      manifest: () => jointManifest(PLANT, revision++),
+      chunk: () => jointChunk(PLANT, 2),
     });
-    await viewer.load();
-    await viewer.refresh();
-    expect(chunk).toHaveBeenCalledTimes(1);
-    revision = 2;
-    await viewer.refresh();
-    expect(chunk).toHaveBeenCalledTimes(2);
-    // What is already here stays usable.
-    offline = true;
-    await viewer.refresh();
-    expect(statuses.at(-1)).toMatchObject({ phase: 'ready', loadedParts: 35 });
+    const waiting = viewer.load();
+    viewer.attach(container, 2);
+    expect(viewer.canPause).toBe(false);
+    await waiting;
+    expect(viewer.sceneRevision).toBe(2);
+    expect(manifest).toHaveBeenCalledTimes(2);
+    expect(chunk).toHaveBeenCalledOnce();
     viewer.destroy();
   });
 
-  it('loads nothing any more when it is destroyed while it looks for changes', async () => {
-    let revision = 1;
-    const { viewer, chunk } = setup({ manifest: () => jointManifest(PLANT, revision) });
+  it('keeps only a healthy context for a later visit', async () => {
+    const { viewer, container } = setup();
     await viewer.load();
-    revision = 2;
-    const refreshed = viewer.refresh();
-    viewer.destroy(); // The answer has not arrived yet.
-    await refreshed;
-    expect(chunk).toHaveBeenCalledTimes(1);
+    expect(viewer.canPause).toBe(true);
+    container
+      .querySelector('canvas')
+      ?.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+    expect(viewer.canPause).toBe(false);
+    viewer.destroy();
+  });
+
+  it('keeps the manifest revision available until the resident scene is destroyed', async () => {
+    const { viewer } = setup({
+      manifest: () => jointManifest(PLANT, 7),
+      chunk: () => jointChunk(PLANT, 7),
+    });
+    expect(viewer.sceneRevision).toBeNull();
+    await viewer.load();
+    viewer.detach();
+    expect(viewer.sceneRevision).toBe(7);
+    viewer.destroy();
+    expect(viewer.sceneRevision).toBeNull();
     expect(viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
   });
 

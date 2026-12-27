@@ -1,0 +1,13 @@
+KDH-001, 10937 parts
+┌─────────────────────────────┬────────────┬─────────────────┬─────────────────┬───────────────┬───────────────────────────────────────┐
+│ (index)                     │ now        │ needed for 100x │ lowest possible │ most possible │ limited by                            │
+├─────────────────────────────┼────────────┼─────────────────┼─────────────────┼───────────────┼───────────────────────────────────────┤
+│ Frame while turning         │ '16.9 ms'  │ '0.169 ms'      │ '16.5 ms'       │ '1.0x'        │ 'refresh rate of the display'         │
+│ Frame without display limit │ '0.691 ms' │ '0.007 ms'      │ '0.311 ms'      │ '2.2x'        │ 'browser, for an empty picture'       │
+│ Pointing until the tooltip  │ '8.2 ms'   │ '0.082 ms'      │ '8.2 ms'        │ '1.0x'        │ 'wait for the next frame'             │
+│ Open from the list          │ '303.3 ms' │ '3.0 ms'        │ '8.2 ms'        │ '36.8x'       │ 'wait for the next frame'             │
+│ Open again                  │ '34.9 ms'  │ '0.349 ms'      │ '8.2 ms'        │ '4.2x'        │ 'wait for the next frame'             │
+│ Open by address             │ '424.4 ms' │ '4.2 ms'        │ '205.8 ms'      │ '2.1x'        │ 'one request, 3D context and shaders' │
+│ Largest scene request       │ '4.7 ms'   │ '0.047 ms'      │ '1.6 ms'        │ '2.9x'        │ 'smallest possible request'           │
+└─────────────────────────────┴────────────┴─────────────────┴─────────────────┴───────────────┴───────────────────────────────────────┘
+Of a frame, the page works 0.600 ms and the graphics card 0.000 ms. Without display limit: 1446 frames per second, 3220 for an empty picture.

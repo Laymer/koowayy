@@ -33,10 +33,17 @@ page:
 - The list prepares the first facility when no viewer is ready. Returning to the list keeps the
   previous facility ready until the pointer or keyboard reaches another card's Open button. An
   address such as `/plants/{id}` prepares its facility while Angular starts.
-- A closed facility stays ready for five minutes. When it opens again, the viewer compares the scene
-  revision and loads the scene again only if it has changed.
-- Only one facility is kept. It is released when the session ends, when another one is opened or
-  prepared, and when the graphics context is lost. A guest gets a graphics context but no data.
+- Only one closed facility stays ready, for at most five minutes. Its canvas stays detached and draws
+  no frames. Leaving before loading finishes discards the viewer and cancels outstanding chunk requests.
+- Reopening or using a scene prepared by a facility card waits for the protected plant response and a
+  fresh `/auth/me` check in parallel. Initial deep links share the route guard's identity check. The server
+  must confirm the same user and plant before the page can read or display a cached scene. A changed
+  revision starts a new viewer. A failed check discards the old one.
+- Ending the session, switching facilities or losing the cached graphics context releases the viewer.
+  The cache also listens for page hide, freeze and memory pressure events. Browser support for these
+  signals varies, so the five-minute deadline also applies when timers run late.
+- A guest can prepare shaders without scene data. The first visit uses the protected plant response
+  to reject stale preparation, including a manifest that arrives late.
 
 The engine draws without a page as well. It assumes the size that the 3D view will have. Changing the
 size afterwards costs about 10 ms, so the page reserves the space of texts that appear later.
@@ -68,9 +75,14 @@ enough: 120 CSS pixels for a system, 180 for an assembly inside it. Fasteners ap
 larger than 8 pixels. The box stays until its replacement is complete, and it returns when the
 assembly becomes 20 % smaller than these sizes. The meaning of chunks is described in issue #22.
 
-At most four requests run at the same time, the largest and most central assemblies first. Requests
-stop when the camera turns away. Parts that are not needed stay in memory up to 25,000 parts. Above
-that, those that were unused for the longest time are removed.
+Four slots cover chunk requests and geometry preparation. Each free slot takes the next chunk
+from the largest and most central assemblies in the current view. A camera change replaces the
+queue and cancels obsolete requests. Chunks for a single box appear together, in manifest order.
+A failed or cancelled group releases its prepared geometry and leaves the box in place. The viewer
+checks the plant, chunk ID and revision before creating geometry.
+
+Unused parts stay in memory up to 25,000 parts. Above that, the viewer removes the parts that have
+been unused for the longest time.
 
 ## Power grid, data centre and city
 
@@ -112,8 +124,11 @@ geometry. Their GPU buffers are included in diagnostics.
   It is always sharp when the camera stops.
 - **Fasteners:** threads and other small details are drawn only while at least one part of a batch is
   60 pixels large. Other batches use a simpler geometry with about 30 times fewer triangles per bolt.
-- **Shadows:** parts of level L4 cast none, because they would double the triangles of every shadow
-  update without a visible difference.
+- **Shadows:** level L4 fasteners receive shadows and cast none. Adding or removing only those
+  details reuses the shadow map. A change to a caster, a proxy box or a root group still updates it.
+  An L2 chunk skips the shadow pass only when its shadow cannot reach the view. The check follows
+  the light direction down to the bottom of the facility and allows for filtering and normal bias.
+  Camera motion alone refreshes the map only when a previously omitted shadow can enter the view.
 - **No workers:** the 182 generated shapes of the station take 61 ms together and at most 8 ms each, so
   creating them does not interrupt the camera.
 

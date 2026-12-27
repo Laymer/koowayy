@@ -142,6 +142,36 @@ describe('ViewerEngine', () => {
     engine.destroy();
   });
 
+  it('keeps the panoramic overview transition when only the drawing resolution changes', () => {
+    const { engine, renderer, runFrames, resizeTo } = setup();
+    runFrames();
+    const { rig } = engine;
+    rig.setRecommendedView(
+      { position: { x: 0, y: 0, z: 10 }, target: { x: 0, y: 0, z: 0 }, verticalFovDegrees: 45 },
+      1.65,
+    );
+    // A slow drag lowered the resolution for the next movement.
+    const drag = vi.spyOn(rig, 'update').mockImplementation(engine.requestRender);
+    engine.requestRender();
+    runFrames(12, 50);
+    drag.mockRestore();
+    runFrames();
+
+    const start = rig.camera.position.clone();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+    rig.showOverview(true);
+    now.mockReturnValue(225);
+    runFrames(1);
+    now.mockRestore();
+    expect(renderer.setDrawingBufferSize).toHaveBeenLastCalledWith(800, 600, 0.8);
+    // The camera is still halfway home when the renderer draws the prepared shadows.
+    expect(rig.camera.position.x).toBeCloseTo(start.x / 2);
+
+    resizeTo(1200, 600);
+    expect(rig.camera.position.distanceTo(new Vector3(0, 0, 10))).toBeLessThan(1e-6);
+    engine.destroy();
+  });
+
   it('draws before there is a container, which then shows the picture at once', () => {
     const { engine, canvas, container, renderer, runFrames } = setup({ width: 800, height: 600 });
     expect([canvas.width, canvas.height]).toEqual([800, 600]);
@@ -160,8 +190,13 @@ describe('ViewerEngine', () => {
   });
 
   it('keeps everything while it is taken out of the page', () => {
-    const { engine, canvas, container, renderer, resizeTo } = setup();
+    const { engine, canvas, container, renderer, resizeTo, pendingFrames, runFrames } = setup();
+    engine.requestRender();
+    expect(pendingFrames()).toBe(1);
     engine.detach();
+    engine.requestRender();
+    expect(runFrames()).toBe(0);
+    renderer.render.mockClear();
     expect(container.childElementCount).toBe(0);
     expect(observers.at(-1)?.disconnect).toHaveBeenCalled();
     resizeTo(1000, 500);
@@ -170,6 +205,7 @@ describe('ViewerEngine', () => {
 
     engine.attach(container);
     expect(canvas.parentElement).toBe(container);
+    expect(renderer.render).toHaveBeenCalledOnce();
     expect(renderer.setDrawingBufferSize).toHaveBeenLastCalledWith(1000, 500, 1);
     engine.destroy();
   });
@@ -201,6 +237,15 @@ describe('ViewerEngine', () => {
     expect(createEnvironment).toHaveBeenCalledTimes(2);
     expect(pendingFrames()).toBe(1);
     engine.destroy();
+  });
+
+  it('does not lose an already lost context again during disposal', () => {
+    const { engine, canvas, renderer, environmentDispose } = setup();
+    canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+    engine.destroy();
+    expect(renderer.dispose).toHaveBeenCalledTimes(1);
+    expect(renderer.forceContextLoss).not.toHaveBeenCalled();
+    expect(environmentDispose).toHaveBeenCalledOnce();
   });
 
   it('releases everything once when destroyed', () => {
