@@ -79,7 +79,10 @@ export class SceneStreamer {
   /** Root assemblies without a chunk. Their parts are in the chunks of other root assemblies. */
   private shared: readonly string[] = [];
   private updates = 0;
-  private waiting = false;
+  private visibility: Visibility | null = null;
+  private readonly missing = new Map<ChunkGroup, number>();
+  private readonly finished = new Set<ChunkGroup>();
+  private parts = 0;
   private shadowChange = false;
   private failure: Error | null = null;
 
@@ -87,7 +90,7 @@ export class SceneStreamer {
 
   /** True while something that the current view needs is missing. */
   get busy(): boolean {
-    return this.waiting;
+    return this.missing.size > 0;
   }
 
   /** Whether the last update added or removed a possible shadow caster. */
@@ -101,9 +104,7 @@ export class SceneStreamer {
   }
 
   get loadedParts(): number {
-    return this.groups()
-      .filter(({ state }) => state === 'loaded')
-      .reduce((sum, { parts }) => sum + parts, 0);
+    return this.parts;
   }
 
   /** Everything in memory, whether or not it is shown. */
@@ -137,11 +138,12 @@ export class SceneStreamer {
     }
     this.layer = null;
     this.failure = null;
-    this.waiting = false;
+    this.visibility = null;
   }
 
   /** Allows failed groups to be requested again by the next update. */
   retry(): void {
+    this.visibility = null;
     this.failure = null;
     for (const group of this.groups()) {
       if (group.state === 'failed') group.state = 'idle';
@@ -150,10 +152,21 @@ export class SceneStreamer {
 
   /** Adapts the scene to the camera. Returns whether the visible objects changed. */
   update(camera: PerspectiveCamera, viewportHeight: number): boolean {
-    this.updates++;
     this.shadowChange = false;
-    const visibility = new Visibility(camera, viewportHeight);
-    let missing: { group: ChunkGroup; priority: number }[] = [];
+    const previous = this.visibility;
+    const visibility = previous?.matches(camera, viewportHeight)
+      ? previous
+      : new Visibility(camera, viewportHeight);
+    const moved = previous !== visibility;
+    if (moved) {
+      this.visibility = visibility;
+      this.updates++;
+      this.missing.clear();
+    } else if (this.finished.size === 0) {
+      return false;
+    }
+    const screenSize = (sizeM: number, bounds: Box3) => visibility.projectedDetail(sizeM, bounds);
+    let schedule = moved;
     let changed = false;
 
     const visit = (group: ChunkGroup): void => {
@@ -173,14 +186,18 @@ export class SceneStreamer {
         group.lastNeeded = this.updates;
         if (group.state === 'loaded' && !group.active) {
           this.activate(group);
+          if (!moved) this.options.view.updateDetail(screenSize, group.views);
           changed = true;
         } else if (group.state === 'idle' || group.state === 'loading') {
           // Compare both kinds of groups by how far they exceed the size that they need.
           const priority =
             (size / required) * (1 - 0.5 * visibility.distanceFromCenter(group.bounds));
-          missing.push({ group, priority });
+          this.missing.set(group, priority);
+          schedule = true;
         }
       } else {
+        // A request can finish just outside the view in the cancellation margin.
+        if (group.lastNeeded === this.updates) group.lastNeeded--;
         if (group.state === 'loading') this.cancel(group);
         if (group.active && !large) {
           this.deactivate(group);
@@ -189,24 +206,29 @@ export class SceneStreamer {
       }
       if (group.active) group.children.forEach(visit);
     };
-    this.roots.forEach(visit);
-    // A child inside the cancellation margin may have lost its offscreen parent.
-    // Drop the detached subtree before counting or scheduling the remaining work.
+    // Newly loaded subtrees have no effect on other groups' visibility or priorities.
+    if (moved) this.roots.forEach(visit);
+    else this.finished.forEach(visit);
+    this.finished.clear();
     const evicted = this.evict();
-    if (evicted) missing = missing.filter(({ group }) => group.lastNeeded === this.updates);
-    const complete = this.roots.length > 0 && this.roots.every(({ active }) => active);
-    for (const assemblyId of this.shared) this.layer?.setVisible(assemblyId, !complete);
+    if (this.shared.length > 0) {
+      const complete = this.roots.length > 0 && this.roots.every(({ active }) => active);
+      for (const assemblyId of this.shared) this.layer?.setVisible(assemblyId, !complete);
+    }
 
-    missing.sort((a, b) => b.priority - a.priority);
-    this.waiting = missing.length > 0;
-    this.requests.replace(this.tasks(missing));
-    this.options.view.updateDetail((sizeM, bounds) => visibility.projectedDetail(sizeM, bounds));
+    if (schedule) {
+      const ordered = [...this.missing].sort((a, b) => b[1] - a[1]);
+      this.requests.replace(this.tasks(ordered));
+    }
+    if (moved) this.options.view.updateDetail(screenSize);
     return evicted || changed;
   }
 
   /** A camera update replaces this iterator. Each group retains its own position. */
-  private *tasks(missing: { group: ChunkGroup }[]): Generator<() => Promise<void>> {
-    for (const { group } of missing) {
+  private *tasks(missing: [ChunkGroup, number][]): Generator<() => Promise<void>> {
+    for (const [group] of missing) {
+      // Evicting a parent can also detach a queued child inside the cancellation margin.
+      if (!this.missing.has(group)) continue;
       const request = (group.request ??= new ChunkRequest(group.chunks.entries()));
       group.state = 'loading';
       for (const [index, { id }] of request.remaining) {
@@ -244,6 +266,8 @@ export class SceneStreamer {
       );
       group.views = request.views;
       group.state = 'loaded';
+      this.parts += group.parts;
+      this.finished.add(group);
       group.request = null;
     } catch (error) {
       // Cancellation may already have been followed by a fresh request for this same group.
@@ -252,6 +276,7 @@ export class SceneStreamer {
       group.state = 'failed';
       if (error instanceof StaleSceneError || !this.failure) this.failure = toError(error);
     }
+    this.missing.delete(group);
     this.options.onProgress();
   }
 
@@ -298,6 +323,9 @@ export class SceneStreamer {
 
   /** Releases everything below and including the group. */
   private unload(group: ChunkGroup): void {
+    this.missing.delete(group);
+    this.finished.delete(group);
+    if (group.state === 'loaded') this.parts -= group.parts;
     if (group.active) this.deactivate(group);
     if (group.state === 'loading') this.cancel(group);
     group.children.forEach((child) => {
@@ -314,18 +342,13 @@ export class SceneStreamer {
 
   /** Removes the groups that were not needed for the longest time, the most detailed first. */
   private evict(): boolean {
-    let excess = this.loadedParts - this.options.maxLoadedParts;
-    if (excess <= 0) return false;
+    if (this.parts <= this.options.maxLoadedParts) return false;
     let changed = false;
     const candidates = this.groups()
       .filter(({ state, lastNeeded }) => state === 'loaded' && lastNeeded < this.updates)
       .sort((a, b) => a.lastNeeded - b.lastNeeded || b.depth - a.depth);
     for (const group of candidates) {
-      if (excess <= 0) break;
-      const parts = descendants(group)
-        .filter(({ state }) => state === 'loaded')
-        .reduce((sum, loaded) => sum + loaded.parts, 0);
-      excess -= parts;
+      if (this.parts <= this.options.maxLoadedParts) break;
       changed ||= group.active;
       this.unload(group);
     }
