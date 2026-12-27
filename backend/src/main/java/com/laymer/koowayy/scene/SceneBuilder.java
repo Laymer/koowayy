@@ -220,8 +220,23 @@ public final class SceneBuilder {
     var partition =
         new ScenePartition(
             plant, revision, assemblies, parents, definitions, parts, materials, boxes);
-    var manifest = partition.manifest(roots, bounds, frame(bounds));
+    var manifest =
+        partition.manifest(
+            roots,
+            bounds,
+            roots.stream().anyMatch(a -> a.properties().has("energyFlow"))
+                ? panorama(bounds)
+                : frame(bounds));
     new SceneStore(jdbc, json).publish(manifest, partition.chunks(), assemblies, boxes);
+  }
+
+  private static Camera panorama(Bounds bounds) {
+    var a = bounds.min();
+    var b = bounds.max();
+    double x = (a.x() + b.x()) / 2, z = (a.z() + b.z()) / 2;
+    double span = b.x() - a.x();
+    return new Camera(
+        new Point(x + span * .07, span * .52, z + span * .52), new Point(x, 8, z), 55);
   }
 
   private static Camera frame(Bounds bounds) {
