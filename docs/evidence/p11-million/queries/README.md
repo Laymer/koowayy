@@ -41,7 +41,8 @@ installation. Run these statements after timing navigation.
 
 ```sh
 project=bench-million
-for query in docs/evidence/p11-million/queries/*.sql
+dir=docs/evidence/p11-million/queries
+for query in "$dir/scoped.sql" "$dir/runtime.sql"
 do
   docker compose -p "$project" exec -T postgres \
     psql -X -U postgres -d koowayy -v ON_ERROR_STOP=1 -qAt < "$query"

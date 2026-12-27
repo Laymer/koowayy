@@ -85,7 +85,8 @@ against a stable revision.
 
 ## Measure authenticated navigation
 
-Use the same exported password and a stable station or stress installation.
+Export the same viewer password again if you unset it after traversal.
+Use a stable station or stress installation.
 Run these commands once per candidate and repeat in reverse candidate order.
 Use the same client version for every build. The following example uses
 the stress deployment above. For the larger installation substitute
@@ -195,10 +196,12 @@ stress fixture it used the unique index on plant, revision and chunk ID.
 
 ## Repeat the stress check in CI
 
-The **Stress fixture** workflow runs weekly or from Actions on demand.
-It initializes a new database twice, expects revision 1 after the second
-initialization, and checks all 100,000 parts and the three HTTP budgets.
-It also compares the first navigation cycle across one and twenty sessions.
+The **Stress fixture** workflow runs the 100,000-part check weekly. In
+Actions, choose `stress` or `stress-million` for a manual run. Both paths
+initialize a fresh database twice, expect revision 1, check every part
+and require all four HTTP budget checks to pass. The million-part option
+also verifies all 100 tile identities and the washer count. Each run
+compares the first navigation cycle across one and twenty sessions.
 Download the `stress-traversal` artifact within 30 days for all three reports.
 A failed run may have only a partial report. Runner timings show server
 regressions. Use a hardware-enabled browser for rendering measurements.
