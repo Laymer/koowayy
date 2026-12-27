@@ -79,6 +79,26 @@ describe('DefinitionPreview', () => {
     expect(preview.resourceCounts).toEqual({ geometries: 0, materials: 0 });
   });
 
+  it('frames an open shell around the centre of its occupied half and releases it', async () => {
+    const { preview, engine, meshes } = setup();
+    await preview.show({
+      type: 'GENERATED',
+      generator: 'shell-course',
+      version: 1,
+      parameters: {
+        bottomDiameterMm: 12000,
+        topDiameterMm: 10000,
+        heightMm: 2000,
+        wallThicknessMm: 250,
+        sweepDegrees: 180,
+      },
+    });
+    expect(engine.rig.controls.target.toArray()).toEqual([0, 1, -3]);
+    expect(meshes()).toHaveLength(1);
+    preview.destroy();
+    expect(preview.resourceCounts).toEqual({ geometries: 0, materials: 0 });
+  });
+
   it('moves the camera to the size of the component', async () => {
     const { preview, engine } = setup();
     const distance = () => engine.rig.camera.position.distanceTo(engine.rig.controls.target);

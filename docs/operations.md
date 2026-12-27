@@ -47,7 +47,7 @@ jar=backend/target/koowayy-0.0.1-SNAPSHOT.jar
   export SPRING_DATASOURCE_PASSWORD="$KOOWAYY_MIGRATION_PASSWORD"
   export SPRING_PROFILES_ACTIVE=migrate SPRING_MAIN_WEB_APPLICATION_TYPE=none
   export KOOWAYY_MODELS_DIRECTORY="$PWD/assets/approved"
-  KOOWAYY_SEED_ENABLED=true KOOWAYY_FIXTURE=station java -jar "$jar"
+  KOOWAYY_SEED_ENABLED=true KOOWAYY_FIXTURE=demo java -jar "$jar"
 )
 ```
 
@@ -66,7 +66,7 @@ The Playwright command above starts a dev server on port 4273. Tests that
 require credentials skip when `E2E_PASSWORD` is absent. CI starts with a
 separate joint fixture. It runs Chromium on pull requests and adds Firefox
 and WebKit authentication and catalogue coverage on pushes to main. It then
-upgrades that joint to the station. To repeat the Chromium checks, use the
+upgrades that joint to Kőris and adds Mátra. To repeat the Chromium checks, use the
 same disposable password for initialization and sign-in.
 
 ```bash
@@ -79,21 +79,23 @@ same disposable password for initialization and sign-in.
   (cd e2e && E2E_PASSWORD="$KOOWAYY_VIEWER_PASSWORD" npx playwright test --project=chromium)
   docker compose -p koowayy-joint stop app
   KOOWAYY_FIXTURE=station docker compose -p koowayy-joint up --wait
-  scripts/check-station.sh
+  docker compose -p koowayy-joint stop app
+  KOOWAYY_FIXTURE=demo docker compose -p koowayy-joint up --wait --wait-timeout 600
+  scripts/check-station.sh demo
 )
 ```
 
 The last command also works with a [kind port forward](kubernetes.md).
 Set `E2E_BASE_URL` to the forwarded origin and supply the viewer password
 as above. Install the contracts and browser dependencies first. The script
-checks the live API, station part count, metrics and deployed Chromium
+checks the live API, both facility inventories, metrics and deployed Chromium
 journeys, including refreshed deep links and the protected model checksum.
 The [deployment comparison](../e2e/DEPLOYMENT.md) explains how to replay
 a saved visit after an application restart. Run those two optional stages
 on disposable deployments. Keep `e2e/.auth` private and remove the saved
 session after use.
 
-Compose CI also compares six station views in a pinned browser container.
+Compose CI also compares six Kőris views and ten Mátra views in a pinned browser container.
 See the [browser guide](../e2e/README.md) for reproduction. When a comparison
 fails, CI keeps the expected, actual and difference images for seven days.
 Only simulated tests with empty credentials may upload traces or HTML reports.
@@ -108,7 +110,7 @@ dumps. The initializer receives the password, which Docker administrators can
 inspect.
 
 ```bash
-export KOOWAYY_PORT=8080 KOOWAYY_FIXTURE=station
+export KOOWAYY_PORT=8080 KOOWAYY_FIXTURE=demo
 (
   read -rsp 'Viewer password: ' KOOWAYY_VIEWER_PASSWORD
   export KOOWAYY_VIEWER_PASSWORD
@@ -126,7 +128,9 @@ curl -fsS http://127.0.0.1:8080/actuator/health/readiness
   Exit code 0 is normal. If it fails, inspect its logs before retrying.
   The web server starts after initialization succeeds. Readiness includes a
   database check. Liveness at `/actuator/health/liveness` checks the process.
-- Compose defaults to `station`. Use a new project for `joint` or `stress`.
+- Compose defaults to `demo`, which installs both facilities. Upgrading
+  from `joint` or `station` preserves IDs. Use a separate project to run
+  just `station`, `nuclear`, `joint` or `stress`.
   See [scene benchmarks](scene-benchmark.md) for the 100,000-part fixture.
 - To rotate the viewer password, repeat the startup block with the new
   password, then run `docker compose -p koowayy-dev restart app` to invalidate

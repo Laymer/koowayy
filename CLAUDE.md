@@ -1,5 +1,12 @@
 # Claude Code instructions for Koowayy
 
+**[Nuclear facility](NUCLEAR_IMPLEMENTATION_PLAN.md) — Codex exclusive.**
+Codex and its subagents own all NPP work including contracts, data, geometry,
+rendering, frontend, tests, documentation, review and integration. Claude Code
+must leave NPP tasks and branches untouched, continue only its existing
+performance assignments and coordinate shared files with the integration owner.
+This exception overrides older assignments for this track only.
+
 ## Assignment from 27 December 2026
 
 **Leave every task that had not started at the handoff to Codex.** This

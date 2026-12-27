@@ -173,6 +173,7 @@ final class HardwareClearance {
             upright(-h / 2, h / 2, size("mainOuterDiameter") / 2)
                 || axial(0, size("branchLength"), 0, size("branchOuterDiameter") / 2);
         case "pipe-elbow" -> elbow();
+        case "shell-course" -> shellCourse();
         case "pipe-reducer" -> {
           double t =
               Math.clamp(
@@ -323,6 +324,20 @@ final class HardwareClearance {
       double outer = Math.hypot(r - x.low(), y.high());
       double gap = Math.max(0, Math.max(inner - r, r - outer));
       return Math.hypot(gap, z.nearest(0)) < size("outerDiameter") / 2 - EPS;
+    }
+
+    /** A tapered course is hollow. Only its wall within the pin's height can obstruct hardware. */
+    boolean shellCourse() {
+      if (((Number) item.parameters().get("sweepDegrees")).intValue() == 180 && z.low() >= -EPS)
+        return false;
+      double height = size("height");
+      double r = size("bottomDiameter") / 2;
+      double slope = (size("topDiameter") / 2 - r) / height;
+      double low = r + slope * Math.clamp(y.low(), 0, height);
+      double high = r + slope * Math.clamp(y.high(), 0, height);
+      double bore = Math.min(low, high) - size("wallThickness");
+      return upright(0, height, Math.max(low, high))
+          && Math.hypot(x.farthest(0), z.farthest(0)) > bore + EPS;
     }
 
     boolean fitsCastHole(Span transverse, double offset) {

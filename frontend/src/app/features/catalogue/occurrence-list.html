@@ -16,7 +16,9 @@
             class="code"
             [routerLink]="['/plants', occurrence.plantId]"
             [queryParams]="{ part: occurrence.id }"
-            [attr.aria-label]="'Show ' + occurrence.instanceCode + ' in 3D'"
+            [attr.aria-label]="
+              'Show ' + occurrence.instanceCode + ' in 3D at ' + occurrence.plantName
+            "
             >{{ occurrence.instanceCode }}</a
           >
           <span class="place">

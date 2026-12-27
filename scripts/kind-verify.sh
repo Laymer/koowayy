@@ -1,8 +1,8 @@
 # Sourced by kind.sh verify. Run only on a disposable test cluster.
 database_snapshot() {
   k exec postgres-0 -- psql -X -U postgres -d koowayy -v ON_ERROR_STOP=1 -Atc \
-    'SELECT system_identifier, id, scene_revision, (SELECT count(*) FROM part_instance)
-       FROM pg_control_system(), plant ORDER BY id'
+    'SELECT system_identifier, id, scene_revision, (SELECT count(*) FROM part_instance WHERE plant_id=p.id)
+       FROM pg_control_system(), plant p ORDER BY id'
 }
 image_name() {
   k get deployment koowayy -o jsonpath='{.spec.template.spec.containers[0].image}'

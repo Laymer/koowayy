@@ -3,6 +3,7 @@ import { Assembly } from '../../core/contracts/api';
 import { ScenePart } from '../../rendering/scene/instance-batch';
 import { describeProperties, formatNumber, Property } from '../../shared/format/format';
 import { PropertyList } from '../../shared/property-list/property-list';
+import { hasGeneration } from './energy-flow';
 
 /** Keeps the list short. Larger assemblies are explored in the tree and the 3D view. */
 const MAX_LISTED_PARTS = 100;
@@ -80,6 +81,7 @@ export class AssemblyInspector {
   protected readonly general = computed((): Property[] => {
     const { assemblyType, directChildCount, descendantPartCount, properties, bounds } =
       this.assembly();
+    const { energyFlow, ...details } = properties;
     const size = (['x', 'y', 'z'] as const).map((axis) =>
       formatNumber(Math.round((bounds.max[axis] - bounds.min[axis]) * 100) / 100),
     );
@@ -88,7 +90,15 @@ export class AssemblyInspector {
       { label: 'Assemblies inside', value: formatNumber(directChildCount) },
       { label: 'Parts in total', value: formatNumber(descendantPartCount) },
       { label: 'Size (X × Y × Z)', value: `${size.join(' × ')} m` },
-      ...describeProperties(properties),
+      ...describeProperties(details),
+      ...(hasGeneration(energyFlow)
+        ? [
+            {
+              label: 'Simulated capacity',
+              value: `${formatNumber(energyFlow.unitCount * energyFlow.netPowerPerUnitGw)} GW`,
+            },
+          ]
+        : []),
     ];
   });
   protected readonly formatNumber = formatNumber;
