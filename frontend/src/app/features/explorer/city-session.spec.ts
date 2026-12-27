@@ -55,7 +55,7 @@ describe('a linked city and generating station', () => {
     const showOverview = vi.fn();
     const setEnergyFlow = vi.fn();
     const viewers = {
-      show(id: string, _host: HTMLElement, listener: SceneListener) {
+      show({ id }: { id: string }, _host: HTMLElement, listener: SceneListener) {
         listener.onStatus({ phase: 'ready', loadedParts: 1, totalParts: 20, failedParts: 0 });
         return {
           energyFlow: id === 'plant' ? { ...generation, cityId: 'harbor' } : null,
@@ -80,7 +80,7 @@ describe('a linked city and generating station', () => {
       fixture.detectChanges();
     };
     const open = (id: string) => {
-      fixture.componentRef.setInput('plantId', id);
+      fixture.componentRef.setInput('plant', { id });
       tick();
     };
     const click = (label: string) => {

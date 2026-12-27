@@ -142,7 +142,7 @@ jobs:
           npm run typecheck
           npx playwright install --with-deps chromium
           # Keep diagnostic traces for simulated requests only.
-          E2E_PASSWORD='' KOOWAYY_VIEWER_PASSWORD='' ../scripts/browser-check.sh 71 npx playwright test --project=chromium --grep-invert 'integrated/'
+          E2E_PASSWORD='' KOOWAYY_VIEWER_PASSWORD='' ../scripts/browser-check.sh 78 npx playwright test --project=chromium --grep-invert 'integrated/'
       - name: Verify the deployed application without retaining credentials
         working-directory: e2e
         env:

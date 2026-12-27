@@ -154,7 +154,7 @@ test('loads the scene again when its revision changed', async ({ page }) => {
   expect(api.requests.filter((request) => request === `GET /plants/${id}/scene`)).toHaveLength(2);
 });
 
-test('keeps the 3D view of the last facility until the user signs out', async ({ page }) => {
+test('reuses the validated 3D view and releases it on sign out', async ({ page }) => {
   const api = await openJoint(page);
   const isReleased = await watchRelease(page);
   const facilities = page.getByRole('link', { name: 'Facilities' });
@@ -165,11 +165,16 @@ test('keeps the 3D view of the last facility until the user signs out', async ({
   await page.getByRole('link', { name: /^Open / }).click();
   await expect(page.getByText('35 parts shown', { exact: true })).toBeVisible();
   await page.waitForLoadState('networkidle');
-  expect(api.requests.filter((request) => request.includes('/chunks/'))).toEqual([]);
+  expect(api.requests).toContain('GET /auth/me');
+  expect(api.requests).toContain(`GET /plants/${api.catalogue.plant.id}`);
+  expect(api.requests.filter((request) => request.includes('/scene'))).toEqual([]);
   expect(await isReleased()).toBe(false);
 
   await facilities.click();
   await expect(canvas(page)).toHaveCount(0);
+  expect(await isReleased()).toBe(false);
   await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login/);
+  expect(api.signedIn).toBe(false);
   await expect.poll(isReleased).toBe(true);
 });

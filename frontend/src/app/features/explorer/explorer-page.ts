@@ -23,6 +23,7 @@ import { AssemblyDirectory } from './assembly-directory';
 import { AssemblyInspector } from './assembly-inspector';
 import { AssemblyTree } from './assembly-tree';
 import { PartInspector } from './part-inspector';
+import { FacilityViewers } from './facility-viewers';
 import { SceneViewport } from './scene-viewport';
 
 /** Explores one facility in 3D. The selected object is in the address, so links to it work. */
@@ -50,6 +51,7 @@ export class ExplorerPage {
   private readonly api = inject(ApiClient);
   private readonly router = inject(Router);
   private readonly directory = inject(AssemblyDirectory);
+  private readonly viewers = inject(FacilityViewers);
   private readonly viewport = viewChild(SceneViewport);
 
   protected readonly webgl = inject(WebglSupport).available;
@@ -66,7 +68,7 @@ export class ExplorerPage {
 
   protected readonly plant = rxResource({
     params: () => this.plantId(),
-    stream: ({ params: id }) => this.api.get('/plants/{id}', { path: { id } }),
+    stream: ({ params: id }) => this.viewers.plant(id),
   });
   private readonly categoryResource = rxResource({
     stream: () => this.api.get('/catalogue/categories'),
