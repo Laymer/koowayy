@@ -9,6 +9,8 @@ import { Point } from './structure-builder';
 export interface NetworkFlow {
   readonly exported: number;
   readonly city?: number;
+  /** Fraction of the modular annex capacity dispatched above the base output. */
+  readonly reserve?: number;
   readonly cityLoad?: number;
   readonly cityFeeders?: readonly number[];
   readonly region: number;
