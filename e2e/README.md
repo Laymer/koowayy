@@ -139,9 +139,12 @@ as the benchmark:
 
 ```bash
 node capture-guide.mjs
+node capture-guide.mjs --matra
 ```
 
-Look at every picture before committing it. The video shows the username, and the password as dots.
+The first command records the Kőris walkthrough. The second requires the demo and records
+Mátra switching on and off, starting after sign-in. Look at every picture before committing it.
+The Kőris video shows the username and the password as dots.
 
 ## Conventions
 

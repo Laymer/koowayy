@@ -42,6 +42,8 @@ The compact panel shows live output while power is flowing. Reduced motion keeps
 **Session energy** in GWh includes both ramps. Collapsing the panel keeps the simulation running.
 Leaving the explorer resets it. All controls run locally and represent an illustrative animation.
 
+[Watch generation start and stop](guide/matra.webm).
+
 ![Mátra at 20 GW with the ten generators feeding the grid](guide/matra-generation.png)
 
 [See the compact controls on a phone](guide/matra-narrow.png). Use two fingers to zoom in
