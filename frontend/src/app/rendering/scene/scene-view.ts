@@ -1,5 +1,6 @@
 import { Box3, Group, InstancedMesh, Object3D, Raycaster } from 'three';
 import { SceneAssembly } from '../../core/contracts/api';
+import { ShadowCasters, ShadowGroup } from '../engine/lighting';
 import { BoxMesh } from './box-mesh';
 import { ChunkView } from './chunk-view';
 import { Highlight } from './highlight';
@@ -18,8 +19,7 @@ export interface HighlightColors {
 
 /** Visible objects of one facility, and the mapping between them and their identities. */
 export class SceneView {
-  /** Active L2 meshes eligible for shadow culling, with the bounds of the actual geometry. */
-  readonly shadowCasters = new Map<Object3D, Box3>();
+  readonly shadowCasters = new ShadowCasters();
   private readonly objects = new Group();
   private readonly boxes = new BoxMesh();
   private readonly proxies = new Set<ProxyLayer>();
@@ -57,34 +57,49 @@ export class SceneView {
   addProxies(layer: ProxyLayer): void {
     this.proxies.add(layer);
     this.boxes.addLayer(layer);
+    layer.trackShadows(this.shadowCasters.changes);
     for (const mesh of layer.meshes) this.proxiesByMesh.set(mesh, layer);
   }
 
   removeProxies(layer: ProxyLayer): void {
     this.proxies.delete(layer);
     this.boxes.removeLayer(layer);
+    layer.trackShadows(null);
     for (const mesh of layer.meshes) this.proxiesByMesh.delete(mesh);
   }
 
   addChunks(chunks: readonly ChunkView[]): void {
     for (const chunk of chunks) {
-      const { batches, proxies, object, chunk: data } = chunk;
+      const { batches, proxies, object } = chunk;
       if (this.chunks.has(chunk)) continue;
       this.chunks.add(chunk);
       this.failures += chunk.failedParts;
       this.objects.add(object);
       this.addProxies(proxies);
-      const bounds = object.castShadow && data.chunk.level === 'L2' ? new Box3() : null;
+      let group: ShadowGroup | null = object.castShadow
+        ? { bounds: new Box3(), batches: [] }
+        : null;
       for (const batch of batches) {
         for (const mesh of batch.meshes) {
           this.batchByMesh.set(mesh, batch);
-          if (mesh.boundingBox) bounds?.union(mesh.boundingBox);
+          if (!group || !mesh.castShadow) continue;
+          if (!mesh.boundingBox) {
+            // Without bounds for every caster, keep the full chunk in the shadow pass.
+            this.shadowCasters.unbounded = true;
+            group = null;
+            continue;
+          }
+          group.bounds.union(mesh.boundingBox);
+          group.batches.push({ mesh, bounds: mesh.boundingBox });
         }
         batch.parts.forEach(({ instance }, index) => {
           this.positions.set(instance.id, { batch, index });
         });
       }
-      if (bounds && !bounds.isEmpty()) this.shadowCasters.set(object, bounds);
+      if (group && !group.bounds.isEmpty()) {
+        this.shadowCasters.set(object, group);
+        this.shadowCasters.changes.add(group.bounds);
+      }
     }
   }
 
@@ -95,7 +110,15 @@ export class SceneView {
       if (!this.chunks.delete(chunk)) continue;
       this.failures -= chunk.failedParts;
       this.objects.remove(chunk.object);
-      if (this.shadowCasters.delete(chunk.object)) chunk.object.castShadow = true;
+      const group = this.shadowCasters.get(chunk.object);
+      if (group) {
+        this.shadowCasters.changes.add(group.bounds);
+        this.shadowCasters.delete(chunk.object);
+        chunk.object.castShadow = true;
+        for (const { mesh } of group.batches) mesh.castShadow = true;
+      } else if (chunk.object.castShadow) {
+        this.shadowCasters.unbounded = true;
+      }
       this.removeProxies(proxies);
       for (const batch of batches) {
         for (const mesh of batch.meshes) this.batchByMesh.delete(mesh);
@@ -179,6 +202,7 @@ export class SceneView {
     this.highlights.hover.dispose();
     this.highlights.selection.dispose();
     this.boxes.dispose();
+    this.shadowCasters.changes.clear();
     this.objects.removeFromParent();
   }
 

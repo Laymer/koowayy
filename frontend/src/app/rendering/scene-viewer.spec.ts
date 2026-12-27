@@ -10,6 +10,8 @@ import {
 import { SceneChunk, SceneManifest } from '../core/contracts/api';
 import { GraphicsBackend, ViewerEngine } from './engine/viewer-engine';
 import type { ModelSource } from './geometry/model-geometry-provider';
+import { MaterialRegistry } from './materials/material-registry';
+import { ProxyLayer } from './scene/proxy-layer';
 import { BoxMesh } from './scene/box-mesh';
 import { CombinedMesh, SurfaceMesh } from './scene/combined-mesh';
 import { SceneHit, SceneView } from './scene/scene-view';
@@ -785,6 +787,89 @@ describe('SceneViewer', () => {
     viewer.destroy();
     expect(view.shadowCasters.size).toBe(0);
     expect(joint.object.castShadow).toBe(true);
+    expect(viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
+  });
+
+  it('tracks proxy shadow damage only while the layer is active', () => {
+    const { viewer } = setup();
+    const { view } = internals(viewer);
+    const { changes } = view.shadowCasters;
+    const manifest = jointManifest(PLANT);
+    const layer = new ProxyLayer(
+      { ...manifest, assemblies: manifest.rootAssemblies },
+      new MaterialRegistry(),
+    );
+    view.addProxies(layer);
+    const bounds = layer.find(JOINT_ID)?.bounds;
+    expect([...changes]).toEqual([bounds]);
+    changes.clear();
+    layer.setVisible(JOINT_ID, true);
+    expect(changes.size).toBe(0);
+    layer.setVisible(JOINT_ID, false);
+    expect([...changes]).toEqual([bounds]);
+    changes.clear();
+    layer.setVisible(JOINT_ID, true);
+    expect([...changes]).toEqual([bounds]);
+    changes.clear();
+    view.removeProxies(layer);
+    expect([...changes]).toEqual([bounds]);
+    changes.clear();
+    layer.setVisible(JOINT_ID, false);
+    expect(changes.size).toBe(0);
+    layer.dispose();
+    viewer.destroy();
+  });
+
+  it('culls a distant batch in an active L2 chunk and restores only original casters', async () => {
+    const data = structuredClone(jointChunk(PLANT));
+    const gasket = data.instances.find(({ instanceCode }) => instanceCode === 'J-101-G01');
+    if (!gasket) throw new Error('Missing gasket');
+    gasket.worldMatrix[12] = 0.5;
+    data.chunk.bounds.min.x = 0.4;
+    data.chunk.level = 'L2';
+    const { viewer, draw, send, hovered } = setup({
+      manifest: () => ({
+        ...jointManifest(PLANT),
+        bounds: data.chunk.bounds,
+        rootChunks: [data.chunk],
+      }),
+      chunk: () => data,
+    });
+    await viewer.load();
+    const { view, streamer } = internals(viewer);
+    const [joint] = streamer.loadedChunks;
+    if (!joint) throw new Error('Missing joint');
+    const distant = joint.batches.find((batch) => batch.parts[0]?.instance.id === gasket.id)
+      ?.meshes[0];
+    const flange = joint.batches[0]?.meshes[0];
+    if (!distant || !flange) throw new Error('Missing meshes');
+    draw();
+    expect(joint.object.castShadow).toBe(true);
+    expect(flange.castShadow).toBe(true);
+    expect(distant.castShadow).toBe(false);
+    expect(view.findPart(gasket.id)?.id).toBe(gasket.id);
+    send('pointermove', boltHead(0));
+    expect(hovered()?.id).toBe(BOLT_IDS[0]);
+
+    const { changes } = view.shadowCasters;
+    const bounds = view.shadowCasters.get(joint.object)?.bounds;
+    expect(changes.size).toBe(0);
+    view.removeChunks([joint]);
+    expect([...changes]).toEqual([bounds]);
+    changes.clear();
+    expect(distant.castShadow).toBe(true);
+    // A non-caster must stay that way across removal and reuse.
+    flange.castShadow = false;
+    view.addChunks([joint]);
+    expect(changes.size).toBe(1);
+    view.removeChunks([joint]);
+    expect(flange.castShadow).toBe(false);
+    distant.boundingBox = null;
+    view.addChunks([joint]);
+    expect(view.shadowCasters.size).toBe(0);
+    expect(view.shadowCasters.unbounded).toBe(true);
+    viewer.destroy();
+    expect(changes.size).toBe(0);
     expect(viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
   });
 

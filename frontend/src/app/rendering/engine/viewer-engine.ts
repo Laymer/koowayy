@@ -14,7 +14,7 @@ import { drawingBufferBytes } from '../diagnostics/gpu-memory';
 import { RecentValues } from '../diagnostics/recent-values';
 import { AdaptiveResolution } from './adaptive-resolution';
 import { createEnvironment, EnvironmentMap } from './environment';
-import { Lighting } from './lighting';
+import { Lighting, ShadowCasters } from './lighting';
 
 const MAX_PIXEL_RATIO = 2;
 const MEASURED_FRAMES = 120;
@@ -200,7 +200,7 @@ export class ViewerEngine {
   }
 
   /** Called with the active chunk casters after streaming has updated the camera and scene. */
-  prepareShadowMap(casters: ReadonlyMap<Object3D, Box3>): void {
+  prepareShadowMap(casters: ShadowCasters): void {
     const { shadowMap } = this.renderer;
     shadowMap.needsUpdate = this.lighting.updateCasters(
       this.rig.camera,
@@ -338,6 +338,7 @@ export class ViewerEngine {
     this.environment = this.backend.createEnvironment(this.renderer);
     this.scene.environment = this.environment.texture;
     this.renderer.shadowMap.needsUpdate = true;
+    this.lighting.invalidate();
     this.options.onContextChange?.(true);
     this.requestRender();
   };

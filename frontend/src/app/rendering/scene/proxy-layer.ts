@@ -26,6 +26,7 @@ interface Batch {
 export class ProxyLayer {
   /** Called after a box was shown or hidden. */
   onChange: (() => void) | null = null;
+  private shadowChanges: Set<Box3> | null = null;
   private readonly geometry = new BoxGeometry();
   private readonly batches: readonly Batch[];
   private readonly byAssembly = new Map<string, Proxy>();
@@ -79,6 +80,15 @@ export class ProxyLayer {
     return this.byAssembly.has(assemblyId);
   }
 
+  /** Include all visible boxes on both attachment and removal, then only toggled boxes. */
+  trackShadows(changes: Set<Box3> | null): void {
+    const affected = changes ?? this.shadowChanges;
+    for (const { shown } of this.batches) {
+      for (const { bounds } of shown) affected?.add(bounds);
+    }
+    this.shadowChanges = changes;
+  }
+
   setVisible(assemblyId: string, visible: boolean): void {
     const proxy = this.byAssembly.get(assemblyId);
     if (!proxy || this.hidden.has(assemblyId) !== visible) return;
@@ -87,6 +97,7 @@ export class ProxyLayer {
     const batch = this.batches.find(({ proxies }) => proxies.includes(proxy));
     if (!batch) return;
     this.refresh(batch);
+    this.shadowChanges?.add(proxy.bounds);
     this.onChange?.();
   }
 
