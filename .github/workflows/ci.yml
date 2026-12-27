@@ -93,6 +93,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: node --test architecture.test.mjs
       - run: npm run test:ci
       - run: ../scripts/frontend-coverage.sh "$BASE_SHA"
       - run: python3 ../scripts/frontend-mutations.py
