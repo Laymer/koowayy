@@ -20,13 +20,14 @@ import { toError } from '../../shared/to-error';
 import { RequestError } from '../../shared/request-error/request-error';
 import { RenderDiagnostics } from './render-diagnostics';
 import { FacilityViewers } from './facility-viewers';
+import { EnergyFlow, hasGeneration } from './energy-flow';
 
 const LOADING: SceneStatus = { phase: 'loading', loadedParts: 0, totalParts: 0, failedParts: 0 };
 
 /** 3D view of a facility with its tooltip, camera buttons and loading state. */
 @Component({
   selector: 'kw-scene-viewport',
-  imports: [FailureProbability, RenderDiagnostics, RequestError],
+  imports: [EnergyFlow, FailureProbability, RenderDiagnostics, RequestError],
   templateUrl: './scene-viewport.html',
   styleUrl: './scene-viewport.css',
   host: { '(document:keydown)': 'onKeydown($event)' },
@@ -49,6 +50,11 @@ export class SceneViewport {
   private pinnedHere: string | null = null;
 
   protected readonly status = signal<SceneStatus>(LOADING);
+  protected readonly generation = computed(() => {
+    if (!this.status().totalParts) return [];
+    const metadata = this.viewer()?.energyFlow;
+    return hasGeneration(metadata) ? [metadata] : [];
+  });
   protected readonly diagnosticsShown = signal(false);
   protected readonly contextLost = signal(false);
   protected readonly hovered = signal<SceneHit | null>(null);
