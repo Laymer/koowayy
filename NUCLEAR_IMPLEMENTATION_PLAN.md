@@ -42,6 +42,8 @@ tests before acceptance. Use independent Codex review against the exact head.
 | 022 | Ten-unit campus, grid, stable prefixes, progressive overview | 018 |
 | 023 | Three.js export routes and animated pulses | 018 |
 | 024 | Responsive camera framing and compact flow panel | 021, 022 |
+| 025 | Combined deployment, live compact output, upgrade protection and walkthrough | 018–024 |
+| 026 | Accurate selection highlights on fasteners far from the origin | 025, combined drawing |
 
 The expanded user request supersedes the original single-unit delivery.
 Qualify 019 and 020 against the combined 021–024 result. Retain the single

@@ -8,7 +8,8 @@ parts down to the fasteners.
 Angular and Spring Boot serve the application on one origin with PostgreSQL 19.
 
 [Illustrated user guide](frontend/docs/user-guide.md) ·
-[Watch the 33-second walkthrough](frontend/docs/guide/walkthrough.webm) ·
+[Watch Mátra send power to the grid](frontend/docs/guide/matra.webm) ·
+[Kőris walkthrough](frontend/docs/guide/walkthrough.webm) ·
 [Candidate verification](docs/release.md#verification-record)
 
 [![Mátra at 20 GW with the ten units connected to the grid](frontend/docs/guide/matra-generation.png)](frontend/docs/user-guide.md#follow-simulated-electricity-generation)

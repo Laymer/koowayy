@@ -131,7 +131,23 @@ async function walkthrough(page, { picture, pause, glide }) {
   await page.mouse.up();
   await pause();
 
-  await click(page.getByRole('link', { name: 'MA-701-IMPELLER' }));
+  // The shared catalogue lists the nuclear units before the five Kőris occurrences.
+  const spare = page.locator('kw-occurrence-list').getByText('MA-701-IMPELLER', { exact: true });
+  const next = page
+    .getByRole('navigation', { name: 'Occurrence pages' })
+    .getByRole('button', { name: 'Next' });
+  await page.locator('kw-occurrence-list li').first().waitFor();
+  while (!(await spare.isVisible()) && (await next.isVisible()) && (await next.isEnabled())) {
+    const first = page.locator('kw-occurrence-list li a').first();
+    const before = await first.innerText();
+    await next.click();
+    await page
+      .locator('kw-occurrence-list')
+      .getByText(before, { exact: true })
+      .waitFor({ state: 'hidden' });
+    await first.waitFor();
+  }
+  await click(spare);
   await page.getByRole('complementary', { name: 'Selected part' }).waitFor();
   await settle();
   await pause();
@@ -161,7 +177,57 @@ function tools(page, { pictures, speed }) {
   };
 }
 
-try {
+async function recordGeneration() {
+  const login = await browser.newPage({ baseURL });
+  await login.goto('/login');
+  try {
+    await login.getByLabel('Username').fill(username);
+    await login.getByLabel('Password').fill(password);
+    await login.keyboard.press('Enter');
+    await login.waitForURL('**/plants');
+  } catch {
+    throw new Error('Could not sign in with E2E_USERNAME and E2E_PASSWORD');
+  }
+  const storageState = await login.context().storageState();
+  await login.close();
+  const viewport = { width: 1600, height: 1000 };
+  const film = await browser.newContext({
+    baseURL,
+    storageState,
+    viewport,
+    recordVideo: { dir: videos, size: viewport },
+  });
+  await film.addInitScript(showPointer);
+  const page = await film.newPage();
+  const { glide, pause } = tools(page, { pictures: false, speed: 1 });
+  const press = async (target) => {
+    await target.waitFor();
+    const box = await target.boundingBox();
+    await glide(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.up();
+  };
+  await page.goto('/plants');
+  await press(page.getByRole('listitem').filter({ hasText: 'MNP-001' }).getByRole('link'));
+  await page.getByText(/parts shown$/).waitFor();
+  const power = page.getByRole('switch', { name: 'Power generation' });
+  const status = page.getByTestId('net-output');
+  await press(power);
+  await status.filter({ hasText: '20.00 GW' }).waitFor();
+  await pause();
+  await press(page.getByRole('treeitem', { name: /^Generating unit 01/ }).first());
+  await page.getByText(/parts shown$/).waitFor();
+  await pause();
+  await press(page.getByRole('button', { name: 'Overview', exact: true }));
+  await pause();
+  await press(power);
+  await status.filter({ hasText: /^\s*0\.00 GW/ }).waitFor();
+  await pause();
+  await film.close();
+  await page.video().saveAs(join(output, 'matra.webm'));
+}
+
+async function recordStation() {
   // Without motion, so that the pictures show the final camera position.
   const still = await browser.newContext({ baseURL, viewport: size, reducedMotion: 'reduce' });
   const stillPage = await still.newPage();
@@ -186,6 +252,11 @@ try {
   await walkthrough(page, tools(page, { pictures: false, speed: 1 }));
   await film.close();
   await page.video().saveAs(join(output, 'walkthrough.webm'));
+}
+
+try {
+  if (process.argv.includes('--matra')) await recordGeneration();
+  else await recordStation();
 } finally {
   await browser.close();
   await rm(videos, { recursive: true, force: true });
