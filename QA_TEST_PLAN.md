@@ -58,7 +58,7 @@ operability, maintainability and diagnostics. All mandatory tests must pass.
 | QA-18 | High | load | Sustain 20 viewers for five minutes after warm-up with zero unexpected errors and bounded latency | scripts/qa/load.mjs |
 | QA-19 | Critical | deploy | Lose database connectivity, restart, inject unavailable reads, verify liveness, safe retry and reauthentication | scripts/qa/recovery.sh |
 | QA-20 | Critical | ha | Terminate app, database primary and worker, interrupt replication, recover sessions and acknowledged writes | scripts/qa/failover.mjs |
-| QA-21 | Critical | ha | Undo failed image/config rollout, recover private backup into fresh cluster, compare digests and access | scripts/ha-data.sh |
+| QA-21 | Critical | ha | Undo failed image/config rollout, recover private backup into fresh cluster, compare digests and access | e2e/ha-restore.mjs |
 | QA-22 | High | hardware | Alternate Mátra and Harbor City 100 times, verify context loss, same document and post-GC retention | e2e/qa-memory.mjs |
 | QA-23 | Medium | fast | Check architectural dependencies, compilation warnings, lint, immutable migrations, API and geometry compatibility | scripts/compatibility.mjs |
 | QA-24 | High | deploy | Repeat installation on clean Compose, singleton kind and three-worker HA kind, compare parity | scripts/kind-verify.sh |

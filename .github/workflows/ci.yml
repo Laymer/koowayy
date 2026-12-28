@@ -119,7 +119,7 @@ jobs:
       - run: node --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-branches=90 ../scripts/*.test.mjs
       - run: node ../scripts/compatibility.mjs "$BASE_SHA"
       - run: node ../scripts/qa/inventory.mjs > "$RUNNER_TEMP/qa.json"
-      - run: node --test ../scripts/qa/*.test.mjs
+      - run: node --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-branches=90 ../scripts/qa/*.test.mjs
 
   frontend:
     runs-on: ubuntu-24.04

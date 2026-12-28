@@ -145,6 +145,20 @@ keep the source intact. Inspect the failed destination privately, correct the
 cause and repeat on another fresh cluster. Do not upload backups, browser
 sessions, Kubernetes Secrets or raw application logs.
 
+For QA-21, keep the source running. Use the same environment as the source
+and install the E2E dependencies. Create an empty destination as above,
+omitting the restore step. Run this alternative rehearsal with a **new**
+archive path and the empty destination's name and port.
+
+```bash
+QA_DISPOSABLE="$KOOWAYY_CLUSTER" node e2e/ha-restore.mjs \
+  "$(mktemp -d "$HOME/koowayy-ha.XXXXXXXX")/backup" kw-qa-restored 48312
+```
+
+The check signs in before backup, restores into the empty destination,
+and requires HTTP 200 on the source and 401 on the destination for that same
+session. Cookies stay in memory. The source session is then signed out.
+
 ## Teardown
 
 Remove only disposable clusters created for this run. This destroys their

@@ -40,12 +40,30 @@ let viewer;
 const ledger = 'qa_' + randomUUID().replaceAll('-', '');
 const acknowledged = new Set();
 
+// A restarting container may report Ready before the Service has updated its
+// backends. Wait for Kubernetes to count it as available (minReadySeconds),
+// and for the exact three worker pods to be reachable via the Service.
+async function routed(apps) {
+  const [deployment, slices, gateway] = await Promise.all([
+    get('deployment', 'koowayy'),
+    get('endpointslices', '-l', 'kubernetes.io/service-name=koowayy'),
+    get('endpointslices', '-l', 'kubernetes.io/service-name=gateway'),
+  ]);
+  const targets = group => group.items.flatMap(slice => slice.endpoints)
+    .filter(endpoint => endpoint.conditions.ready && !endpoint.conditions.terminating)
+    .map(endpoint => endpoint.targetRef.uid);
+  const serving = targets(slices);
+  return deployment.status.availableReplicas === 3 && targets(gateway).length === 1 &&
+    serving.length === 3 && apps.every(app => serving.includes(app.metadata.uid));
+}
+
 async function healthy() {
   const end = performance.now() + 240000;
   do {
     const [apps, db, state] = await Promise.all([pods(appLabel), pods(dbLabel), database()]);
     if ([apps, db].every(group => group.length === 3 && group.every(ready) &&
-        new Set(group.map(p => p.spec.nodeName)).size === 3) && state.status.readyInstances === 3) {
+        new Set(group.map(p => p.spec.nodeName)).size === 3) && state.status.readyInstances === 3 &&
+        await routed(apps)) {
       const primary = state.status.currentPrimary;
       const leader = db.find(p => p.metadata.name === primary);
       if (leader && await query(primary, "SELECT count(*) FROM pg_stat_replication WHERE state='streaming'") === '2') {
@@ -69,15 +87,23 @@ async function writeMarker(primary) {
 
 // Keep issuing uniquely identified writes during the disruption. An uncertain
 // COMMIT is never retried. Recheck every positive acknowledgement after rejoin.
-async function monitor(signal) {
+async function monitor(signal, samples) {
   while (!signal.aborted) {
     const state = await database();
     const primary = state.status.currentPrimary;
     if (primary) {
+      samples.attempts++;
       try {
         await writeMarker(primary);
-      } catch {
-        // The old pod may vanish between discovery and COMMIT.
+        samples.committed++;
+      } catch (error) {
+        // Only election or transport failures can leave a write uncertain.
+        // Unexpected SQL errors must fail the drill even if later writes work.
+        const message = error.stderr ?? '';
+        const disconnected = /^error: (cannot exec into a container|unable to upgrade connection|error dialing backend|.*connection (refused|reset)|.*[Tt]imeout|.*context deadline exceeded|.*no route to host)|^Error from server \((NotFound|BadRequest|ServiceUnavailable|InternalError|Timeout)\)|exit code (137|143)/m;
+        const election = /read-only transaction|connection unexpectedly|terminating connection due to administrator command|database system is (starting|shutting)|psql: error: connection to server .*failed/;
+        if (!error.killed && !disconnected.test(message) && !election.test(message)) throw error;
+        samples.uncertain++;
       }
     }
     await sleep(500);
@@ -103,13 +129,18 @@ async function probe() {
       verifyFixture(data, process.env.KOOWAYY_FIXTURE);
       return 200;
     } catch (error) {
-      if (/returned HTTP (502|503|504)$/.test(error.message) ||
-          ['ECONNRESET', 'ECONNREFUSED', 'ABORT_ERR', 'ETIMEDOUT', 'EPIPE'].includes(error.code)) return 0;
+      const unavailable = /returned HTTP (502|503|504)$/.exec(error.message);
+      if (unavailable) return Number(unavailable[1]);
+      if (['ECONNRESET', 'ECONNREFUSED', 'ABORT_ERR', 'ETIMEDOUT', 'EPIPE'].includes(error.code)) return 0;
       throw error;
     }
   })]);
   assert(statuses.every(status => [0, 200, 502, 503, 504].includes(status)), 'Session or application error');
-  return statuses.filter(status => status !== 200).length;
+  const failures = statuses.filter(status => status !== 200);
+  if (failures.length && failures.length < 20) {
+    console.log(JSON.stringify({ browser: statuses[0], failures }));
+  }
+  return failures.length;
 }
 
 async function workerCommand(node, action) {
@@ -134,7 +165,8 @@ async function drill(fault, round) {
   const start = performance.now();
   let resume = start;
   const controller = new AbortController();
-  const writes = fault === 'quorum' ? null : monitor(controller.signal).catch(e => e);
+  const samples = { attempts: 0, committed: 0, uncertain: 0 };
+  const writes = fault === 'quorum' ? null : monitor(controller.signal, samples).catch(e => e);
   try {
     if (fault === 'worker') {
       await workerCommand(worker, 'kill');
@@ -165,7 +197,7 @@ async function drill(fault, round) {
         paused.splice(paused.indexOf(node), 1);
       }
       resume = performance.now();
-      await waiting;
+      assert.equal(await waiting, 'ack', 'Blocked COMMIT did not complete after quorum returned');
     } else {
       await k('delete', 'pod', target, '--wait=false', '--grace-period=1');
     }
@@ -188,8 +220,6 @@ async function drill(fault, round) {
       } else passes = 0;
       await sleep(150);
     }
-    console.log(JSON.stringify({ fault, round, errors, passes, promotionMs, recoveredAt, limit }));
-    assert(passes >= 3 && recoveredAt <= limit, fault + ' exceeded recovery budget');
   } finally {
     controller.abort();
     if (stopped) await workerCommand(worker, 'start');
@@ -197,12 +227,20 @@ async function drill(fault, round) {
     const error = await writes;
     if (error) throw error;
   }
+  console.log(JSON.stringify({ fault, round, errors, passes, promotionMs, recoveredAt, limit, samples }));
+  assert(passes >= 3 && recoveredAt <= limit, fault + ' exceeded recovery budget');
+  if (writes) {
+    assert(samples.attempts > 0 && samples.attempts === samples.committed + samples.uncertain);
+    assert(samples.committed > 0, 'No successful monitoring write during drill');
+  }
   const after = await healthy();
   if (fault === 'app') assert(!after.apps.some(p => p.metadata.name === target));
   if (fault === 'worker' || fault === 'primary') assert.notEqual(after.primary, primary);
   await writeMarker(after.primary);
   await verifyLedger(after);
   await viewer.check();
+  // Verify a complete authenticated round following replica rejoin.
+  assert.equal(await probe(), 0, 'Session error after rejoin');
 }
 
 let created = false;
