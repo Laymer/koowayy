@@ -15,11 +15,9 @@ build_ha_operator() (
   # build context. Normalize timestamps to the upstream release date.
   recipe=$(sha256sum infrastructure/ha/Operator.Dockerfile)
   image="localhost/koowayy-cnpg:1.31.0-${recipe:0:16}"
-  docker build --platform linux/amd64 --provenance=false --tag "$image" \
-    --build-arg SOURCE_DATE_EPOCH=1796860800 \
-    --output "type=docker,rewrite-timestamp=true,dest=$work/operator.tar" \
-    - < infrastructure/ha/Operator.Dockerfile >&2
-  docker load --input "$work/operator.tar" >&2
+  # Loading directly works with both classic Docker and containerd image stores.
+  docker build --load --platform linux/amd64 --provenance=false --tag "$image" \
+    --build-arg SOURCE_DATE_EPOCH=1796860800 - < infrastructure/ha/Operator.Dockerfile >&2
   docker run --rm --network none --read-only "$image" version >&2
   printf '%s\n' "$image"
 )
@@ -48,7 +46,5 @@ operator() {
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   set -euo pipefail
   [[ $# == 1 && $1 == build ]] || { echo 'Usage: scripts/ha-operator.sh build' >&2; exit 2; }
-  work=$(mktemp -d)
-  trap 'rm -rf "$work"' EXIT
   build_ha_operator
 fi

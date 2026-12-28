@@ -38,12 +38,18 @@ RUN --network=none set -eu; \
     cp LICENSE /stage/licenses/; \
     echo 'Local CloudNativePG 1.31.0 rebuild with x/net 0.65.0, x/text 0.45.0, x/tools 0.53.0 and x/mod 0.43.0.' > /stage/licenses/KOOWAYY-CHANGES
 
+# SOURCE_DATE_EPOCH covers image metadata. Pin the copied file and symlink
+# timestamps as well, including on builders using the classic image store.
+ARG SOURCE_DATE_EPOCH
+RUN --network=none mv /stage /normalized && \
+    find /normalized -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 LABEL org.opencontainers.image.source="https://github.com/cloudnative-pg/cloudnative-pg" \
       org.opencontainers.image.revision="54fbfc4b2140883a972342df6242966cdf62049e" \
       org.opencontainers.image.version="1.31.0+koowayy.1" \
       org.opencontainers.image.licenses="Apache-2.0"
 WORKDIR /
-COPY --from=build --chown=65532:65532 /stage/ /
+COPY --from=build --chown=65532:65532 /normalized/ /
 USER 65532:65532
 ENTRYPOINT ["/manager"]
