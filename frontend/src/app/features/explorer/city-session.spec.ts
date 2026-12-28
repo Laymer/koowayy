@@ -300,11 +300,23 @@ describe('a linked city and generating station', () => {
     expect(document.activeElement).toBe(workload);
 
     // Pointer activation focuses the opener before its click toggles the panel.
+    const opener = host.querySelector<HTMLButtonElement>('.views .demand');
+    const link = host.querySelector<HTMLAnchorElement>('.views a');
+    if (!opener || !link) throw new Error('Missing view controls');
     click('City demand');
-    host.querySelector<HTMLButtonElement>('.views .demand')?.focus();
+    opener.focus();
     tick();
     click('City demand');
     expect(host.querySelector('kw-city-demand')).toBeNull();
+
+    click('Hide network meters');
+    click('City demand');
+    opener.focus();
+    tick();
+    link.focus();
+    tick();
+    expect(host.querySelector('kw-city-demand')).toBeNull();
+    expect(document.activeElement).toBe(link);
   });
 
   it('shows shortages, defers flexible load and preserves the controls across views', () => {

@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   openCard,
   openDeployment,
@@ -313,17 +313,36 @@ test('the deployed energy controls support keyboard navigation and readable dema
   await expect(panel).toBeHidden();
   await expect(open).toBeFocused();
 
-  await page.keyboard.press('Enter');
-  await expect(panel.getByRole('button', { name: 'Close city demand' })).toBeFocused();
+  const exposed = async (control: Locator) => {
+    await expect(control).toBeFocused();
+    expect(
+      await control.evaluate((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        const top = document.elementFromPoint(x + width / 2, y + height / 2);
+        return element.matches(':focus-visible') && element.contains(top);
+      }),
+    ).toBe(true);
+  };
+  const backFromDemand = async () => {
+    await open.press('Enter');
+    await expect(panel.getByRole('button', { name: 'Close city demand' })).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(panel).toBeHidden();
+    await exposed(open);
+  };
+  await backFromDemand();
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Tab');
+  await exposed(network(page).getByRole('slider', { name: 'Workload' }));
+
+  await network(page).getByRole('button', { name: 'Hide network meters' }).press('Enter');
+  await backFromDemand();
   await page.keyboard.press('Shift+Tab');
+  await exposed(network(page).getByRole('button', { name: 'Show network meters' }));
   await page.keyboard.press('Shift+Tab');
-  const workload = network(page).getByRole('slider', { name: 'Workload' });
-  await expect(workload).toBeFocused();
+  await exposed(network(page).getByRole('link', { name: 'Open Mátra' }));
+
+  await open.click();
+  await expect(panel).toBeVisible();
+  await open.click();
   await expect(panel).toBeHidden();
-  expect(
-    await workload.evaluate((input) => {
-      const { x, y, width, height } = input.getBoundingClientRect();
-      return document.elementFromPoint(x + width / 2, y + height / 2) === input;
-    }),
-  ).toBe(true);
 });
