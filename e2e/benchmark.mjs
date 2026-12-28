@@ -113,7 +113,12 @@ function observe() {
       callback(time);
       if (calls === 0) return;
       if (samples.draws.at(-1) !== time) samples.draws.push(time);
-      state.last = { calls, triangles };
+      if (state.last.time === time) {
+        calls += state.last.calls;
+        triangles += state.last.triangles;
+        state.frames.pop();
+      }
+      state.last = { time, calls, triangles };
       state.frames.push(state.last);
       state.peak = {
         calls: Math.max(state.peak.calls, calls),
@@ -197,21 +202,24 @@ async function prepare(browser) {
     'HBC-001': { system: 'D09', bolt: 'D09-SUB-MOUNT-4-BOLT' },
     'MNP-001': { system: 'UNIT-01', bolt: 'CW-701-P1-DISCHARGE-CHECK-OUT-B2' },
   };
-  if (environment.BENCH_FIXTURE === 'stress-million' || environment.BENCH_FIXTURE === 'stress') {
-    const system = environment.BENCH_FIXTURE === 'stress-million' ? 'TILE-001' : 'ROW-001';
-    targets[plant.code] = { system, bolt: system + '-BAY-001-L1-V-J-IN-B1' };
+  const million = environment.BENCH_FIXTURE === 'stress-million';
+  const stress = environment.BENCH_FIXTURE === 'stress';
+  const destinations = million ? [1,100,10,91,5,96,41,60,23,78] : stress ? [1,10,2,9,3,8,4,7,5,6] : [0];
+  const visits = [];
+  for (const index of destinations) {
+    const system = (million ? 'TILE-' : 'ROW-') + String(index).padStart(3, '0');
+    const target = index ? { system, bolt: system + '-BAY-013-L3-V-J-IN-B2' } : targets[plant.code];
+    const root = roots.find(({ code }) => code === (target?.system ?? 'SYS-300')) ?? roots[0];
+    const children = root ? await get(`${api}/assemblies?parentId=${root.id}`) : [];
+    if (!children.length) throw new Error('Missing assembly route');
+    const bolt = target
+      ? await get(`${api}/parts/${seedUuid('instance', target.bolt, plant.code)}`)
+      : await findBolt(get, api);
+    visits.push({ root, children, bolt });
   }
-  const target = targets[plant.code];
-  const system = target?.system ?? 'SYS-300';
-  const root = roots.find(({ code }) => code === system) ?? roots[0];
-  const children = root ? await get(`${api}/assemblies?parentId=${root.id}`) : [];
-  if (children.length === 0) throw new Error(`${plant.code} has no assemblies to visit`);
-  const bolt = target
-    ? await get(`${api}/parts/${seedUuid('instance', target.bolt, plant.code)}`)
-    : await findBolt(get, api);
   const storageState = await context.storageState();
   await context.close();
-  return { storageState, renderer, plant, root, children, bolt };
+  return { storageState, renderer, plant, visits };
 }
 
 async function findBolt(get, api) {
@@ -237,7 +245,7 @@ async function watchRequests(page, cdp) {
   // Times of the browser's network process. Events arrive in a different order in this process.
   const scene = new Map();
   cdp.on('Network.requestWillBeSent', ({ requestId, request, timestamp }) => {
-    if (request.url.includes('/scene')) scene.set(requestId, { start: timestamp });
+    if (/\/(scene|models)\b/.test(new URL(request.url).pathname)) scene.set(requestId, { start: timestamp });
   });
   const finished = ({ requestId, timestamp }) => {
     const request = scene.get(requestId);
@@ -437,7 +445,7 @@ async function readMemory(page, cdp) {
 }
 
 /** One run in a new browser context, so without anything cached. */
-async function measure(browser, { storageState, plant, root, children, bolt }) {
+async function measure(browser, { storageState, plant, visits }) {
   const context = await browser.newContext({ baseURL, storageState, viewport: VIEWPORT });
   await context.addInitScript(observe);
   const page = await context.newPage();
@@ -460,11 +468,13 @@ async function measure(browser, { storageState, plant, root, children, bolt }) {
   const closeViews = [];
   const cycles = [];
   let hoverRequests = 0;
+  const frames = [];
   for (let i = 0; i < settings.repeats; i++) {
+    const { root, children, bolt } = visits[i % visits.length];
     const orbited = await orbit(page);
     const zoomed = await zoomInto(page, root, children[i % children.length]);
     // The orbit ends at a variable angle, which can hide the bolt behind its flange.
-    if (plant.code === 'MNP-001' || plant.code === 'HBC-001') await showOverview(page);
+    if (plant.code !== 'KDH-001' || visits.length > 1) await showOverview(page);
     await openBolt(page, bolt);
     const hovered = await hoverBolt(page, bolt, requests);
     await showOverview(page);
@@ -473,7 +483,9 @@ async function measure(browser, { storageState, plant, root, children, bolt }) {
     latencies.push(...hovered.latencies);
     closeViews.push(zoomed.closeView);
     hoverRequests += hovered.requests;
+    frames.push(...await page.evaluate(() => window.__benchmark.frames.splice(0)));
     cycles.push({
+      bolt: bolt.instanceCode,
       orbitMoves: orbited.moves,
       orbitFrames: orbited.frames.length,
       wheelsPerSecond: zoomed.wheelsPerSecond,
@@ -484,10 +496,7 @@ async function measure(browser, { storageState, plant, root, children, bolt }) {
   }
   // Again, because the browser can replace a graphics process that failed.
   await hardwareRenderer(viewCanvas(page));
-  const { peak, frames } = await page.evaluate(() => {
-    const { peak, frames } = window.__benchmark;
-    return { peak, frames };
-  });
+  const peak = await page.evaluate(() => window.__benchmark.peak);
   await context.close();
 
   const metrics = {
@@ -567,7 +576,7 @@ try {
     fixture: environment.BENCH_FIXTURE,
     partCount: session.plant.partCount,
     revision: session.plant.sceneRevision,
-    bolt: session.bolt.instanceCode,
+    bolts: session.visits.map(v => v.bolt.instanceCode),
     viewport: VIEWPORT,
     load,
     settings,

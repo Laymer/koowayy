@@ -87,5 +87,6 @@ try {
   await stage(20, mode === 'endurance' ? 300 : 15);
   assert.equal((await pool()).pending, 0, 'Connections still queued after load');
 } finally {
-  for (const s of sessions) await s.logout();
+  const ended = await Promise.allSettled(sessions.map(s => s.logout()));
+  assert(ended.every(result => result.status === 'fulfilled'), 'Session cleanup failed');
 }
