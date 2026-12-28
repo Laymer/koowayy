@@ -60,12 +60,19 @@ jobs:
           password=$(openssl rand -hex 24)
           echo "::add-mask::$password"
           echo "KOOWAYY_VIEWER_PASSWORD=$password" >> "$GITHUB_ENV"
+          df -h /var/lib/docker
           scripts/ha.sh create
+          # Drop the Go compilation cache on this disposable hosted runner
+          # before building the JVM and browser layers for all four nodes.
+          if [[ $RUNNER_ENVIRONMENT == github-hosted ]]; then
+            docker builder prune --force
+          fi
           KOOWAYY_VIEWER_PASSWORD="$password" scripts/ha.sh deploy
+          df -h /var/lib/docker
       - name: Verify authenticated application and database failover
         run: |
           npm ci --prefix e2e
-          (cd e2e && npx playwright install --with-deps chromium)
+          (cd e2e && npx playwright install --with-deps --only-shell chromium)
           scripts/ha.sh verify-rollback
           node scripts/qa/failover.mjs smoke
       - if: always()

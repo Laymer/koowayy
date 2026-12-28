@@ -67,7 +67,7 @@ force-push to `main`.
 
 From a full Linux amd64 checkout with Docker running, run
 `scripts/security.sh secrets` for the reachable commit history and
-`scripts/security.sh image` for dependency files and the built runtime.
+`scripts/security.sh image` for dependency files, the application and HA workloads.
 The scripts download checksum-pinned scanners. Trivy also downloads current
 advisory databases. Before pushing, run the secrets check. It rejects
 `e2e/.auth/` in the index or any reachable commit, even if a later commit
@@ -97,6 +97,7 @@ python3 -B -m unittest discover -s scripts -p 'test_*.py'
 scripts/backend-coverage.sh "$base"
 python3 scripts/backend-mutations.py
 node --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-branches=90 scripts/*.test.mjs
+node --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-branches=90 scripts/qa/*.test.mjs
 node scripts/compatibility.mjs "$base"
 ```
 

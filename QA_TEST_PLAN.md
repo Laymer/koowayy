@@ -107,7 +107,7 @@ remove readiness and recover without restarting the web process.
 
 Require clean secret history and zero fixable high/critical image findings.
 Set `QA_SBOM_DIR` to a private absolute folder outside the checkout for
-`scripts/security.sh image`. Retain both CycloneDX inventories. Review ASVS V2
+`scripts/security.sh image`. Retain the source, runtime, gateway, PostgreSQL and operator CycloneDX inventories. Review ASVS V2
 validation, V3 browser controls, V4 APIs, V6 authentication, V7 sessions, V8 access
 control, V13 configuration, V14 data protection and V16 errors/logging. Verify
 the remaining chapters for applicability when the deployment changes.

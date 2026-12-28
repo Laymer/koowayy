@@ -10,7 +10,7 @@ loopback port remain shared dependencies. Keep it private. Do not expose the por
 
 ## Install
 
-Use Bash, Docker, kind 0.33.0, kubectl 1.38.0, OpenSSL, curl, GNU core utilities
+Use Bash, Linux amd64 Docker with BuildKit, kind 0.33.0, kubectl 1.38.0, OpenSSL, curl, GNU core utilities
 and Node 24.15+ or 26. The [kind workflow](../.github/workflows/kind.yml)
 contains pinned Linux amd64 tools. Allow room for four nodes, three application
 replicas, three 12 GiB local claims and an image build. A fresh recovery
@@ -57,8 +57,15 @@ name and port. The script starts the gateway before switching the port.
 Allow a brief interruption during that switch.
 
 The operator runs on the control plane so stopping any one worker leaves it
-running. The manifest is verified before use. The operator, instance manager,
-PostgreSQL and node images are pinned by digest. Database and web pods are
+running. The manifest is verified before use. The [operator build](../infrastructure/ha/Operator.Dockerfile)
+uses checksum-verified CloudNativePG 1.31.0 source and digest-pinned base
+images. The local build includes the x/net update tracked by #97. It runs on
+Linux amd64 only and is loaded directly into kind on every node. The
+controller and instance manager use the same local image. Prefer an official
+patch release after it passes the image and failover gates. To update a
+disposable cluster after changing this recipe, run `scripts/ha.sh operator`
+and check the database rollout before running another drill.
+Gateway, PostgreSQL and node images are pinned by digest. Database and web pods are
 distributed across the three workers. Network policies limit database ingress
 to the applications, initialization, database peers and operator. Application
 egress permits cluster DNS and PostgreSQL. Database clients verify the primary

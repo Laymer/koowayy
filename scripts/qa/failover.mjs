@@ -147,6 +147,10 @@ async function workerCommand(node, action) {
   assert([cluster + '-worker', cluster + '-worker2', cluster + '-worker3'].includes(node));
   assert.equal(await run('docker', ['inspect', '-f',
     '{{index .Config.Labels "io.x-k8s.kind.cluster"}}', node]), cluster);
+  if (action === 'start' || action === 'unpause') {
+    const status = await run('docker', ['inspect', '-f', '{{.State.Status}}', node]);
+    if (status === 'running') return;
+  }
   return run('docker', [action, node]);
 }
 
@@ -169,12 +173,12 @@ async function drill(fault, round) {
   const writes = fault === 'quorum' ? null : monitor(controller.signal, samples).catch(e => e);
   try {
     if (fault === 'worker') {
-      await workerCommand(worker, 'kill');
       stopped = true;
+      await workerCommand(worker, 'kill');
     } else if (fault === 'quorum') {
       for (const p of db) if (p.metadata.name !== primary) {
-        await workerCommand(p.spec.nodeName, 'pause');
         paused.push(p.spec.nodeName);
+        await workerCommand(p.spec.nodeName, 'pause');
       }
       // Observe the server waiting for synchronous replication. An arbitrary
       // kubectl failure is never proof of a blocked commit.
@@ -222,10 +226,13 @@ async function drill(fault, round) {
     }
   } finally {
     controller.abort();
-    if (stopped) await workerCommand(worker, 'start');
-    for (const node of paused) await workerCommand(node, 'unpause');
+    const cleanup = await Promise.allSettled([
+      ...(stopped ? [workerCommand(worker, 'start')] : []),
+      ...paused.map(node => workerCommand(node, 'unpause')),
+    ]);
     const error = await writes;
     if (error) throw error;
+    for (const result of cleanup) if (result.status === 'rejected') throw result.reason;
   }
   console.log(JSON.stringify({ fault, round, errors, passes, promotionMs, recoveredAt, limit, samples }));
   assert(passes >= 3 && recoveredAt <= limit, fault + ' exceeded recovery budget');

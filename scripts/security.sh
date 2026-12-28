@@ -38,9 +38,27 @@ case "${1:-}" in
     if [[ -n ${QA_SBOM_DIR:-} ]]; then
       mkdir -p "$QA_SBOM_DIR"
       "$work/trivy" fs --format cyclonedx --include-dev-deps --output "$QA_SBOM_DIR/source.cdx.json" .
-      "$work/trivy" image --image-src docker --format cyclonedx --output "$QA_SBOM_DIR/runtime.cdx.json" "$(cat "$work/image")"
     fi
-    "$work/trivy" image --timeout 12m --image-src docker "${checks[@]}" "$(cat "$work/image")"
+    scan_image() {
+      local name=$1 image=$2
+      "$work/trivy" image --timeout 12m --image-src docker "${checks[@]}" "$image"
+      if [[ -n ${QA_SBOM_DIR:-} ]]; then
+        "$work/trivy" image --image-src docker --format cyclonedx --output "$QA_SBOM_DIR/$name.cdx.json" "$image"
+      fi
+    }
+    scan_image runtime "$(cat "$work/image")"
+    # Scan the exact additional workloads used by HA. Reject an unpinned reference.
+    gateway=$(awk '$1 == "image:" { print $2 }' infrastructure/ha/gateway.yaml)
+    postgres=$(awk '$1 == "imageName:" { print $2 }' infrastructure/ha/postgres.yaml)
+    [[ $postgres == "$(awk '$1 == "image:" { print $2 }' infrastructure/ha/app-patch.yaml)" ]]
+    for name in gateway postgres; do
+      ref=${!name}
+      [[ $ref =~ ^[a-zA-Z0-9._:/-]+@sha256:[0-9a-f]{64}$ ]]
+      docker pull "$ref"
+      scan_image "$name" "$(docker image inspect --format '{{.Id}}' "$ref")"
+    done
+    scripts/ha-operator.sh build > "$work/operator"
+    scan_image operator "$(tail -n 1 "$work/operator")"
     ;;
   *)
     echo "Usage: $0 secrets|image" >&2

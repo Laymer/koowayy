@@ -23,17 +23,7 @@ create() {
   k create configmap ha-installation --from-literal=origin="127.0.0.1:$port"
 }
 
-operator() {
-  local image=ghcr.io/cloudnative-pg/cloudnative-pg:1.31.0
-  local digest=sha256:6ed63fb1eabc68487e1abdc5ca70973ccb8caced885f887a8953f0260ca9293e
-  curl -fsSL --retry 3 https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/v1.31.0/releases/cnpg-1.31.0.yaml -o "$work/operator"
-  echo "8c21ba315125dc9b32f7c7e91dd25afd417b13865d5d4b1fd924b3387a404520  $work/operator" | sha256sum --check
-  # Pin the operator and its instance manager. A worker fault must not evict the controller.
-  sed "s|$image$|$image@$digest|" "$work/operator" | kubectl apply --server-side -f -
-  kubectl -n cnpg-system patch deployment cnpg-controller-manager --type merge -p \
-    '{"spec":{"template":{"spec":{"nodeSelector":{"node-role.kubernetes.io/control-plane":""},"tolerations":[{"key":"node-role.kubernetes.io/control-plane","operator":"Exists","effect":"NoSchedule"}]}}}}'
-  kubectl -n cnpg-system rollout status deployment cnpg-controller-manager --timeout=240s
-}
+source scripts/ha-operator.sh
 
 credentials() {
   local role name
@@ -175,6 +165,7 @@ kind get kubeconfig --name "$cluster" > "$KUBECONFIG"
   { echo 'Wrong cluster or loopback port' >&2; exit 1; }
 source scripts/ha-data.sh
 case "${1:-}" in
+  operator) operator ;;
   deploy) build; database; initialize; verify_access; serve ;;
   gateway) gateway ;;
   status) k get cluster,pods,svc,jobs,pvc,deploy,pdb -o wide ;;
@@ -182,5 +173,5 @@ case "${1:-}" in
   rollback) k rollout undo deployment/koowayy; k rollout status deployment/koowayy --timeout=300s ;;
   backup) backup "${2:?Provide a new private archive directory}" ;;
   restore) restore "${2:?Provide a trusted archive directory}" ;;
-  *) echo 'Usage: scripts/ha.sh create|deploy|status|gateway|rollback|verify-rollback|backup DIR|restore DIR' >&2; exit 2 ;;
+  *) echo 'Usage: scripts/ha.sh create|deploy|status|operator|gateway|rollback|verify-rollback|backup DIR|restore DIR' >&2; exit 2 ;;
 esac
