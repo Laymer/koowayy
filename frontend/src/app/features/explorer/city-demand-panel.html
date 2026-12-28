@@ -6,7 +6,13 @@
   <header>
     <h2>Harbor City demand</h2>
     <span>Simulation</span>
-    <button type="button" class="kw-button" aria-label="Close city demand" (click)="closed.emit()">
+    <button
+      type="button"
+      class="kw-button"
+      aria-label="Close city demand"
+      (keydown.shift.tab)="$event.preventDefault(); closed.emit()"
+      (click)="closed.emit()"
+    >
       Close
     </button>
   </header>
