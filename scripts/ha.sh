@@ -156,8 +156,9 @@ source scripts/ha-data.sh
 case "${1:-}" in
   deploy) build; database; initialize; verify_access; serve ;;
   status) k get cluster,pods,svc,jobs,pvc,deploy,pdb -o wide ;;
+  verify-rollback) source scripts/ha-rollback.sh ;;
   rollback) k rollout undo deployment/koowayy; k rollout status deployment/koowayy --timeout=300s ;;
   backup) backup "${2:?Provide a new private archive directory}" ;;
   restore) restore "${2:?Provide a trusted archive directory}" ;;
-  *) echo 'Usage: scripts/ha.sh create|deploy|status|rollback|backup DIR|restore DIR' >&2; exit 2 ;;
+  *) echo 'Usage: scripts/ha.sh create|deploy|status|rollback|verify-rollback|backup DIR|restore DIR' >&2; exit 2 ;;
 esac

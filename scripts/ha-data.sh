@@ -71,21 +71,29 @@ backup() {
   snapshot > "$work/after"
   cmp -s "$archive/tables" "$work/after" || { echo 'Data changed during backup' >&2; return 1; }
   k get deployment koowayy -o jsonpath='{.spec.template.spec.containers[0].image}' > "$archive/image"
-  (cd "$archive" && sha256sum tables database.dump image > SHA256SUMS)
+  local config
+  config=$(k get deployment koowayy -o jsonpath='{.spec.template.spec.containers[0].envFrom[0].configMapRef.name}')
+  k get configmap "$config" -o jsonpath='{.data.KOOWAYY_FIXTURE}' > "$archive/fixture"
+  (cd "$archive" && sha256sum tables database.dump image fixture > SHA256SUMS)
   echo 'Private archive written. Verify by restoring in a fresh cluster.'
 }
 
 restore() {
   local archive=$1
   [[ $archive == /* ]]
-  (cd "$archive" && sha256sum tables database.dump image | cmp -s - SHA256SUMS) ||
+  (cd "$archive" && sha256sum tables database.dump image fixture | cmp -s - SHA256SUMS) ||
     { echo 'Invalid archive checksums' >&2; return 1; }
+  [[ $(cat "$archive/fixture") == "$fixture" ]] || { echo 'Set the source fixture' >&2; return 1; }
+  : "${KOOWAYY_VIEWER_PASSWORD:?Use the viewer password from the source installation}"
   local existing
   existing=$(k get cluster,pvc,job,deployment -o name)
   [[ -z $existing ]] || { echo 'Restore requires a fresh installation' >&2; return 1; }
   # Require the matching image that was used by the source deployment.
   tag=$(cat "$archive/image")
   [[ $tag =~ ^koowayy:build-[a-f0-9]{16}$ ]]
+  local image
+  image=$(docker image inspect "$tag" --format '{{.Id}}')
+  [[ ${image:7:16} == "${tag#koowayy:build-}" ]] || { echo 'Image tag changed' >&2; return 1; }
   kind load docker-image --name "$cluster" "$tag"
   tag=${tag#koowayy:}
   database
@@ -103,4 +111,8 @@ restore() {
   [[ $(sql -c 'SELECT count(*) FROM session_private.login_attempt') == 0 ]]
   verify_access
   serve
+  # Verify the original viewer and every restored scene before declaring recovery.
+  KOOWAYY_VIEWER_USERNAME=viewer BENCH_FIXTURE="$fixture" BENCH_RUNS=1 BENCH_WARMUP=0 \
+    node scripts/scene-benchmark.mjs "http://127.0.0.1:$port" > "$work/verified.json"
+  echo 'Verified restored public tables, restricted roles, fresh sessions and every published scene.'
 }
