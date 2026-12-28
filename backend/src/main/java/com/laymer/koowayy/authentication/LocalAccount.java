@@ -10,8 +10,9 @@ import org.springframework.security.core.userdetails.User;
 final class LocalAccount extends User {
   @Serial private static final long serialVersionUID = 1L;
   private final UUID id;
+  final UUID revision;
 
-  LocalAccount(UUID id, String username, String hash, boolean enabled, String role) {
+  LocalAccount(UUID id, String username, String hash, boolean enabled, String role, UUID revision) {
     super(
         username,
         hash,
@@ -21,6 +22,7 @@ final class LocalAccount extends User {
         true,
         List.of(new SimpleGrantedAuthority("ROLE_" + role)));
     this.id = id;
+    this.revision = revision;
   }
 
   UUID id() {
