@@ -1,4 +1,4 @@
-import { Box3, Group, MeshStandardMaterial, Vector3 } from 'three';
+import { Box3, Frustum, Group, MeshStandardMaterial, Vector3 } from 'three';
 import type { NetworkFlow } from './energy-network';
 import type { EnergyMaterials } from './energy-materials';
 import { Lamps } from './lamps';
@@ -50,18 +50,22 @@ export class CityFeeders {
     );
   }
 
-  setFlow(flow: NetworkFlow): void {
+  setFlow(flow: NetworkFlow): boolean {
+    let changed = this.windows.setShare(flow.cityLoad ?? 0);
     this.lines.forEach((line, i) => {
-      line.setPower(flow.cityFeeders?.[i] ?? flow.cityLoad ?? 0);
+      if (line.setPower(flow.cityFeeders?.[i] ?? flow.cityLoad ?? 0)) changed = true;
     });
-    this.windows.setShare(flow.cityLoad ?? 0);
+    return changed;
   }
 
-  update(now: number, animate: boolean): boolean {
+  update(now: number, animate: boolean, view?: Frustum): boolean {
     const elapsed = animate ? now - this.previous : 0;
     this.previous = now;
-    for (const line of this.lines) line.update(elapsed);
-    return animate && this.lines.some((line) => line.visible);
+    let visible = false;
+    for (const line of this.lines) {
+      if (line.update(elapsed, view)) visible = true;
+    }
+    return animate && visible;
   }
 
   get bytes(): number {
@@ -193,13 +197,14 @@ export class Harbor {
     s.build(group);
   }
 
-  setFlow(flow: NetworkFlow): void {
-    this.feeder.setPower(flow.city ?? 0);
-    this.windows.setShare(flow.cityLoad ?? 0);
+  setFlow(flow: NetworkFlow): boolean {
+    const feeder = this.feeder.setPower(flow.city ?? 0);
+    const windows = this.windows.setShare(flow.cityLoad ?? 0);
+    return feeder || windows;
   }
 
-  update(elapsed: number): void {
-    this.feeder.update(elapsed);
+  update(elapsed: number, view?: Frustum): boolean {
+    return this.feeder.update(elapsed, view);
   }
 
   get bytes(): number {

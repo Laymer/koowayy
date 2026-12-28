@@ -1,6 +1,8 @@
 import {
   BufferGeometry,
+  DynamicDrawUsage,
   Float32BufferAttribute,
+  Frustum,
   Group,
   LineBasicMaterial,
   LineSegments,
@@ -41,6 +43,7 @@ export class PowerLine {
   private readonly positions: Float32BufferAttribute;
   private readonly cursor = new Vector3();
   private distance = 0;
+  private power = -1;
 
   constructor(
     group: Group,
@@ -77,21 +80,29 @@ export class PowerLine {
       new BufferGeometry().setAttribute('position', this.positions),
       new PointsMaterial({ color: 0xffdc83, sizeAttenuation: false, ...overlay }),
     );
-    this.dots.frustumCulled = false;
+    // Use the entire route for culling. The current markers can all be at one end.
+    this.line.geometry.computeBoundingSphere();
+    this.dots.geometry.boundingSphere = this.line.geometry.boundingSphere;
+    this.positions.setUsage(DynamicDrawUsage);
     this.line.renderOrder = 10;
     this.dots.renderOrder = 11;
     group.add(this.line, this.dots);
+    this.dots.updateWorldMatrix(true, false);
     this.setPower(0);
   }
 
   /** @param share power in relation to the plant's capacity, from 0 to 1 */
-  setPower(share: number): void {
-    const visible = share > 1e-4;
+  setPower(share: number): boolean {
+    const power = share > 1e-4 && this.routes.length ? Math.min(1, share) : 0;
+    if (this.power === power) return false;
+    this.power = power;
+    const visible = power > 0;
     this.line.visible = this.dots.visible = visible;
-    const strength = Math.sqrt(Math.max(0, Math.min(1, share)));
+    const strength = Math.sqrt(power);
     this.line.material.opacity = 0.25 + 0.6 * strength;
     this.dots.material.opacity = Math.min(1, 0.3 + strength);
     this.dots.material.size = 2.5 + 3.5 * strength;
+    return true;
   }
 
   get visible(): boolean {
@@ -104,15 +115,18 @@ export class PowerLine {
     );
   }
 
-  update(elapsedMs: number): void {
-    if (!this.visible) return;
+  /** Returns whether any markers are in view, even on the first frame with zero elapsed time. */
+  update(elapsedMs: number, view?: Frustum): boolean {
+    if (!this.visible || (view && !view.intersectsObject(this.dots))) return false;
+    if (!elapsedMs && this.positions.version > 0) return true;
     this.distance += Math.min(MAX_FRAME_MS, elapsedMs) * SPEED * this.scale;
     let index = 0;
     for (const { points, ends, length, count } of this.routes) {
       const spacing = length / count;
+      const offset = this.distance % spacing;
       let segment = 1;
       for (let i = 0; i < count; i++) {
-        const at = i * spacing + (this.distance % spacing);
+        const at = i * spacing + offset;
         while (segment < ends.length - 1 && (ends[segment] ?? 0) < at) segment++;
         const from = points[segment - 1];
         const to = points[segment];
@@ -124,6 +138,7 @@ export class PowerLine {
       }
     }
     this.positions.needsUpdate = true;
+    return true;
   }
 
   dispose(): void {

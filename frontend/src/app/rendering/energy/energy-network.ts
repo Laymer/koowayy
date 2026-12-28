@@ -1,4 +1,4 @@
-import { Box3, Group, Vector3 } from 'three';
+import { Box3, Frustum, Group, Vector3 } from 'three';
 import { DataCentre } from './data-centre';
 import { EnergyMaterials } from './energy-materials';
 import { Harbor } from './harbor';
@@ -65,23 +65,24 @@ export class EnergyNetwork {
     return this.grid.bytes + this.dataCentre.bytes + (this.city?.bytes ?? 0);
   }
 
-  setFlow(flow: NetworkFlow): void {
+  setFlow(flow: NetworkFlow): boolean {
     const { exported, region, dataCentre, dataCentreLoad } = flow;
-    this.city?.setFlow(flow);
+    const city = this.city?.setFlow(flow);
     this.active = exported > 0;
-    this.grid.setPower(exported, region);
-    this.dataCentre.setPower(dataCentre, dataCentreLoad);
+    const grid = this.grid.setPower(exported, region);
+    const centre = this.dataCentre.setPower(dataCentre, dataCentreLoad);
+    return grid || centre || !!city;
   }
 
   /** Returns true while something moves. Without animation, the markers stay where they are. */
-  update(now: number, animate: boolean): boolean {
+  update(now: number, animate: boolean, view?: Frustum): boolean {
     const elapsed = animate ? now - this.lastTime : 0;
     this.lastTime = now;
     if (!this.active) return false;
-    this.city?.update(elapsed);
-    this.grid.update(elapsed);
-    this.dataCentre.update(elapsed);
-    return animate;
+    const city = this.city?.update(elapsed, view);
+    const grid = this.grid.update(elapsed, view);
+    const centre = this.dataCentre.update(elapsed, view);
+    return animate && (grid || centre || !!city);
   }
 
   dispose(): void {

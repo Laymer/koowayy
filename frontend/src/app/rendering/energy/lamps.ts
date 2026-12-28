@@ -39,9 +39,12 @@ export class Lamps {
   private readonly total: number;
 
   /** @param share lit lamps, from 0 to 1 */
-  setShare(share: number): void {
-    this.mesh.count = Math.round(this.total * Math.max(0, Math.min(1, share)));
-    this.mesh.visible = this.mesh.count > 0;
+  setShare(share: number): boolean {
+    const count = Math.round(this.total * Math.max(0, Math.min(1, share)));
+    const changed = this.mesh.count !== count;
+    this.mesh.count = count;
+    this.mesh.visible = count > 0;
+    return changed;
   }
 
   get bytes(): number {

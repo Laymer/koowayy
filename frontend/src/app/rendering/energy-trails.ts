@@ -1,6 +1,8 @@
 import {
   BufferGeometry,
+  DynamicDrawUsage,
   Float32BufferAttribute,
+  Frustum,
   Group,
   LineBasicMaterial,
   LineSegments,
@@ -26,7 +28,7 @@ export class EnergyTrails {
   private readonly dots;
   private readonly positions;
   private readonly cursor = new Vector3();
-  private power = 0;
+  private power = -1;
   private distance = 0;
   private lastTime = 0;
   constructor(container: Group, metadata: unknown, source: 'base' | 'reserve' = 'base') {
@@ -78,10 +80,14 @@ export class EnergyTrails {
         depthWrite: false,
       }),
     );
-    this.dots.frustumCulled = false;
+    // Use the entire route for culling. The current markers can all be at one end.
+    this.line.geometry.computeBoundingSphere();
+    this.dots.geometry.boundingSphere = this.line.geometry.boundingSphere;
+    this.positions.setUsage(DynamicDrawUsage);
     this.line.renderOrder = 10;
     this.dots.renderOrder = 11;
     container.add(this.line, this.dots);
+    this.dots.updateWorldMatrix(true, false);
     this.setPower(0);
   }
   get bytes(): number {
@@ -89,16 +95,22 @@ export class EnergyTrails {
       this.positions.array.byteLength + this.line.geometry.getAttribute('position').array.byteLength
     );
   }
-  setPower(fraction: number): void {
-    this.power = Math.max(0, Math.min(1, fraction));
+  setPower(fraction: number): boolean {
+    const power = Math.max(0, Math.min(1, fraction));
+    if (this.power === power) return false;
+    this.power = power;
     this.line.visible = this.dots.visible = this.power > 0;
     this.line.material.opacity = 0.85 * this.power;
     this.dots.material.opacity = this.power;
+    return this.segments.length > 0;
   }
-  update(now: number, animate: boolean): boolean {
+  update(now: number, animate: boolean, view?: Frustum): boolean {
     if (!this.power || !this.segments.length) return false;
-    if (animate) this.distance += Math.min(100, now - this.lastTime) * 0.014 * this.power;
+    const elapsed = animate ? now - this.lastTime : 0;
     this.lastTime = now;
+    if (view && !view.intersectsObject(this.dots)) return false;
+    if (!elapsed && this.positions.version > 0) return animate;
+    this.distance += Math.min(100, elapsed) * 0.014 * this.power;
     let index = 0;
     for (const { start, end, length, count } of this.segments) {
       for (let i = 0; i < count; i++) {
