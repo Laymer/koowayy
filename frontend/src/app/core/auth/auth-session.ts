@@ -1,11 +1,14 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, switchMap, timeout } from 'rxjs';
 import { User } from '../contracts/api';
 import { ApiClient } from '../http/api-client';
 import { ApiError } from '../http/api-error';
 
 /** Set in this tab while a sign-out is unconfirmed. Contains nothing about the user. */
 const SIGN_OUT_KEY = 'koowayy.sign-out';
+
+/** A stalled connection must not keep the retry from the user for longer. */
+const SIGN_OUT_TIMEOUT_MS = 15_000;
 
 export type SignOutState = 'none' | 'pending' | 'unconfirmed';
 
@@ -56,8 +59,12 @@ export class AuthSession {
     writeMarker(true);
     this.clear();
     try {
-      await this.refreshCsrfToken();
-      await firstValueFrom(this.api.logout());
+      await firstValueFrom(
+        this.api.get('/auth/csrf').pipe(
+          switchMap(() => this.api.logout()),
+          timeout(SIGN_OUT_TIMEOUT_MS),
+        ),
+      );
     } catch (error) {
       // A 401 means that the session has already ended, which is the intended result.
       if (!(error instanceof ApiError && error.status === 401)) {

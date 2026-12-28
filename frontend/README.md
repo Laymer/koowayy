@@ -51,7 +51,7 @@ the current page. Engineering data must therefore belong to a page. The only exc
 `FacilityViewers`, which keeps one 3D view and releases it when the session ends.
 
 Signing out forgets the user and opens the login page before the server answers. The login page is
-part of the initial bundle, so this works without a connection. A failed or lost answer does not tell
+part of the initial bundle, so this works without a connection. A failed or lost answer, or none within 15 seconds, does not tell
 whether the session ended. The login page then says so and offers a retry, and it never repeats the
 request on its own. Until the server confirms with a success or a 401, a flag in `sessionStorage`
 prevents a reload of the tab from restoring the session. If storage is blocked, the flag only lasts

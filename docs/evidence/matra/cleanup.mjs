@@ -105,7 +105,6 @@ try {
   }
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.waitForURL('**/login');
-  await page.getByRole('button', { name: 'Sign in' }).waitFor();
   await page.waitForFunction(() => window.resources().live.length === 0);
   const afterSignOut = await snapshot();
   assert.equal(afterSignOut.created, samples.length);
