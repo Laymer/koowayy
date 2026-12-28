@@ -282,6 +282,8 @@ test('signing out of a live city clears its viewer, energy and supply settings',
 test('the deployed energy controls support keyboard navigation and readable demand values', async ({
   page,
 }) => {
+  // CSS viewport of a 1920 × 1080 Chromium desktop at 200% zoom.
+  await page.setViewportSize({ width: 960, height: 496 });
   const city = await openDeployment(page, 'city');
   await page.goto(city.path);
   await expect(settled(page)).toBeVisible(sceneWait);
@@ -310,4 +312,18 @@ test('the deployed energy controls support keyboard navigation and readable dema
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
   await expect(open).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(panel.getByRole('button', { name: 'Close city demand' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  const workload = network(page).getByRole('slider', { name: 'Workload' });
+  await expect(workload).toBeFocused();
+  await expect(panel).toBeHidden();
+  expect(
+    await workload.evaluate((input) => {
+      const { x, y, width, height } = input.getBoundingClientRect();
+      return document.elementFromPoint(x + width / 2, y + height / 2) === input;
+    }),
+  ).toBe(true);
 });
