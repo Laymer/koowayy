@@ -67,7 +67,10 @@ backup() {
   # Retain session table definitions and grants, never session rows or login history.
   postgres pg_dump -U postgres -Fc -d koowayy -n public -n session_private \
     --exclude-table-data='session_private.*' > "$archive/database.dump"
-  postgres pg_restore --list < "$archive/database.dump" >/dev/null
+  # Listing only reads the archive header. The exec stream can block when
+  # its reader exits before kubectl has finished sending a large dump.
+  postgres pg_restore --exit-on-error --file=/dev/null < "$archive/database.dump" 2>"$work/verify-errors" ||
+    { echo 'Archive verification failed. Keep the dump private.' >&2; return 1; }
   snapshot > "$work/after"
   cmp -s "$archive/tables" "$work/after" || { echo 'Data changed during backup' >&2; return 1; }
   k get deployment koowayy -o jsonpath='{.spec.template.spec.containers[0].image}' > "$archive/image"
