@@ -66,6 +66,23 @@ async function writeMarker(primary) {
   acknowledged.add(id);
 }
 
+// Keep issuing uniquely identified writes during the disruption. An uncertain
+// COMMIT is never retried. Recheck every positive acknowledgement after rejoin.
+async function monitor(signal) {
+  while (!signal.aborted) {
+    const state = await database();
+    const primary = state.status.currentPrimary;
+    if (primary) {
+      try {
+        await writeMarker(primary);
+      } catch {
+        // The old pod may vanish between discovery and COMMIT.
+      }
+    }
+    await sleep(500);
+  }
+}
+
 async function verifyLedger({ primary, db }) {
   const writers = await Promise.all(db.map(async p => {
     const name = p.metadata.name;
@@ -114,6 +131,8 @@ async function drill(fault, round) {
   let recoveredAt = 0;
   const start = performance.now();
   let resume = start;
+  const controller = new AbortController();
+  const writes = fault === 'quorum' ? null : monitor(controller.signal).catch(e => e);
   try {
     if (fault === 'worker') {
       await workerCommand(worker, 'kill');
@@ -169,8 +188,11 @@ async function drill(fault, round) {
     console.log(JSON.stringify({ fault, round, errors, passes, recoveredAt, limit }));
     assert(passes >= 3 && recoveredAt <= limit, fault + ' exceeded recovery budget');
   } finally {
+    controller.abort();
     if (stopped) await workerCommand(worker, 'start');
     for (const node of paused) await workerCommand(node, 'unpause');
+    const error = await writes;
+    if (error) throw error;
   }
   const after = await healthy();
   if (fault === 'app') assert(!after.apps.some(p => p.metadata.name === target));
@@ -194,7 +216,7 @@ try {
   for (let i = 0; i < 19; i++) sessions.push(await login(url, 1800));
   const { data } = await sessions[0].request('plants');
   verifyFixture(data, process.env.KOOWAYY_FIXTURE);
-  viewer = await openViewer(url, data.find(p => p.code === 'KDH-001'));
+  viewer = await openViewer(url, data.find(p => p.code === 'MNP-001') ?? data[0]);
   for (let round = 0; round < (smoke ? 1 : 3); round++) {
     for (const fault of (smoke ? ['app', 'primary'] : ['app', 'primary', 'worker', 'quorum'])) {
       await drill(fault, round);

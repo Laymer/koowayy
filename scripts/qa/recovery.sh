@@ -11,7 +11,7 @@ stage() {
   (cd e2e && E2E_RESTART_STAGE="$1" ../scripts/browser-check.sh 2 npx playwright test \
     --project=chromium --trace=off --workers=1 --grep "$2" tests/integrated/parity.spec.ts)
 }
-trap 'rm -f "e2e/.auth/restart-127-0-0-1-$KOOWAYY_PORT.json"' EXIT
+trap 'rm -f "e2e/.auth/restart-127.0.0.1-$KOOWAYY_PORT.json"' EXIT
 stage before 'saves a signed-in visit'
 docker compose restart app
 docker compose up -d --wait --no-deps --wait-timeout 180 app
