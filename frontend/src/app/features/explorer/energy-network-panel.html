@@ -1,8 +1,4 @@
-<section
-  aria-label="Energy network"
-  [class.connected]="linkedSite()"
-  (focusin)="uncoverFocus($event)"
->
+<section aria-label="Energy network" [class.connected]="linkedSite()">
   <div class="views" role="group" aria-label="Show in 3D">
     @if (!generation().plantId) {
       @for (view of views; track view.site) {

@@ -343,6 +343,19 @@ test('city demand never hides keyboard focus at 200% zoom and closes with Escape
   await expect(panel).toBeHidden();
   await expect(opener).toBeFocused();
 
+  // Folding the meters moves the focused button behind the panel at this size.
+  await page.setViewportSize({ width: 640, height: 360 });
+  await openWithKeyboard();
+  const fold = network(page).getByRole('button', { name: /network meters/ });
+  await fold.focus();
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await expect(panel).toBeHidden();
+  await expect(fold).toBeFocused();
+  expect(await uncovered()).toBe(true);
+  await page.keyboard.press('Enter');
+
   // At this width the panel covers part of its opener. A click on the rest must not reopen it.
   await page.setViewportSize({ width: 800, height: 496 });
   await openWithKeyboard();
@@ -351,4 +364,19 @@ test('city demand never hides keyboard focus at 200% zoom and closes with Escape
   await page.mouse.click(box.x + box.width - 4, box.y + box.height / 2);
   await expect(panel).toBeHidden();
   await expect(opener).toHaveAttribute('aria-expanded', 'false');
+
+  // With an inspector below a short 3D view, the panel also reaches the energy flow and the toolbar.
+  await page.setViewportSize({ width: 683, height: 384 });
+  await openWithKeyboard();
+  await panel.getByRole('button', { name: 'Districts' }).click();
+  await panel.getByRole('link', { name: 'Crown Square' }).click();
+  await expect(page.getByRole('complementary', { name: 'Selected assembly' })).toBeVisible();
+  for (const name of ['Overview', 'Diagnostics', 'Expand energy flow']) {
+    const covered = page.getByRole('button', { name, exact: true });
+    await openWithKeyboard();
+    await covered.focus();
+    await expect(panel, name).toBeHidden();
+    await expect(covered).toBeFocused();
+    expect(await uncovered(), name).toBe(true);
+  }
 });

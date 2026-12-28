@@ -33,7 +33,10 @@ const LOADING: SceneStatus = { phase: 'loading', loadedParts: 0, totalParts: 0, 
   imports: [EnergyFlow, EnergyNetworkPanel, FailureProbability, RenderDiagnostics, RequestError],
   templateUrl: './scene-viewport.html',
   styleUrl: './scene-viewport.css',
-  host: { '(document:keydown)': 'onKeydown($event)' },
+  host: {
+    '(document:keydown)': 'onKeydown($event)',
+    '(focusin)': 'networkPanel()?.uncoverFocus()',
+  },
 })
 export class SceneViewport {
   readonly plantId = input.required<string>();
@@ -49,7 +52,7 @@ export class SceneViewport {
   private readonly viewers = inject(FacilityViewers);
   private readonly network = inject(NetworkSession);
   private readonly container = viewChild.required<ElementRef<HTMLElement>>('container');
-  private readonly networkPanel = viewChild(EnergyNetworkPanel);
+  protected readonly networkPanel = viewChild(EnergyNetworkPanel);
   protected readonly viewer = signal<SceneViewer | null>(null);
 
   private pinnedHere: string | null = null;

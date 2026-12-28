@@ -320,6 +320,34 @@ describe('a linked city and generating station', () => {
     expect(document.activeElement).toBe(workload);
   });
 
+  it.each(['.toolbar button', '[aria-label="Power generation"]', '.fold'])(
+    'closes city demand when %s ends up behind it',
+    (selector) => {
+      const { host, open, click } = setup();
+      open('harbor');
+      click('City demand');
+      const control = host.querySelector<HTMLElement>(selector);
+      const panel = host.querySelector('kw-city-demand');
+      if (!control || !panel) throw new Error('Missing ' + selector);
+      vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 300));
+      const box = vi.spyOn(control, 'getBoundingClientRect');
+      if (selector === '.fold') {
+        // Focused beside the panel, and moved by its own click.
+        box.mockReturnValue(new DOMRect(500, 0, 20, 20));
+        control.focus();
+        box.mockReturnValue(new DOMRect(300, 0, 20, 20));
+        expect(panel.isConnected).toBe(true);
+        click('Hide network meters');
+      } else {
+        box.mockReturnValue(new DOMRect(300, 0, 20, 20));
+        control.focus();
+      }
+      TestBed.tick();
+      expect(host.querySelector('kw-city-demand')).toBeNull();
+      expect(document.activeElement).toBe(control);
+    },
+  );
+
   it('closes city demand with Escape from any control before clearing the selection', () => {
     const { fixture, host, open, click, tick } = setup();
     const pinned = vi.fn();

@@ -1,4 +1,5 @@
 import {
+  afterRenderEffect,
   Component,
   computed,
   ElementRef,
@@ -7,6 +8,7 @@ import {
   linkedSignal,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -91,6 +93,16 @@ export class EnergyNetworkPanel {
     return dataCentre === 1 && this.plantOn() ? 'Computing' : 'Changing load';
   });
 
+  constructor() {
+    // Folding the meters can move the focused button behind the city demand.
+    afterRenderEffect(() => {
+      this.collapsed();
+      untracked(() => {
+        this.uncoverFocus();
+      });
+    });
+  }
+
   /** Moves the network on together with the plant. */
   advance(tick: GenerationTick): void {
     const capacity = this.capacity();
@@ -161,14 +173,14 @@ export class EnergyNetworkPanel {
   private readonly demandPanel = viewChild(CityDemandPanel, { read: ElementRef });
 
   /**
-   * The city demand covers different controls at each window size. It closes when the keyboard
-   * reaches one of them, and stays open next to the others.
+   * The city demand covers different controls of the 3D view at each window size. It closes when
+   * the keyboard is on one of them, and stays open next to the others.
    */
-  protected uncoverFocus(event: FocusEvent): void {
-    const control = event.target as HTMLElement;
+  uncoverFocus(): void {
+    const control = document.activeElement;
     const panel = this.demandPanel()?.nativeElement as HTMLElement | undefined;
     // A pointer can only focus what is visible, and its click must still find the panel open.
-    if (!panel || panel.contains(control) || !control.matches(':focus-visible')) return;
+    if (!panel || panel.contains(control) || !control?.matches(':focus-visible')) return;
     const cover = panel.getBoundingClientRect();
     const box = control.getBoundingClientRect();
     const apart =
