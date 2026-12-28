@@ -276,3 +276,79 @@ test('signing out of a live city clears its viewer, energy and supply settings',
     await guest.close();
   }
 });
+
+test('city demand never hides keyboard focus at 200% zoom and closes with Escape', async ({
+  page,
+}) => {
+  // The CSS viewport of a 1920 × 1080 Chromium desktop at 200% zoom.
+  await page.setViewportSize({ width: 960, height: 496 });
+  const city = await openDeployment(page, 'city');
+  await page.goto(city.path);
+  await expect(settled(page)).toBeVisible(sceneWait);
+  const panel = page.getByRole('region', { name: 'Harbor City demand' });
+  const opener = page.getByRole('button', { name: 'City demand', exact: true });
+  const close = panel.getByRole('button', { name: 'Close city demand' });
+  const supply = control(page, 'Harbor City supply');
+  const workload = network(page).getByRole('slider', { name: 'Workload' });
+  const uncovered = () =>
+    page.evaluate(() => {
+      const control = document.activeElement;
+      if (!control) return false;
+      const { x, y, width, height } = control.getBoundingClientRect();
+      const top = document.elementFromPoint(x + width / 2, y + height / 2);
+      return control.contains(top);
+    });
+  const openWithKeyboard = async () => {
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    await expect(close).toBeFocused();
+  };
+
+  // The panel stays open beside a visible control, and Escape works from there.
+  await openWithKeyboard();
+  await page.keyboard.press('Shift+Tab');
+  await expect(supply).toBeFocused();
+  await expect(panel).toBeVisible();
+  expect(await uncovered()).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(opener).toBeFocused();
+
+  // Backwards onto a covered control.
+  await openWithKeyboard();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(panel).toBeHidden();
+  await expect(workload).toBeFocused();
+  expect(await uncovered()).toBe(true);
+
+  // Forwards onto a covered control, from above the network.
+  await openWithKeyboard();
+  const power = page.getByRole('switch', { name: 'Power generation' });
+  await power.focus();
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(panel).toBeHidden();
+  await expect(page.getByRole('link', { name: 'Open Mátra', exact: true })).toBeFocused();
+  expect(await uncovered()).toBe(true);
+
+  // Forwards through the whole panel and off the end of the page.
+  await openWithKeyboard();
+  await expect(async () => {
+    await page.keyboard.press('Tab');
+    expect(await panel.evaluate((region) => region.contains(document.activeElement))).toBe(false);
+  }).toPass();
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(opener).toBeFocused();
+
+  // At this width the panel covers part of its opener. A click on the rest must not reopen it.
+  await page.setViewportSize({ width: 800, height: 496 });
+  await openWithKeyboard();
+  const box = await opener.boundingBox();
+  if (!box) throw new Error('Missing City demand button');
+  await page.mouse.click(box.x + box.width - 4, box.y + box.height / 2);
+  await expect(panel).toBeHidden();
+  await expect(opener).toHaveAttribute('aria-expanded', 'false');
+});

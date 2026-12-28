@@ -49,6 +49,7 @@ export class SceneViewport {
   private readonly viewers = inject(FacilityViewers);
   private readonly network = inject(NetworkSession);
   private readonly container = viewChild.required<ElementRef<HTMLElement>>('container');
+  private readonly networkPanel = viewChild(EnergyNetworkPanel);
   protected readonly viewer = signal<SceneViewer | null>(null);
 
   private pinnedHere: string | null = null;
@@ -149,7 +150,10 @@ export class SceneViewport {
   protected onKeydown(event: KeyboardEvent): void {
     const { target } = event;
     const typing = target instanceof Element && target.closest('input, select, textarea') !== null;
-    if (typing || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    // Escape closes the city demand from any control first, and then clears the selection.
+    if (event.key === 'Escape' && this.networkPanel()?.dismissDemand()) return;
+    if (typing) return;
     switch (event.key) {
       case 'f':
       case 'F':

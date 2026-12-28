@@ -279,6 +279,76 @@ describe('a linked city and generating station', () => {
     expect(host.querySelector('[data-testid="city-deferred"]')).toBeNull();
   });
 
+  it('closes city demand only when the keyboard reaches a control that it covers', () => {
+    const { host, open, click, tick } = setup();
+    open('harbor');
+    click('City demand');
+    const find = (selector: string) => {
+      const element = host.querySelector<HTMLElement>(selector);
+      if (!element) throw new Error('Missing ' + selector);
+      return element;
+    };
+    const place = (element: HTMLElement, x: number, y: number, width: number, height: number) =>
+      vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(new DOMRect(x, y, width, height));
+    const panel = find('kw-city-demand');
+    const workload = find('[aria-label="Workload"]');
+    place(panel, 100, 100, 400, 300);
+    for (const [x, y] of [
+      [80, 200],
+      [500, 200],
+      [200, 80],
+      [200, 400],
+    ] as const) {
+      place(workload, x, y, 20, 20);
+      workload.focus();
+      tick();
+      expect(panel.isConnected, `beside the panel at ${String(x)}, ${String(y)}`).toBe(true);
+      find('[aria-label="Time of day"]').focus();
+      tick();
+      expect(panel.isConnected).toBe(true);
+    }
+    place(workload, 490, 200, 20, 20);
+    const matches = vi.spyOn(workload, 'matches').mockReturnValue(false);
+    workload.focus();
+    tick();
+    expect(panel.isConnected, 'focused with a pointer').toBe(true);
+    workload.blur();
+    matches.mockRestore();
+    workload.focus();
+    tick();
+    expect(panel.isConnected).toBe(false);
+    expect(document.activeElement).toBe(workload);
+  });
+
+  it('closes city demand with Escape from any control before clearing the selection', () => {
+    const { fixture, host, open, click, tick } = setup();
+    const pinned = vi.fn();
+    fixture.componentInstance.pinned.subscribe(pinned);
+    open('harbor');
+    const escape = (selector: string, init?: KeyboardEventInit) => {
+      const control = host.querySelector<HTMLElement>(selector);
+      if (!control) throw new Error('Missing ' + selector);
+      control.focus();
+      control.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, ...init }),
+      );
+      tick();
+    };
+    for (const selector of ['[aria-label="Workload"]', '.toolbar button', '.demand']) {
+      click('City demand');
+      escape(selector, { ctrlKey: true });
+      expect(host.querySelector('kw-city-demand')).not.toBeNull();
+      escape(selector);
+      expect(host.querySelector('kw-city-demand'), selector).toBeNull();
+      expect(document.activeElement).toBe(host.querySelector('.demand'));
+    }
+    expect(pinned).not.toHaveBeenCalled();
+    escape('[aria-label="Workload"]');
+    expect(pinned).not.toHaveBeenCalled();
+    escape('.demand');
+    expect(pinned).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
   it('shows shortages, defers flexible load and preserves the controls across views', () => {
     const { open, tick, click, read, change, flows, host } = setup();
     open('harbor');

@@ -151,6 +151,34 @@ export class EnergyNetworkPanel {
     this.demandButton()?.nativeElement.focus({ preventScroll: true });
   }
 
+  /** Closes the city demand if it is open, and returns whether it was. */
+  dismissDemand(): boolean {
+    const open = this.demandOpen();
+    if (open) this.closeDemand();
+    return open;
+  }
+
+  private readonly demandPanel = viewChild(CityDemandPanel, { read: ElementRef });
+
+  /**
+   * The city demand covers different controls at each window size. It closes when the keyboard
+   * reaches one of them, and stays open next to the others.
+   */
+  protected uncoverFocus(event: FocusEvent): void {
+    const control = event.target as HTMLElement;
+    const panel = this.demandPanel()?.nativeElement as HTMLElement | undefined;
+    // A pointer can only focus what is visible, and its click must still find the panel open.
+    if (!panel || panel.contains(control) || !control.matches(':focus-visible')) return;
+    const cover = panel.getBoundingClientRect();
+    const box = control.getBoundingClientRect();
+    const apart =
+      box.right <= cover.left ||
+      box.left >= cover.right ||
+      box.bottom <= cover.top ||
+      box.top >= cover.bottom;
+    if (!apart) this.demandOpen.set(false);
+  }
+
   protected toggleCity(): void {
     this.cityOn.update((on) => !on);
   }
