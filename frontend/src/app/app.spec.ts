@@ -76,6 +76,7 @@ describe('App', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    sessionStorage.clear();
     vi.restoreAllMocks();
     // Pages also load their own data, which these tests ignore.
     expect(http.match(({ url }) => url.includes('/auth/'))).toEqual([]);
@@ -237,9 +238,56 @@ describe('App', () => {
     await answer('/auth/me', viewer);
     element().querySelector<HTMLButtonElement>('.account button')?.click();
     await settle();
+    expect(router.url).toBe('/login');
+    expect(text('kw-app-shell')).toBeUndefined();
+    expect(text('.notice')).toContain('Confirming sign-out');
     await answer('/auth/csrf', null, { status: 500, statusText: 'Error' });
-    expect(router.url).toBe('/plants');
-    expect(text('kw-error-banner')).toContain('Sign-out could not be confirmed.');
+    expect(text('.failure')).toContain('Sign-out could not be confirmed.');
+    expect(sessionStorage.getItem('koowayy.logoutPending')).toBe('1');
+    element().querySelector<HTMLButtonElement>('main > button')?.click();
+    await settle();
+    await answer('/auth/csrf', { headerName: 'X-XSRF-TOKEN', token: 't' });
+    await answer('/auth/logout', null, unauthorized);
+    expect(sessionStorage.length).toBe(0);
+    expect(text('.notice')).toBeUndefined();
+    expect(text('main > .failure')).toBeUndefined();
+  });
+
+  it('refuses to restore an unconfirmed session after refresh and handles repeated clicks', async () => {
+    sessionStorage.setItem('koowayy.logoutPending', '1');
+    await open('/catalogue');
+    expect(text('main > .failure')).toContain('server session may still be active');
+    expect(text('kw-app-shell')).toBeUndefined();
+    const retry = element().querySelector<HTMLButtonElement>('main > button');
+    retry?.click();
+    retry?.click();
+    await answer('/auth/csrf', { headerName: 'X-XSRF-TOKEN', token: 't' });
+    await answer('/auth/logout', null);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('discards the protected view even if browser storage is disabled', async () => {
+    vi.stubGlobal('sessionStorage', {
+      getItem: () => {
+        throw new Error('Storage blocked');
+      },
+      setItem: () => {
+        throw new Error('Storage blocked');
+      },
+      removeItem: () => {
+        throw new Error('Storage blocked');
+      },
+    });
+    await open('/plants');
+    await answer('/auth/me', viewer);
+    element().querySelector<HTMLButtonElement>('.account button')?.click();
+    await settle();
+    expect(router.url).toBe('/login');
+    expect(text('kw-app-shell')).toBeUndefined();
+    await answer('/auth/csrf', null, { status: 503, statusText: 'Unavailable' });
+    expect(text('main > .failure')).toContain('Sign-out could not be confirmed.');
+    await router.navigateByUrl('/plants');
+    expect(text('kw-app-shell')).toBeUndefined();
   });
 
   it('returns to the login page once when the session expires', async () => {

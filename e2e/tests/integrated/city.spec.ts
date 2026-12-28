@@ -264,6 +264,7 @@ test('signing out of a live city clears its viewer, energy and supply settings',
     const released = await watchRelease(guest);
     await guest.getByRole('button', { name: 'Sign out' }).click();
     await expect(guest).toHaveURL(/\/login$/);
+    await expect(guest.getByRole('button', { name: 'Sign in' })).toBeVisible();
     await expect.poll(released).toBe(true);
     await expect(canvas(guest)).toHaveCount(0);
     expect((await guest.request.get(`${city.api}/scene`)).status()).toBe(401);

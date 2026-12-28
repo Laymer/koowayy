@@ -45,8 +45,9 @@ requirement. Its output with TypeScript 6.0 is identical.
 
 ## Sessions
 
-`core/auth` keeps the signed-in user in memory. The session itself is an HttpOnly cookie, and nothing
-is written to browser storage. A 401 on any request returns the user to the login page, which destroys
+`core/auth` keeps the signed-in user in memory. The session itself is an HttpOnly cookie.
+A tab with an unconfirmed logout stores only a pending flag in `sessionStorage`, so a reload
+cannot silently restore the user. If storage is disabled this guard lasts only until reload. A 401 on any request returns the user to the login page, which destroys
 the current page. Engineering data must therefore belong to a page. The only exception is
 `FacilityViewers`, which keeps one 3D view and releases it when the session ends.
 

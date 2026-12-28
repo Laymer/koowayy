@@ -9,9 +9,7 @@
   @if (user(); as user) {
     <div class="account">
       <span class="username">{{ user.username }}</span>
-      <button type="button" [attr.aria-disabled]="signingOut()" (click)="signOut()">
-        Sign out
-      </button>
+      <button type="button" (click)="signOut()">Sign out</button>
     </div>
   }
 </header>
