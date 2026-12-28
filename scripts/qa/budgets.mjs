@@ -43,7 +43,11 @@ export function timing(report, fixture, peers) {
     assert.equal(cycles.length, 10);
     assert.equal(new Set(cycles.map(c => c.bolt)).size, 10);
     for (const c of cycles) {
-      assert(c.parts > 0 && c.parts <= 25000 && c.hovers === 10 && c.orbitFrames > 0 && c.zoomFrames > 0);
+      assert(c.hovers === 10 && c.orbitFrames > 0 && c.zoomFrames > 0);
+      for (const point of [c, c.selected]) {
+        assert(Number.isInteger(point.parts) && point.parts > 0 && point.parts <= 25000);
+        assert(Number.isFinite(point.gpuMiB) && point.gpuMiB > 0 && point.gpuMiB <= 512);
+      }
     }
     for (const action of ['Orbit', 'Zoom']) {
       const fps = metrics[action + ', frames per second'];

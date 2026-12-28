@@ -2,7 +2,7 @@
 // Usage: BENCH_FIXTURE=demo BENCH_PLANT=MNP-001 E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD=... node benchmark.mjs [report.json]
 // See README.md for the settings, the meaning of the numbers and their limits.
 import { startPeers } from './support/peers.mjs';
-import { writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { launchHardwareBrowser } from './support/hardware-browser.mjs';
 import { seedUuid, verifyBrowserBenchmark } from '../scripts/fixture.mjs';
@@ -477,6 +477,7 @@ async function measure(browser, { storageState, plant, visits }) {
     if (plant.code !== 'KDH-001' || visits.length > 1) await showOverview(page);
     await openBolt(page, bolt);
     const hovered = await hoverBolt(page, bolt, requests);
+    const selected = await readMemory(page, cdp);
     await showOverview(page);
     orbitFrames.push(...orbited.frames);
     zoomFrames.push(...zoomed.frames);
@@ -486,6 +487,7 @@ async function measure(browser, { storageState, plant, visits }) {
     frames.push(...await page.evaluate(() => window.__benchmark.frames.splice(0)));
     cycles.push({
       bolt: bolt.instanceCode,
+      selected,
       orbitMoves: orbited.moves,
       orbitFrames: orbited.frames.length,
       wheelsPerSecond: zoomed.wheelsPerSecond,
@@ -515,7 +517,7 @@ async function measure(browser, { storageState, plant, visits }) {
     'Triangles, close view': Math.max(...closeViews.map(({ triangles }) => triangles)),
     'Draw calls, single frame with shadows': peak.calls,
     'Triangles, single frame with shadows': peak.triangles,
-    'Graphics memory estimate, MiB': Math.max(...cycles.map(({ gpuMiB }) => gpuMiB)),
+    'Graphics memory estimate, MiB': Math.max(...cycles.flatMap(c => [c.gpuMiB, c.selected.gpuMiB])),
   };
   const missing = Object.keys(metrics).filter((name) => !Number.isFinite(metrics[name]));
   if (missing.length > 0) throw new Error(`Missing samples: ${missing.join('; ')}`);
@@ -566,6 +568,7 @@ try {
     const peerCycles = peers.snapshot().map((n, i) => n - before[i]);
     if (peerCycles.some(n => !n)) throw new Error('Idle simulated client');
     results.push({ ...result, peerCycles });
+    if (process.argv[2]) writeFileSync(process.argv[2] + '.partial', JSON.stringify(results));
     console.log(`Run ${run} of ${settings.runs} finished`);
   }
   const report = {
@@ -584,6 +587,7 @@ try {
     results,
   };
   if (process.argv[2]) writeFileSync(process.argv[2], `${JSON.stringify(report, null, 2)}\n`);
+  if (process.argv[2]) rmSync(process.argv[2] + '.partial');
   print(report);
 } finally {
   await browser.close();

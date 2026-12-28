@@ -14,7 +14,7 @@ function control() {
         settings: { peers, repeats: 10, runs: 5, orbitSeconds: 15 },
         results: Array.from({ length: 5 }, () => ({
           cycles: Array.from({ length: 10 }, (_, bolt) =>
-            ({ bolt, parts: 25000, hovers: 10, orbitFrames: 900, zoomFrames: 70 })),
+            ({ bolt, parts: 25000, gpuMiB: 512, selected: { parts: 24000, gpuMiB: 400 }, hovers: 10, orbitFrames: 900, zoomFrames: 70 })),
           peerCycles: Array(peers).fill(10),
           metrics: {
             'Orbit, frames per second': 30, 'Zoom, frames per second': 30,

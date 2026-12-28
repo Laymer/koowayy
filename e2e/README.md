@@ -66,8 +66,15 @@ exact part count before measuring. The optional report file is overwritten if it
 | Variable              | Default | Allowed | Meaning                             |
 | --------------------- | ------- | ------- | ----------------------------------- |
 | `BENCH_RUNS`          | 5       | 1–20    | Runs, each in a new browser context |
-| `BENCH_REPEATS`       | 10      | 1–50    | Cycles in each run                  |
+| `BENCH_REPEATS`       | 10      | 1–100   | Cycles in each run                  |
 | `BENCH_ORBIT_SECONDS` | 15      | 1–60    | Length of the orbit in each cycle   |
+
+For the [industrial qualification](../QA_TEST_PLAN.md), use `stress` and
+`stress-million` in sequence. Set `BENCH_PEERS=19` and a matching
+`KOOWAYY_VIEWER_PASSWORD` for the concurrent series. Each client cycles through
+eleven authenticated API reads. The browser alternates distant roots and samples
+resource counts on the selected fastener and after returning to the overview.
+Temporary `.partial` results are for diagnosis only.
 
 Smaller values are for trying it out. Only the defaults or more satisfy the plan. They take more than
 15 minutes, during which the window must stay visible and the computer otherwise idle.
