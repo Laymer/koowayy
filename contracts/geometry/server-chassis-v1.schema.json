@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "server-chassis v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "widthMm",
+    "bodyWidthMm",
+    "heightMm",
+    "depthMm",
+    "bezelDepthMm",
+    "earThicknessMm",
+    "slotSpacingMm",
+    "slotHeightMm",
+    "slotOffsetMm",
+    "bayColumnCount",
+    "bayRowCount"
+  ],
+  "properties": {
+    "widthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "bodyWidthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "heightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "depthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "bezelDepthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "earThicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "slotSpacingMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "slotHeightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "slotOffsetMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "bayColumnCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 360
+    },
+    "bayRowCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 360
+    }
+  },
+  "examples": [
+    {
+      "widthMm": 482,
+      "bodyWidthMm": 440,
+      "heightMm": 86,
+      "depthMm": 750,
+      "bezelDepthMm": 30,
+      "earThicknessMm": 3,
+      "slotSpacingMm": 465,
+      "slotHeightMm": 7,
+      "slotOffsetMm": 22.225,
+      "bayColumnCount": 4,
+      "bayRowCount": 3
+    }
+  ]
+}

@@ -21,7 +21,7 @@ The pump housing is generated geometry (`pump-casing`), so no housing model is n
 ## Other graphics
 
 - **All other parts** are generated from catalogue parameters by this project's own
-  [34 generator versions](../frontend/docs/geometry-generators.md).
+  [38 generator versions](../frontend/docs/geometry-generators.md).
 - **Reflections** are calculated in advance from the `RoomEnvironment` of Three.js (MIT licence) by
   `e2e/bake-reflections.mjs`.
 - **Fonts** are those of the user's system. There are no textures or images from other sources.

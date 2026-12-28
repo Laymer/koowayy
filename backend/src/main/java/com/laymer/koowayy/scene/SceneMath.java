@@ -96,7 +96,8 @@ public final class SceneMath {
       case "hex-bolt-v1", "socket-screw-v1" -> new Point(0, hy - metres(p, "lengthMm"), 0);
       case "steel-beam-v1", "railing-segment-v1" -> new Point(hx, 0, 0);
       case "support-bracket-v1", "stair-tread-v1" -> new Point(hx, -hy, 0);
-      case "exchanger-plate-v1", "exchanger-frame-v1" -> new Point(hx, hy, 0);
+      case "exchanger-plate-v1", "exchanger-frame-v1", "cable-tray-v1" -> new Point(hx, hy, 0);
+      case "server-chassis-v1" -> new Point(hx - metres(p, "bezelDepthMm"), hy, 0);
       case "pipe-clamp-v1" -> new Point(0, 0, hz);
       case "shell-course-v1" -> new Point(0, hy, p.get("sweepDegrees").intValue() == 180 ? -hz : 0);
       case "pipe-elbow-v1" -> new Point(hx - metres(p, "outerDiameterMm") / 2, hy, 0);
@@ -129,7 +130,9 @@ public final class SceneMath {
           "round-cover-v1",
           "box-enclosure-v1",
           "pressure-vessel-v1",
-          "pressure-gauge-v1" ->
+          "pressure-gauge-v1",
+          "rack-frame-v1",
+          "fan-rotor-v1" ->
           new Point(0, hy, 0);
       default -> throw new IllegalArgumentException("Unknown geometry origin for " + key);
     };

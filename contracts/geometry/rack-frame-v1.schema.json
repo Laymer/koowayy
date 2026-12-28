@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "rack-frame v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "widthMm",
+    "depthMm",
+    "heightMm",
+    "postWidthMm",
+    "railSpacingMm",
+    "railWidthMm",
+    "railInsetMm",
+    "unitCount"
+  ],
+  "properties": {
+    "widthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "depthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "heightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "postWidthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "railSpacingMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "railWidthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "railInsetMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "unitCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 360
+    }
+  },
+  "examples": [
+    {
+      "widthMm": 600,
+      "depthMm": 1200,
+      "heightMm": 2200,
+      "postWidthMm": 40,
+      "railSpacingMm": 465,
+      "railWidthMm": 16,
+      "railInsetMm": 100,
+      "unitCount": 42
+    }
+  ]
+}

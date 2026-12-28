@@ -62,7 +62,23 @@ class DefinitionValidatorTest {
     "box-enclosure-v1, lidThicknessMm, 91",
     "exchanger-plate-v1, portSpacingYMm, 1",
     "exchanger-frame-v1, portSpacingZMm, 370",
-    "pump-casing-v1, suctionReachMm, 90"
+    "pump-casing-v1, suctionReachMm, 90",
+    "rack-frame-v1, postWidthMm, 600",
+    "rack-frame-v1, railWidthMm, 465",
+    "rack-frame-v1, railSpacingMm, 505",
+    "rack-frame-v1, railInsetMm, 585",
+    "rack-frame-v1, unitCount, 48",
+    "server-chassis-v1, earThicknessMm, 30",
+    "server-chassis-v1, bodyWidthMm, 458",
+    "server-chassis-v1, slotSpacingMm, 482",
+    "server-chassis-v1, slotOffsetMm, 3",
+    "server-chassis-v1, slotOffsetMm, 83",
+    "cable-tray-v1, thicknessMm, 150",
+    "cable-tray-v1, rungHeightMm, 60",
+    "cable-tray-v1, rungCount, 100",
+    "fan-rotor-v1, boreDiameterMm, 220",
+    "fan-rotor-v1, hubDiameterMm, 789",
+    "fan-rotor-v1, ringThicknessMm, 328"
   })
   void rejectsIncompatibleDimensions(String key, String field, int badValue) throws IOException {
     try (var stream = getClass().getResourceAsStream("/geometry/" + key + ".schema.json")) {
@@ -83,6 +99,17 @@ class DefinitionValidatorTest {
       assertThrows(
           IllegalArgumentException.class,
           () -> DefinitionValidator.validateParameters("shell-course", 1, parameters));
+    }
+  }
+
+  @Test
+  void rejectsBladesAlongTheAxisOfTheirRotor() throws IOException {
+    try (var stream = getClass().getResourceAsStream("/geometry/fan-rotor-v1.schema.json")) {
+      var parameters = json.readTree(stream).get("examples").get(0).asObject();
+      parameters.put("bladePitchDegrees", 90);
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> DefinitionValidator.validateParameters("fan-rotor", 1, parameters));
     }
   }
 

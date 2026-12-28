@@ -269,6 +269,106 @@ export const EQUIPMENT = {
       ],
     },
   },
+  'rack-frame': {
+    parameters: {
+      widthMm: 600,
+      depthMm: 1200,
+      heightMm: 2200,
+      postWidthMm: 40,
+      railSpacingMm: 465,
+      railWidthMm: 16,
+      railInsetMm: 100,
+      unitCount: 42,
+    },
+    min: [-600, 0, -300],
+    max: [600, 2200, 300],
+    attachments: {
+      bottom: [
+        [0, 0, 0],
+        [0, -1, 0],
+      ],
+      top: [
+        [0, 2200, 0],
+        [0, 1, 0],
+      ],
+      mount: [
+        [-500, 166.55, 0],
+        [-1, 0, 0],
+      ],
+    },
+    // Base, roof with its opening, posts, drilled rails and braces.
+    volume:
+      1200 * 600 * 40 +
+      (1200 * 600 - 336 * 364 + (4 - Math.PI) * 50.4 ** 2) * 40 +
+      4 * 40 ** 2 * 2120 +
+      4 * (16 ** 2 * 2120 - 42 * 9.6 ** 2 * 16) +
+      4 * 1120 * 40 * 20,
+  },
+  'server-chassis': {
+    parameters: {
+      widthMm: 482,
+      bodyWidthMm: 440,
+      heightMm: 86,
+      depthMm: 750,
+      bezelDepthMm: 30,
+      earThicknessMm: 3,
+      slotSpacingMm: 465,
+      slotHeightMm: 7,
+      slotOffsetMm: 22.225,
+      bayColumnCount: 4,
+      bayRowCount: 3,
+    },
+    min: [-30, 0, -241],
+    max: [750, 86, 241],
+    attachments: {
+      mount: [
+        [0, 0, 0],
+        [1, 0, 0],
+      ],
+    },
+  },
+  'cable-tray': {
+    parameters: {
+      widthMm: 300,
+      heightMm: 60,
+      lengthMm: 3000,
+      thicknessMm: 3,
+      rungWidthMm: 30,
+      rungHeightMm: 15,
+      rungCount: 10,
+    },
+    min: [0, 0, -150],
+    max: [3000, 60, 150],
+    attachments: {
+      start: [
+        [0, 0, 0],
+        [-1, 0, 0],
+      ],
+      end: [
+        [3000, 0, 0],
+        [1, 0, 0],
+      ],
+    },
+  },
+  'fan-rotor': {
+    parameters: {
+      outerDiameterMm: 900,
+      hubDiameterMm: 220,
+      boreDiameterMm: 40,
+      heightMm: 150,
+      ringThicknessMm: 12,
+      bladePitchDegrees: 25,
+      bladeCount: 7,
+    },
+    min: [-450, 0, -450],
+    max: [450, 150, 450],
+    attachments: {
+      shaft: [
+        [0, 0, 0],
+        [0, -1, 0],
+      ],
+    },
+  },
 } as const satisfies Record<string, EquipmentCase>;
 
 const surface = new MeshBasicMaterial({ side: DoubleSide });

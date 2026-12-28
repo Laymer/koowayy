@@ -7,6 +7,9 @@ import tools.jackson.databind.JsonNode;
  * fields.
  */
 record GeneratorDimensions(JsonNode parameters) {
+  /** Height of one rack unit according to EIA-310. */
+  private static final double RACK_UNIT_MM = 44.45;
+
   private double mm(String field) {
     return parameters.get(field + "Mm").doubleValue();
   }
@@ -89,6 +92,27 @@ record GeneratorDimensions(JsonNode parameters) {
       case "exchanger-plate-v1" -> exchangerPorts();
       case "exchanger-frame-v1" -> exchangerPorts() && rodHoles();
       case "pump-casing-v1" -> pump();
+      case "rack-frame-v1" ->
+          2 * mm("postWidth") < mm("depth")
+              && mm("railWidth") < mm("railSpacing")
+              && mm("railSpacing") + mm("railWidth") <= mm("width") - 2 * mm("postWidth")
+              && 2 * (mm("railInset") + mm("railWidth")) <= mm("depth")
+              && (mm("height") - count("unit") * RACK_UNIT_MM) / 2 >= mm("postWidth");
+      case "server-chassis-v1" -> {
+        double slot = mm("slotHeight");
+        yield mm("earThickness") < mm("bezelDepth")
+            && (mm("slotSpacing") - slot) / 2 > mm("bodyWidth") / 2
+            && mm("slotSpacing") < mm("width")
+            && mm("slotOffset") - slot / 2 > 0
+            && mm("slotOffset") + slot / 2 < mm("height");
+      }
+      case "cable-tray-v1" ->
+          mm("width") / 2 - mm("thickness") > 0
+              && mm("rungHeight") < mm("height")
+              && count("rung") * mm("rungWidth") < mm("length");
+      case "fan-rotor-v1" ->
+          mm("boreDiameter") < mm("hubDiameter")
+              && mm("hubDiameter") / 2 < 0.9 * (mm("outerDiameter") / 2 - mm("ringThickness"));
       default -> false;
     };
   }
