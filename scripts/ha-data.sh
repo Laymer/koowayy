@@ -39,10 +39,10 @@ BEGIN
       OR EXISTS (
         SELECT FROM pg_tables WHERE schemaname = 'public' AND (
           tableowner <> 'migrator' OR
-          has_table_privilege('runtime', format('public.%I', tablename),
+          has_table_privilege('runtime', format('%I.%I', schemaname, tablename),
                               'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES') OR
           (tablename <> 'flyway_schema_history' AND
-           NOT has_table_privilege('runtime', format('public.%I', tablename), 'SELECT'))
+           NOT has_table_privilege('runtime', format('%I.%I', schemaname, tablename), 'SELECT'))
         )
       ) THEN
     RAISE EXCEPTION 'Invalid HA login or table privileges';

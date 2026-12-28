@@ -59,6 +59,7 @@ credentials() {
 
 database() {
   credentials
+  k apply -f "$dir/network.yaml"
   k apply -f "$dir/postgres.yaml"
   k wait --for=condition=Ready cluster/koowayy --timeout=600s
   local deadline=$((SECONDS + 180))
