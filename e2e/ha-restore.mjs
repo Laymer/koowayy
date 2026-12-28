@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { isAbsolute } from 'node:path';
 import { request } from '@playwright/test';
+import { privateStep } from '../scripts/qa/diagnostics.mjs';
 
 const [archive, destination, port] = process.argv.slice(2);
 const { KOOWAYY_CLUSTER: source, KOOWAYY_PORT: sourcePort, KOOWAYY_VIEWER_PASSWORD: password } = process.env;
@@ -36,24 +37,26 @@ async function submit(action, form) {
 }
 
 try {
-  await submit('login', { username: 'viewer', password });
+  await privateStep('Source sign-in', () => submit('login', { username: 'viewer', password }));
   try {
-    assert.equal((await client.get(me)).status(), 200);
+    assert.equal(await privateStep('Pre-backup request', async () => (await client.get(me)).status()), 200);
     ha(false, 'backup', archive);
     ha(true, 'restore', archive);
-    const storageState = await client.storageState();
-    assert(storageState.cookies.some(c => c.name === 'JSESSIONID' && c.value));
-    const previous = await request.newContext({ storageState, maxRedirects: 0 });
-    try {
-      assert.equal((await previous.get(baseURL + me)).status(), 200);
-      assert.equal((await previous.get('http://127.0.0.1:' + port + me)).status(), 401);
-      console.log('Pre-backup session accepted on source and rejected after restore');
-    } finally {
-      await previous.dispose();
-    }
+    await privateStep('Verify pre-backup session on source and destination', async () => {
+      const storageState = await client.storageState();
+      assert(storageState.cookies.some(c => c.name === 'JSESSIONID' && c.value));
+      const previous = await request.newContext({ storageState, maxRedirects: 0 });
+      try {
+        assert.equal((await previous.get(baseURL + me)).status(), 200);
+        assert.equal((await previous.get('http://127.0.0.1:' + port + me)).status(), 401);
+        console.log('Pre-backup session accepted on source and rejected after restore');
+      } finally {
+        await previous.dispose();
+      }
+    });
   } finally {
-    await submit('logout', {});
+    await privateStep('Source sign-out', () => submit('logout', {}));
   }
 } finally {
-  await client.dispose();
+  await privateStep('Dispose source client', () => client.dispose());
 }
