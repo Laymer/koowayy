@@ -29,7 +29,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: gateway
-          image: haproxy:3.2-alpine@sha256:b0277d2d1dd31051fc74fe5f81b3ed1c9df10046b43a5ec3cf7eb3ce1e7a7d62
+          image: haproxy:3.2-trixie@sha256:c7c13243c8cc6793365e823506234e8d03857faa12eef4bedc1ae0cfc0da81a8
           command: ["haproxy", "-db", "-f", "/config/haproxy.cfg"]
           ports:
             - name: http
