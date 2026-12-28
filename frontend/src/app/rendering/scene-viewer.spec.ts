@@ -13,7 +13,7 @@ import { BoxMesh } from './scene/box-mesh';
 import { CombinedMesh, SurfaceMesh } from './scene/combined-mesh';
 import { SceneHit, SceneView } from './scene/scene-view';
 import { SceneStatus, SceneViewer } from './scene-viewer';
-import { StaleSceneError } from './streaming/scene-source';
+import { SceneSource, StaleSceneError } from './streaming/scene-source';
 import { SceneStreamer } from './streaming/scene-streamer';
 import {
   BOLT_IDS,
@@ -75,7 +75,13 @@ const marks = (viewer: SceneViewer) =>
     children.filter((child) => !(child instanceof CombinedMesh || child instanceof BoxMesh)),
   );
 
-function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => SceneChunk }> = {}) {
+function setup(
+  source: Partial<{
+    manifest: () => SceneManifest;
+    chunk: () => SceneChunk;
+    model: SceneSource['model'];
+  }> = {},
+) {
   let frame: FrameRequestCallback | null = null;
   vi.stubGlobal('ResizeObserver', FakeResizeObserver);
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
@@ -98,7 +104,7 @@ function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => Sce
     {
       source: {
         manifest: () => Promise.resolve().then(manifest),
-        model: () => Promise.reject(new Error('This scene has no models')),
+        model: source.model ?? (() => Promise.reject(new Error('This scene has no models'))),
         chunk: () => Promise.resolve().then(chunk),
       },
       backgroundColor: '#1b2024',
@@ -353,6 +359,38 @@ describe('SceneViewer', () => {
       failedParts: 0,
     });
     viewer.destroy();
+  });
+
+  it('cancels a model download when it is destroyed', async () => {
+    const chunk = jointChunk(PLANT);
+    const url = '/api/v1/models/washer';
+    const definitions = Object.entries(chunk.definitions).map(([id, definition]) => [
+      id,
+      definition.code === 'WA-M16'
+        ? { ...definition, geometry: { type: 'MODEL_FILE', url } }
+        : definition,
+    ]);
+    const model = vi.fn<SceneSource['model']>(
+      (_url, signal) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => {
+            reject(new Error('Cancelled'));
+          });
+        }),
+    );
+    const { viewer } = setup({
+      model,
+      chunk: () => ({ ...chunk, definitions: Object.fromEntries(definitions) as never }),
+    });
+    const loading = viewer.load();
+    await vi.waitFor(() => {
+      expect(model).toHaveBeenCalledExactlyOnceWith(url, expect.any(AbortSignal));
+    });
+    const signal = model.mock.calls[0]?.[1];
+    expect(signal?.aborted).toBe(false);
+    viewer.destroy();
+    expect(signal?.aborted).toBe(true);
+    await loading;
   });
 
   it('places each bolt in a flange hole', async () => {

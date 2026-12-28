@@ -22,9 +22,7 @@ export const sessionExpiryInterceptor: HttpInterceptorFn = (request, next) => {
           // Ignore late responses that belong to an earlier session.
           session.user() === user &&
           error instanceof HttpErrorResponse &&
-          error.status === 401 &&
-          // Signing out ends here anyway, without a message about expiry.
-          !request.url.endsWith('/auth/logout');
+          error.status === 401;
         if (expired) {
           session.clear();
           void router.navigateByUrl(loginUrl(router, router.url, 'expired'));

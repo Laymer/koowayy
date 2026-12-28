@@ -13,7 +13,8 @@ recompute nested world matrices. CI runs these checks on every PR.
    Use the returned User and retain the HttpOnly session cookie.
 3. Refresh CSRF after login. On reload, GET `/api/v1/auth/me` to restore state.
 4. POST `/api/v1/auth/logout`. Clear local engineering data on logout or
-   session expiry. Fetch a new CSRF token before another login.
+   session expiry. Without a 204 or 401 response, treat the logout as unconfirmed
+   and let the user retry it. Fetch a new CSRF token before another login.
 
 Failures use `application/problem+json`. A 401 indicates missing or expired
 authentication, or invalid credentials on login. A 403 indicates forbidden

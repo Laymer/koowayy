@@ -9,6 +9,7 @@ import { WebglSupport } from './core/configuration/webgl-support';
 import { User } from './core/contracts/api';
 import { UNEXPECTED_ERROR_MESSAGE } from './core/errors/global-error-handler';
 import { ApiClient } from './core/http/api-client';
+import { apiSceneSource } from './features/explorer/api-scene-source';
 import { FacilityViewers } from './features/explorer/facility-viewers';
 import { SceneListener } from './rendering/scene-viewer';
 import { jointChunk } from './rendering/testing/joint-scene';
@@ -77,6 +78,7 @@ describe('App', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    sessionStorage.clear();
     // Pages also load their own data, which these tests ignore.
     expect(http.match(({ url }) => url.includes('/auth/'))).toEqual([]);
   });
@@ -245,25 +247,120 @@ describe('App', () => {
     expect(router.url).toBe('/plants');
   });
 
+  const signOut = async () => {
+    element().querySelector<HTMLButtonElement>('.account button')?.click();
+    await settle();
+  };
+  const retryButton = () => element().querySelector<HTMLButtonElement>('main > button');
+
   it('signs out', async () => {
     await open('/plants');
     await answer('/auth/me', viewer);
-    element().querySelector<HTMLButtonElement>('.account button')?.click();
-    await settle();
+    await signOut();
+    // The page is gone before the server has answered.
+    expect(router.url).toBe('/login');
+    expect(element().querySelector('kw-app-shell')).toBeNull();
+    expect(text('main > button')).toBe('Signing out…');
     await answer('/auth/csrf', { headerName: 'X-XSRF-TOKEN', token: 't' });
     await answer('/auth/logout', null);
     expect(router.url).toBe('/login');
     expect(text('.notice')).toBeUndefined();
+    expect(retryButton()).toBeNull();
+    expect(element().querySelector<HTMLElement>('form')?.hidden).toBe(false);
+    expect(sessionStorage.length).toBe(0);
   });
 
-  it('says so when signing out fails', async () => {
+  it.each([
+    ['token', 500],
+    ['token', 503],
+    ['logout', 503],
+  ])('leaves the retry to the user when the %s request fails with %d', async (stage, status) => {
+    const failure = { status, statusText: 'Failure' };
+    const token = { headerName: 'X-XSRF-TOKEN', token: 't' };
+    await open('/catalogue');
+    await answer('/auth/me', viewer);
+    await signOut();
+    if (stage === 'logout') await answer('/auth/csrf', token);
+    await answer(stage === 'token' ? '/auth/csrf' : '/auth/logout', null, failure);
+
+    expect(router.url).toBe('/login');
+    expect(text('main > [role=alert]')).toContain('Sign-out could not be confirmed');
+    expect(element().querySelector<HTMLElement>('form')?.hidden).toBe(true);
+    // The session may still exist, but its pages stay closed until the user has decided.
+    await router.navigateByUrl('/catalogue');
+    await settle();
+    expect(router.url).toBe('/login?returnUrl=%2Fcatalogue');
+
+    retryButton()?.click();
+    retryButton()?.click();
+    await settle();
+    expect(retryButton()?.getAttribute('aria-disabled')).toBe('true');
+    expect(text('main > [role=alert]')).toBe('');
+    await answer('/auth/csrf', token);
+    await answer('/auth/logout', null, unauthorized); // The first request did end the session.
+    expect(retryButton()).toBeNull();
+    expect(text('.notice')).toBeUndefined();
+
+    await submit('viewer', 'correct');
+    await answer('/auth/csrf', token);
+    await answer('/auth/login', viewer);
+    expect(router.url).toBe('/catalogue');
+  });
+
+  it('cancels the open reads of the page that signing out closes', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await open('/plants/a?assembly=b');
+    await answer('/auth/me', viewer);
+    const model = new AbortController();
+    const download = apiSceneSource(TestBed.inject(ApiClient), 'a').model(
+      '/api/v1/models/1',
+      model.signal,
+    );
+    const reads = http.match(({ url }) => !url.includes('/auth/'));
+    const urls = reads.map(({ request }) => request.url);
+    expect(urls).toContain('/api/v1/plants/a/assemblies');
+    expect(urls).toContain('/api/v1/plants/a/assemblies/b');
+    await signOut();
+    model.abort(); // The viewer does this, but cannot be created without WebGL.
+    await expect(download).rejects.toThrow();
+    expect(router.url).toBe('/login');
+    expect(reads.filter(({ cancelled }) => !cancelled)).toEqual([]);
+    await answer('/auth/csrf', { headerName: 'X-XSRF-TOKEN', token: 't' });
+    await answer('/auth/logout', null);
+  });
+
+  it('does not restore the session after a reload while sign-out is unconfirmed', async () => {
     await open('/plants');
     await answer('/auth/me', viewer);
-    element().querySelector<HTMLButtonElement>('.account button')?.click();
+    await signOut();
+    await answer('/auth/csrf', null, { status: 503, statusText: 'Unavailable' });
+    fixture.destroy();
+    TestBed.resetTestingModule();
+
+    await open('/catalogue');
+    http.expectNone('/api/v1/auth/me');
+    expect(router.url).toBe('/login?returnUrl=%2Fcatalogue');
+    expect(text('main > [role=alert]')).toContain('Sign-out could not be confirmed');
+    expect(text('main > button')).toBe('Retry sign-out');
+  });
+
+  it('closes the page when browser storage is blocked', async () => {
+    const blocked = () => {
+      throw new DOMException('Blocked', 'SecurityError');
+    };
+    vi.stubGlobal('sessionStorage', { getItem: blocked, setItem: blocked, removeItem: blocked });
+    await open('/plants');
+    await answer('/auth/me', viewer);
+    await signOut();
+    await answer('/auth/csrf', null, { status: 503, statusText: 'Unavailable' });
+    expect(text('main > [role=alert]')).toContain('Sign-out could not be confirmed');
+    retryButton()?.click();
     await settle();
-    await answer('/auth/csrf', null, { status: 500, statusText: 'Error' });
-    expect(router.url).toBe('/plants');
-    expect(text('kw-error-banner')).toContain('You are still signed in.');
+    await answer('/auth/csrf', { headerName: 'X-XSRF-TOKEN', token: 't' });
+    await answer('/auth/logout', null);
+    expect(retryButton()).toBeNull();
+    vi.unstubAllGlobals();
   });
 
   it('returns to the login page once when the session expires', async () => {

@@ -2,7 +2,23 @@
   <h1>koowayy</h1>
   <p class="purpose">Explore industrial facilities in 3D, down to a single bolt.</p>
 
-  @if (notice(); as message) {
+  @if (signOutState() !== 'none') {
+    <div role="alert">
+      @if (signOutState() === 'unconfirmed') {
+        <p class="failure">
+          Sign-out could not be confirmed. The server may still have your session. Try again before
+          you leave this device.
+        </p>
+      }
+    </div>
+    <button
+      type="button"
+      [attr.aria-disabled]="signOutState() === 'pending'"
+      (click)="retrySignOut()"
+    >
+      {{ signOutState() === 'pending' ? 'Signing out…' : 'Retry sign-out' }}
+    </button>
+  } @else if (notice(); as message) {
     <p class="notice" role="status">
       {{ message }}
       @if (reason() === 'unavailable') {
@@ -11,7 +27,7 @@
     </p>
   }
 
-  <form [formGroup]="form" (ngSubmit)="signIn()" novalidate>
+  <form [hidden]="signOutState() !== 'none'" [formGroup]="form" (ngSubmit)="signIn()" novalidate>
     <div class="field">
       <label for="username">Username</label>
       <input
