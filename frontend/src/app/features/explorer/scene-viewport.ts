@@ -1,6 +1,7 @@
 import {
   Component,
   computed,
+  DestroyRef,
   effect,
   ElementRef,
   inject,
@@ -60,6 +61,8 @@ export class SceneViewport {
     const metadata = viewer?.cityGrid ?? viewer?.energyFlow;
     return hasGeneration(metadata) ? [metadata] : [];
   });
+  private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  protected readonly animateEnergy = signal(!this.reducedMotion.matches);
   protected readonly diagnosticsShown = signal(false);
   protected readonly contextLost = signal(false);
   protected readonly hovered = signal<SceneHit | null>(null);
@@ -76,6 +79,19 @@ export class SceneViewport {
     return `${loaded} parts shown${failed}`;
   });
   constructor() {
+    // A new system preference supersedes this visit's energy-only override.
+    const changed = () => {
+      this.animateEnergy.set(!this.reducedMotion.matches);
+    };
+    this.reducedMotion.addEventListener('change', changed);
+    inject(DestroyRef).onDestroy(() => {
+      this.reducedMotion.removeEventListener('change', changed);
+    });
+    effect(() => {
+      const viewer = this.viewer();
+      if (viewer && this.generation().length && viewer.energyAnimation !== this.animateEnergy())
+        viewer.setEnergyAnimation(this.animateEnergy());
+    });
     let settledId: string | null = null; // Selection that needs no camera movement any more.
     effect((onCleanup) => {
       const plantId = this.plantId();

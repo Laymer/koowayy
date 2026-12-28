@@ -1,4 +1,16 @@
-import { BufferGeometry, Group, InstancedMesh, Material, Mesh, Points, Vector3 } from 'three';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  DynamicDrawUsage,
+  Frustum,
+  Matrix4,
+  Group,
+  InstancedMesh,
+  Material,
+  Mesh,
+  Points,
+  Vector3,
+} from 'three';
 import { EnergyNetwork, NO_FLOW } from './energy-network';
 import { hangingLine, PowerLine } from './power-line';
 
@@ -65,6 +77,47 @@ describe('EnergyNetwork', () => {
     network.setFlow(NO_FLOW);
     expect(visiblePoints()).toHaveLength(0);
     expect(network.update(300, true)).toBe(false);
+  });
+
+  it('skips unchanged flow, offscreen animation and static marker and fan uploads', () => {
+    const { network, group, visiblePoints } = setup();
+    expect(network.setFlow(FLOW)).toBe(true);
+    expect(network.setFlow({ ...FLOW })).toBe(false);
+    const fans = group.children.find(
+      (child): child is InstancedMesh =>
+        child instanceof InstancedMesh && child.instanceMatrix.usage === DynamicDrawUsage,
+    );
+    const versions = () => [
+      fans?.instanceMatrix.version,
+      ...visiblePoints().map(
+        (points) => (points.geometry.getAttribute('position') as BufferAttribute).version,
+      ),
+    ];
+    const view = new Frustum().setFromProjectionMatrix(new Matrix4());
+    expect(network.update(100, true, view)).toBe(false);
+    expect(versions()).toEqual([1, 0, 0, 0, 0]);
+    view.setFromProjectionMatrix(new Matrix4().makeScale(0.001, 0.001, 0.001));
+    expect(network.update(200, false, view)).toBe(false);
+    expect(versions()).toEqual([1, 1, 1, 1, 1]);
+    expect(network.update(300, true, view)).toBe(true);
+    expect(versions()).toEqual([2, 2, 2, 2, 2]);
+    const first = new Matrix4();
+    const second = new Matrix4();
+    fans?.getMatrixAt(0, first);
+    fans?.getMatrixAt(1, second);
+    const angle = 0.1 * 1.6 * FLOW.dataCentreLoad * 2 * Math.PI;
+    expect(first.elements[0]).toBeCloseTo(Math.cos(angle));
+    expect(second.elements[0]).toBeCloseTo(-Math.sin(angle));
+    expect(new Vector3().setFromMatrixPosition(first)).toEqual(
+      new Vector3().setFromMatrixPosition(second),
+    );
+    expect(network.update(400, false, view)).toBe(false);
+    expect(versions()).toEqual([2, 2, 2, 2, 2]);
+    expect(network.setFlow({ ...FLOW, dataCentre: 0.1 })).toBe(true);
+    expect(network.setFlow({ ...FLOW, dataCentre: 0, dataCentreLoad: 0 })).toBe(true);
+    expect(network.update(500, true, view)).toBe(true);
+    expect(fans?.instanceMatrix.version).toBe(2);
+    network.dispose();
   });
 
   it('lights more windows and racks with more power', () => {

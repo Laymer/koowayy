@@ -1,4 +1,4 @@
-import { Group, InstancedMesh, Points } from 'three';
+import { Frustum, Matrix4, Group, InstancedMesh, Points } from 'three';
 import { EnergyMaterials } from './energy-materials';
 import { EnergyNetwork, NO_FLOW } from './energy-network';
 import { CityFeeders, Harbor } from './harbor';
@@ -19,7 +19,10 @@ describe('Harbor City', () => {
     const windows = group.children.find((c): c is InstancedMesh => c instanceof InstancedMesh);
     expect(feeders.bytes).toBeGreaterThan(0);
     expect(feeders.update(0, true)).toBe(false);
-    feeders.setFlow({ ...FLOW, cityFeeders: [0, 1] });
+    expect(feeders.setFlow({ ...FLOW, cityFeeders: [0, 1] })).toBe(true);
+    expect(feeders.setFlow({ ...FLOW, cityFeeders: [0, 1] })).toBe(false);
+    const view = new Frustum().setFromProjectionMatrix(new Matrix4().makeTranslation(-2000, 0, 0));
+    expect(feeders.update(5, true, view)).toBe(false);
     expect(windows?.count).toBe(2);
     expect(dots.map((d) => d.visible)).toEqual([false, true]);
     const positions = dots[1]?.geometry.getAttribute('position');
@@ -73,7 +76,9 @@ describe('Harbor City', () => {
     if (!network || !simple) throw new Error('Missing grid');
     expect(network.bytes).toBeGreaterThan(simple.bytes);
     expect(network.boundsOf('city').min.x).toBeGreaterThan(network.boundsOf('grid').max.x);
-    network.setFlow(FLOW);
+    expect(network.setFlow(FLOW)).toBe(true);
+    expect(network.setFlow({ ...FLOW, city: 0.3 })).toBe(true);
+    expect(network.setFlow({ ...FLOW, city: 0.3 })).toBe(false);
     expect(network.update(16, true)).toBe(true);
     expect(network.update(32, false)).toBe(false);
     network.setFlow(NO_FLOW);

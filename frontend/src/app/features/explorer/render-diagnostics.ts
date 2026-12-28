@@ -29,12 +29,14 @@ export class RenderDiagnostics {
     const values = this.values();
     if (!values) return [];
     const { mean, p95 } = values.frameMs;
+    const active = values.activity !== 'Idle';
     return [
+      { label: 'Rendering', value: values.activity },
       {
         label: 'Frames per second',
-        value: mean ? formatNumber(Math.round(1000 / mean)) : NOT_MEASURED,
+        value: active && mean ? formatNumber(Math.round(1000 / mean)) : NOT_MEASURED,
       },
-      { label: 'Frame time, p95', value: milliseconds(p95) },
+      { label: 'Frame time, p95', value: milliseconds(active ? p95 : null) },
       { label: 'Page work, p95', value: milliseconds(values.workP95Ms) },
       { label: 'Finding objects, p95', value: milliseconds(values.pickP95Ms) },
       { label: 'Draw calls', value: formatNumber(values.drawCalls) },

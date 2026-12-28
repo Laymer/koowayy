@@ -94,7 +94,7 @@ describe('App', () => {
   });
 
   it('opens the chosen card and clears the old selection during a facility switch', async () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
     await open('/plants');
     const viewers = TestBed.inject(FacilityViewers);
     const prepare = vi.spyOn(viewers, 'prepare').mockResolvedValue(undefined);

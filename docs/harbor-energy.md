@@ -4,6 +4,19 @@ Harbor City is a fictional second urban load on Mátra's grid. The map compresse
 into 18 inspectable districts. The 620 buildings represent neighbourhoods. Their number and
 size do not determine their consumption. The meters describe the whole city.
 
+## Control energy animation
+
+**Animate energy** in the 3D toolbar controls the flow markers, cooling fans
+and diagram pulses. The viewer starts with your system motion preference.
+You can turn animation on for this visit while keeping camera transitions
+off. Changing your system preference while the view is open resets the toggle.
+
+The meters advance every 100 ms using elapsed time, even with animation off.
+**Diagnostics** shows **Animating** for continuous energy motion and
+**Navigating** while the camera moves. When the viewer only redraws on
+changes, it shows **Idle** and leaves FPS blank. Switching animation off
+does not disconnect the grid, change demand or pause the energy meter.
+
 ## Reproduce the peak
 
 1. Open Mátra in the demo and switch on the nuclear plant. Keep the grid, towns and data centre

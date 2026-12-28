@@ -1,11 +1,12 @@
 import {
   Box3,
   BoxGeometry,
+  DynamicDrawUsage,
+  Frustum,
   Group,
   InstancedMesh,
   Matrix4,
   MeshStandardMaterial,
-  Quaternion,
   Vector3,
 } from 'three';
 import { EnergyMaterials } from './energy-materials';
@@ -23,7 +24,7 @@ const HALLS_PER_ROW = 5;
 const HALL: Point = [29, 11, 52];
 const ROW_Z = 35;
 const RACK_COLOR = 0x59c8ff;
-const UP = new Vector3(0, 1, 0);
+const QUARTER_TURN = new Matrix4().makeRotationY(Math.PI / 2);
 /** Turns of a fan per second at full load. */
 const FAN_SPEED = 1.6;
 
@@ -36,6 +37,7 @@ export class DataCentre {
   private readonly racks: Lamps;
   private readonly fans: InstancedMesh<BoxGeometry, MeshStandardMaterial>;
   private readonly fanPositions: Vector3[] = [];
+  private readonly blade = new Matrix4();
   private angle = 0;
   private load = 0;
 
@@ -110,9 +112,11 @@ export class DataCentre {
       m.steel,
       this.fanPositions.length * 2,
     );
+    this.fans.instanceMatrix.setUsage(DynamicDrawUsage);
     this.turnFans();
     this.fans.computeBoundingSphere();
     group.add(this.fans);
+    this.fans.updateWorldMatrix(true, false);
     this.feeders = new PowerLine(group, feeders);
     this.branches = new PowerLine(group, branches);
   }
@@ -121,19 +125,23 @@ export class DataCentre {
    * @param share power in relation to the plant's capacity
    * @param load power in relation to the data centre's own maximum
    */
-  setPower(share: number, load: number): void {
+  setPower(share: number, load: number): boolean {
+    const previous = this.load;
     this.load = Math.max(0, Math.min(1, load));
-    this.feeders.setPower(share);
-    this.branches.setPower(share / 2);
+    const feeders = this.feeders.setPower(share);
+    const branches = this.branches.setPower(share / 2);
     this.racks.setShare(this.load);
+    return previous !== this.load || feeders || branches;
   }
 
-  update(elapsedMs: number): void {
-    this.feeders.update(elapsedMs);
-    this.branches.update(elapsedMs);
-    if (!this.load) return;
+  update(elapsedMs: number, view?: Frustum): boolean {
+    const feeders = this.feeders.update(elapsedMs, view);
+    const branches = this.branches.update(elapsedMs, view);
+    if (!this.load || (view && !view.intersectsObject(this.fans))) return feeders || branches;
+    if (!elapsedMs) return true;
     this.angle += (Math.min(100, elapsedMs) / 1000) * FAN_SPEED * this.load * Math.PI * 2;
     this.turnFans();
+    return true;
   }
 
   get bytes(): number {
@@ -194,15 +202,11 @@ export class DataCentre {
   }
 
   private turnFans(): void {
-    const matrix = new Matrix4();
-    const rotation = new Quaternion();
-    const scale = new Vector3(1, 1, 1);
     this.fanPositions.forEach((position, i) => {
-      for (const blade of [0, 1]) {
-        // Neighbours start at different angles.
-        rotation.setFromAxisAngle(UP, this.angle + i * 0.7 + (blade * Math.PI) / 2);
-        this.fans.setMatrixAt(i * 2 + blade, matrix.compose(position, rotation, scale));
-      }
+      // Neighbours start at different angles. Each pair shares a hub.
+      this.blade.makeRotationY(this.angle + i * 0.7).setPosition(position);
+      this.fans.setMatrixAt(i * 2, this.blade);
+      this.fans.setMatrixAt(i * 2 + 1, this.blade.multiply(QUARTER_TURN));
     });
     this.fans.instanceMatrix.needsUpdate = true;
   }

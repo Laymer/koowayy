@@ -47,12 +47,24 @@
   >
     Diagnostics
   </button>
+  @if (generation().length) {
+    <button
+      type="button"
+      class="kw-button animation"
+      [attr.aria-pressed]="animateEnergy()"
+      title="Toggle moving energy markers and fans without changing power generation"
+      (click)="animateEnergy.set(!animateEnergy())"
+    >
+      Animate energy
+    </button>
+  }
 </div>
 
 @for (configuration of generation(); track configuration) {
   <kw-energy-flow
     #plant
     [generation]="configuration"
+    [class.animate-energy]="animateEnergy()"
     (fractionChange)="viewer()?.setEnergyFlow($event)"
     (advanced)="network.advance($event)"
   />
@@ -60,6 +72,7 @@
     #network
     [inspecting]="!!selection()"
     [generation]="configuration"
+    [class.animate-energy]="animateEnergy()"
     [plantOn]="plant.enabled()"
     [plantPhase]="plant.phase()"
     (plantToggle)="plant.toggle()"

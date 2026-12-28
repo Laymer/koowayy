@@ -122,11 +122,11 @@ function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => Sce
   canvas.releasePointerCapture = () => undefined;
   canvas.getBoundingClientRect = () => new DOMRect(0, 0, WIDTH, HEIGHT);
 
-  const draw = () => {
-    for (let i = 0; i < 300 && frame; i++) {
+  const draw = (limit = 300, interval = 0) => {
+    for (let i = 0; i < limit && frame; i++) {
       const current = frame;
       frame = null;
-      current(0);
+      current(i * interval);
     }
   };
   const { camera } = internals(viewer).engine.rig;
@@ -160,6 +160,7 @@ function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => Sce
     manifest,
     chunk,
     draw,
+    pending: () => frame !== null,
     send,
     click,
     camera,
@@ -179,6 +180,59 @@ const hitId = (hit: SceneHit | null | undefined) => hit?.id;
 describe('SceneViewer', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('animates at full resolution without streaming or picking again under a still pointer', async () => {
+    const m = jointManifest(PLANT);
+    const energyFlow = { paths: [[JOINT_POSITION, boltHead(0).toArray()]] };
+    const { viewer, draw, send, pending } = setup({
+      manifest: () => ({
+        ...m,
+        rootAssemblies: m.rootAssemblies.map((a) => ({ ...a, properties: { energyFlow } })),
+      }),
+    });
+    await viewer.load();
+    send('pointermove', boltHead(0));
+    const { engine, streamer, view } = internals(viewer);
+    const stream = vi.spyOn(streamer, 'update');
+    const pick = vi.spyOn(view, 'pick');
+    const camera = vi.spyOn(engine.rig, 'update');
+
+    expect(viewer.energyAnimation).toBe(false);
+    viewer.setEnergyFlow(1);
+    draw();
+    expect(pending()).toBe(false);
+    viewer.setEnergyFlow(1);
+    expect(pending()).toBe(false);
+    expect(viewer.diagnostics.activity).toBe('Idle');
+
+    viewer.setEnergyAnimation(true);
+    draw(40, 50);
+    expect(pending()).toBe(true);
+    expect(viewer.diagnostics).toMatchObject({
+      activity: 'Animating',
+      movingPixelRatio: 1,
+      frameMs: { mean: 50, p95: 50 },
+    });
+    expect(stream).not.toHaveBeenCalled();
+    expect(pick).not.toHaveBeenCalled();
+    expect(camera).not.toHaveBeenCalled();
+
+    // A real change wins even when the next animation frame is already queued.
+    viewer.showOverview();
+    draw(1);
+    expect(stream).toHaveBeenCalledOnce();
+    expect(pick).toHaveBeenCalledOnce();
+    viewer.setEnergyAnimation(false);
+    draw();
+    expect(pending()).toBe(false);
+    viewer.setEnergyAnimation(true);
+    draw(1);
+    viewer.detach();
+    draw();
+    expect(viewer.energyAnimation).toBe(false);
+    expect(pending()).toBe(false);
+    viewer.destroy();
   });
 
   it('activates the auxiliary lines only for reserve dispatch and releases them on exit', async () => {

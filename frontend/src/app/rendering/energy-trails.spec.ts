@@ -1,4 +1,12 @@
-import { BufferGeometry, Group, LineSegments, Points } from 'three';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Frustum,
+  Matrix4,
+  Group,
+  LineSegments,
+  Points,
+} from 'three';
 import { EnergyTrails } from './energy-trails';
 
 describe('EnergyTrails', () => {
@@ -43,6 +51,35 @@ describe('EnergyTrails', () => {
     expect(dotsDispose).toHaveBeenCalledOnce();
     expect(group.children).toHaveLength(0);
   });
+  it('uploads markers once on entering the view with reduced motion', () => {
+    const group = new Group();
+    group.position.x = 100;
+    const trails = new EnergyTrails(group, {
+      paths: [
+        [
+          [0, 0, 0],
+          [16, 0, 0],
+        ],
+      ],
+    });
+    const dots = group.children.find((child): child is Points => child instanceof Points);
+    const position = dots?.geometry.getAttribute('position') as BufferAttribute;
+    const view = new Frustum().setFromProjectionMatrix(new Matrix4());
+    expect(trails.setPower(1)).toBe(true);
+    expect(trails.setPower(1)).toBe(false);
+    expect(trails.update(100, true, view)).toBe(false);
+    expect(position.version).toBe(0);
+    view.setFromProjectionMatrix(new Matrix4().makeTranslation(-116, 0, 0));
+    expect(trails.update(200, false, view)).toBe(false);
+    expect(position.version).toBe(1);
+    expect(position.getX(0)).toBe(4);
+    expect(trails.update(300, false, view)).toBe(false);
+    expect(position.version).toBe(1);
+    expect(trails.update(400, true, view)).toBe(true);
+    expect(position.version).toBe(2);
+    trails.dispose();
+  });
+
   it('does not request redraws for an empty route set', () => {
     const trails = new EnergyTrails(new Group(), null);
     trails.setPower(1);

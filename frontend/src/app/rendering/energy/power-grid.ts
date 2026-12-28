@@ -1,4 +1,4 @@
-import { Box3, Group, Vector3 } from 'three';
+import { Box3, Frustum, Group, Vector3 } from 'three';
 import { EnergyMaterials } from './energy-materials';
 import { Lamps } from './lamps';
 import { PowerLine } from './power-line';
@@ -111,15 +111,17 @@ export class PowerGrid {
   }
 
   /** @param shares power in relation to the plant's capacity */
-  setPower(exported: number, region: number): void {
-    this.incoming.setPower(exported);
-    this.outgoing.setPower(region);
-    this.windows.setShare(region);
+  setPower(exported: number, region: number): boolean {
+    const incoming = this.incoming.setPower(exported);
+    const outgoing = this.outgoing.setPower(region);
+    const windows = this.windows.setShare(region);
+    return incoming || outgoing || windows;
   }
 
-  update(elapsedMs: number): void {
-    this.incoming.update(elapsedMs);
-    this.outgoing.update(elapsedMs);
+  update(elapsedMs: number, view?: Frustum): boolean {
+    const incoming = this.incoming.update(elapsedMs, view);
+    const outgoing = this.outgoing.update(elapsedMs, view);
+    return incoming || outgoing;
   }
 
   get bytes(): number {

@@ -1,7 +1,16 @@
 import { CityFeeders } from './energy/harbor';
 import { EnergyTrails } from './energy-trails';
 import { EnergyNetwork, NetworkFlow, NetworkSite, NO_FLOW } from './energy/energy-network';
-import { Box3, BoxGeometry, InstancedMesh, MeshStandardMaterial, Raycaster, Vector3 } from 'three';
+import {
+  Box3,
+  BoxGeometry,
+  Frustum,
+  Matrix4,
+  InstancedMesh,
+  MeshStandardMaterial,
+  Raycaster,
+  Vector3,
+} from 'three';
 import { toError } from '../shared/to-error';
 import { Bounds } from '../core/contracts/api';
 import { PointerInput, PointerPosition } from './engine/pointer-input';
@@ -100,17 +109,29 @@ export class SceneViewer {
   cityGrid: unknown = null;
   energyFlow: unknown = null;
 
+  private readonly frustum = new Frustum();
+  private readonly projection = new Matrix4();
+  private animateEnergy: boolean;
+
+  get energyAnimation(): boolean {
+    return this.animateEnergy;
+  }
+
+  setEnergyAnimation(enabled: boolean): void {
+    this.animateEnergy = enabled;
+    this.engine.requestAnimation();
+  }
+
   setEnergyFlow(fraction: number): void {
-    this.trails?.setPower(fraction);
-    this.engine.requestRender();
+    if (this.trails?.setPower(fraction)) this.engine.requestAnimation();
   }
 
   /** Draw the reserve only while the modular generators are supporting the grid. */
   setNetworkFlow(flow: NetworkFlow): void {
-    this.reserve?.setPower(Math.sqrt(flow.reserve ?? 0));
-    this.feeders?.setFlow(flow);
-    this.network?.setFlow(flow);
-    this.engine.requestRender();
+    const reserve = this.reserve?.setPower(Math.sqrt(flow.reserve ?? 0));
+    const feeders = this.feeders?.setFlow(flow);
+    const network = this.network?.setFlow(flow);
+    if (reserve || feeders || network) this.engine.requestAnimation();
   }
 
   /** Moves the camera to the facility, to what it supplies, or far enough away to see it all. */
@@ -170,6 +191,7 @@ export class SceneViewer {
     private listener: SceneListener,
     backend?: GraphicsBackend,
   ) {
+    this.animateEnergy = options.animate;
     this.engine = new ViewerEngine(
       {
         backgroundColor: options.backgroundColor,
@@ -177,17 +199,25 @@ export class SceneViewer {
         onContextChange: (available) => {
           this.listener.onContextChange(available);
         },
-        onFrame: () => {
-          this.stream();
-          this.updateHover();
+        onFrame: (sceneChanged) => {
+          if (sceneChanged) {
+            this.stream();
+            this.updateHover();
+            this.view.beforeDrawing();
+            const { camera } = this.engine.rig;
+            camera.updateMatrixWorld();
+            this.frustum.setFromProjectionMatrix(
+              this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+            );
+          }
           const now = performance.now();
-          const trailsMove = this.trails?.update(now, options.animate);
-          const reserveMoves = this.reserve?.update(now, options.animate);
-          const networkMoves = this.network?.update(now, options.animate);
-          const feedersMove = this.feeders?.update(now, options.animate);
+          const { animateEnergy, frustum } = this;
+          const trailsMove = this.trails?.update(now, animateEnergy, frustum);
+          const reserveMoves = this.reserve?.update(now, animateEnergy, frustum);
+          const networkMoves = this.network?.update(now, animateEnergy, frustum);
+          const feedersMove = this.feeders?.update(now, animateEnergy, frustum);
           if (trailsMove || reserveMoves || networkMoves || feedersMove)
-            this.engine.requestRender();
-          this.view.beforeDrawing();
+            this.engine.requestAnimation();
         },
       },
       backend,
@@ -236,6 +266,7 @@ export class SceneViewer {
 
   /** Takes the view out of the page and returns to the overview, ready to be shown again. */
   detach(): void {
+    this.animateEnergy = this.options.animate;
     this.setEnergyFlow(0);
     this.setNetworkFlow(NO_FLOW);
     this.engine.detach();
@@ -504,7 +535,7 @@ export class SceneViewer {
     return selection.bounds && toBox(selection.bounds);
   }
 
-  /** Runs once per drawn frame, so that camera and content changes also update the hover. */
+  /** Runs on scene and pointer changes, so that camera and content changes also update the hover. */
   private updateHover(): void {
     const position = this.pointer.hovering;
     const hit = position ? this.pick(position.ndc) : null;
