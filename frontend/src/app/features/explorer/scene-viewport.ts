@@ -10,7 +10,9 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { Bounds } from '../../core/contracts/api';
+import { Bounds, Plant } from '../../core/contracts/api';
+import type { NetworkSite } from '../../rendering/energy/energy-network';
+import type { FacilitySite } from '../../shared/facilities';
 import { ScenePart } from '../../rendering/scene/instance-batch';
 import { SceneHit } from '../../rendering/scene/scene-view';
 import { SceneListener, SceneStatus, SceneViewer, Selection } from '../../rendering/scene-viewer';
@@ -36,7 +38,9 @@ const LOADING: SceneStatus = { phase: 'loading', loadedParts: 0, totalParts: 0, 
   host: { '(document:keydown)': 'onKeydown($event)' },
 })
 export class SceneViewport {
-  readonly plantId = input.required<string>();
+  readonly plant = input.required<Plant | undefined>();
+  readonly city = input<Plant>();
+  readonly siteSelected = output<FacilitySite>();
   /** Pinned object. The camera moves to it unless the user pinned it in this view. */
   readonly selection = input<Selection | null>(null);
   /** Region to outline while the user points at it elsewhere. */
@@ -78,17 +82,20 @@ export class SceneViewport {
   constructor() {
     let settledId: string | null = null; // Selection that needs no camera movement any more.
     effect((onCleanup) => {
-      const plantId = this.plantId();
-      this.network.enter(plantId);
+      const plant = this.plant();
+      const city = this.city();
+      this.status.set(LOADING);
       this.hovered.set(null);
       this.pinnedHere = null;
       settledId = null;
+      if (!plant) return;
+      this.network.enter(plant.id);
       const container = this.container().nativeElement;
-      const viewer = untracked(() => this.openViewer(container, plantId));
+      const viewer = untracked(() => this.openViewer(container, plant, city));
       this.viewer.set(viewer);
       onCleanup(() => {
         this.viewer.set(null);
-        if (viewer) this.viewers.hide(plantId, viewer);
+        if (viewer) this.viewers.hide(plant.id, viewer, !!city);
       });
     });
 
@@ -134,6 +141,15 @@ export class SceneViewport {
     this.viewer()?.retry();
   }
 
+  showSite(site: NetworkSite): void {
+    this.viewer()?.showSite(site);
+  }
+
+  protected onSiteShown(site: NetworkSite): void {
+    if (this.city() && (site === 'plant' || site === 'city')) this.siteSelected.emit(site);
+    else this.showSite(site);
+  }
+
   protected showOverview(): void {
     this.viewer()?.showOverview();
   }
@@ -165,11 +181,10 @@ export class SceneViewport {
     }
   }
 
-  private openViewer(container: HTMLElement, plantId: string): SceneViewer | null {
-    this.status.set(LOADING);
+  private openViewer(container: HTMLElement, plant: Plant, city?: Plant): SceneViewer | null {
     this.contextLost.set(false);
     try {
-      return this.viewers.show(plantId, container, this.listenTo(container));
+      return this.viewers.show(plant, container, this.listenTo(container), city);
     } catch (error) {
       this.status.set({ ...LOADING, phase: 'failed', error: toError(error) });
       return null;

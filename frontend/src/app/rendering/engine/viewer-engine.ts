@@ -14,7 +14,7 @@ import { drawingBufferBytes } from '../diagnostics/gpu-memory';
 import { RecentValues } from '../diagnostics/recent-values';
 import { AdaptiveResolution } from './adaptive-resolution';
 import { createEnvironment, EnvironmentMap } from './environment';
-import { Lighting } from './lighting';
+import { Lighting, ShadowCasters } from './lighting';
 
 const MAX_PIXEL_RATIO = 2;
 const MEASURED_FRAMES = 120;
@@ -110,11 +110,13 @@ export class ViewerEngine {
   /** Start of the latest frame if the camera was still moving then. */
   private movingSince: number | null = null;
   private pixelRatio: number;
+  private samples: number | null = null;
   private readonly resolution = new AdaptiveResolution();
   private readonly frameTimes = new RecentValues(MEASURED_FRAMES);
   private readonly workTimes = new RecentValues(MEASURED_FRAMES);
   private contextAvailable = true;
   private destroyed = false;
+  private paused = false;
 
   constructor(
     private readonly options: ViewerEngineOptions,
@@ -147,6 +149,7 @@ export class ViewerEngine {
   /** Shows the picture in a container and follows its size. */
   attach(container: HTMLElement): void {
     this.detach();
+    this.paused = false;
     this.container = container;
     container.append(this.canvas);
     this.resizeObserver.observe(container);
@@ -155,6 +158,8 @@ export class ViewerEngine {
 
   /** Takes the canvas out of the page. The engine keeps everything and can be attached again. */
   detach(): void {
+    this.paused = true;
+    this.cancelFrame();
     this.resizeObserver.disconnect();
     this.container = null;
     this.canvas.remove();
@@ -195,8 +200,20 @@ export class ViewerEngine {
     this.requestRender();
   }
 
+  /** Called with the active chunk casters after streaming has updated the camera and scene. */
+  prepareShadowMap(casters: ShadowCasters): void {
+    const { shadowMap } = this.renderer;
+    shadowMap.needsUpdate = this.lighting.updateCasters(
+      this.rig.camera,
+      casters,
+      shadowMap.needsUpdate,
+      this.renderer,
+    );
+  }
+
   readonly requestRender = (): void => {
-    if (this.destroyed || !this.contextAvailable || this.viewportHeight === 0) return;
+    if (this.paused || this.destroyed || !this.contextAvailable || this.viewportHeight === 0)
+      return;
     this.frameRequest ??= requestAnimationFrame(this.renderFrame);
   };
 
@@ -210,10 +227,14 @@ export class ViewerEngine {
     this.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
     this.rig.dispose();
     this.lighting.dispose();
-    this.environment.dispose();
+    if (this.contextAvailable) this.environment.dispose();
     this.scene.clear();
     this.renderer.dispose();
-    this.renderer.forceContextLoss();
+    if (this.contextAvailable) this.renderer.forceContextLoss();
+  }
+
+  get contextLost(): boolean {
+    return !this.contextAvailable;
   }
 
   /** Height of the canvas in CSS pixels. */
@@ -221,21 +242,37 @@ export class ViewerEngine {
     return this.size.height;
   }
 
+  /** Reserve the final sharp frame even while motion temporarily lowers the resolution. */
+  get fullTargetBytes(): number {
+    return this.targetBytes(
+      Math.floor(this.size.width * this.fullPixelRatio),
+      Math.floor(this.size.height * this.fullPixelRatio),
+    );
+  }
+
+  private targetBytes(width: number, height: number): number {
+    if (this.samples === null) {
+      // Querying WebGL can block. Read the default framebuffer once per context.
+      const gl = this.renderer.getContext();
+      this.samples = gl.getParameter(gl.SAMPLES) as number;
+    }
+    return (
+      drawingBufferBytes(width, height, this.samples) +
+      this.lighting.shadowBytes +
+      this.environment.bytes
+    );
+  }
+
   get diagnostics(): EngineDiagnostics {
     const { frameTimes, renderer, canvas } = this;
     const { calls, triangles } = renderer.info.render;
-    const gl = renderer.getContext();
-    const samples = gl.getParameter(gl.SAMPLES) as number;
     return {
       frameMs: { mean: frameTimes.mean, p95: frameTimes.p95 },
       workP95Ms: this.workTimes.p95,
       drawCalls: calls,
       triangles,
       movingPixelRatio: this.fullPixelRatio * this.resolution.scale,
-      targetBytes:
-        drawingBufferBytes(canvas.width, canvas.height, samples) +
-        this.lighting.shadowBytes +
-        this.environment.bytes,
+      targetBytes: this.targetBytes(canvas.width, canvas.height),
     };
   }
 
@@ -267,7 +304,9 @@ export class ViewerEngine {
   private setPixelRatio(ratio: number): void {
     if (ratio === this.pixelRatio) return;
     this.pixelRatio = ratio;
-    this.applySize();
+    // The CSS size is unchanged. Resizing the rig here could move a panoramic overview
+    // after streaming, picking and shadow culling have already used the camera.
+    this.renderer.setDrawingBufferSize(this.size.width, this.size.height, ratio);
   }
 
   private applySize(): void {
@@ -313,10 +352,12 @@ export class ViewerEngine {
 
   private readonly onContextRestored = (): void => {
     this.contextAvailable = true;
+    this.samples = null;
     // Three.js uploads buffers again by itself, but rendered textures are lost.
     this.environment = this.backend.createEnvironment(this.renderer);
     this.scene.environment = this.environment.texture;
     this.renderer.shadowMap.needsUpdate = true;
+    this.lighting.invalidate();
     this.options.onContextChange?.(true);
     this.requestRender();
   };

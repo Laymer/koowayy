@@ -30,13 +30,21 @@ Creating the graphics context, compiling the shaders and building the geometry t
 showing the result. `features/explorer/facility-viewers.ts` therefore separates the 3D view from its
 page:
 
-- The list prepares the first facility when no viewer is ready. Returning to the list keeps the
-  previous facility ready until the pointer or keyboard reaches another card's Open button. An
-  address such as `/plants/{id}` prepares its facility while Angular starts.
-- A closed facility stays ready for five minutes. When it opens again, the viewer compares the scene
-  revision and loads the scene again only if it has changed.
-- Only one facility is kept. It is released when the session ends, when another one is opened or
-  prepared, and when the graphics context is lost. A guest gets a graphics context but no data.
+- The list prepares a standalone facility when its card is first or receives pointer or keyboard
+  focus. Direct links preload the explorer code during startup. The protected plant response
+  determines which inventories to load before any renderer is allocated for the link.
+  This prevents a second renderer and duplicate manifest requests when a link opens the pair.
+- Only one closed facility stays ready, for at most five minutes. Its canvas stays detached and draws
+  no frames. Leaving before loading finishes discards the viewer and cancels outstanding chunk requests.
+- Reopening or using a scene prepared by a facility card waits for the protected plant response and a
+  fresh `/auth/me` check in parallel. Initial deep links share the route guard's identity check. The server
+  must confirm the same user and plant before the page can read or display a cached scene. A changed
+  revision starts a new viewer. A failed check discards the old one.
+- Ending the session, switching facilities or losing the cached graphics context releases the viewer.
+  The cache also listens for page hide, freeze and memory pressure events. Browser support for these
+  signals varies, so the five-minute deadline also applies when timers run late.
+- A guest can prepare shaders without scene data. The first visit uses the protected plant response
+  to reject stale preparation, including a manifest that arrives late.
 
 The engine draws without a page as well. It assumes the size that the 3D view will have. Changing the
 size afterwards costs about 10 ms, so the page reserves the space of texts that appear later.
@@ -68,9 +76,14 @@ enough: 120 CSS pixels for a system, 180 for an assembly inside it. Fasteners ap
 larger than 8 pixels. The box stays until its replacement is complete, and it returns when the
 assembly becomes 20 % smaller than these sizes. The meaning of chunks is described in issue #22.
 
-At most four requests run at the same time, the largest and most central assemblies first. Requests
-stop when the camera turns away. Parts that are not needed stay in memory up to 25,000 parts. Above
-that, those that were unused for the longest time are removed.
+Four slots cover chunk requests and geometry preparation. Each free slot takes the next chunk
+from the largest and most central assemblies in the current view. A camera change replaces the
+queue and cancels obsolete requests. Chunks for a single box appear together, in manifest order.
+A failed or cancelled group releases its prepared geometry and leaves the box in place. The viewer
+checks the plant, chunk ID and revision before creating geometry.
+
+Unused parts stay in memory up to 25,000 parts. Above that, the viewer removes the parts that have
+been unused for the longest time.
 
 ## Power grid, data centre and city
 
@@ -83,15 +96,26 @@ instanced boxes and cylinders, with one draw call per shape and material.
   not count as loaded parts. Diagnostics includes their memory.
 - `PowerLine` moves markers along the conductors. Their size grows with the power on that line.
   `Lamps` lights windows and racks in proportion to the supply. Fans turn with the data centre's load.
-- Shadows cover the facility only. A larger shadow area would blur them.
+- When just one site is visible, the shadow map covers that inventory to keep shadows sharp.
 - `features/explorer/energy-balance.ts` calculates the power without any 3D code. The plant's panel
   emits every step of its clock (`advanced`), so all connected sites show the same moment.
 
-The grid preview draws the same 620 building footprints and roof heights as Harbor City with
-instancing. Opening the city requests its own manifest. The detailed city uses the normal
-streaming, catalogue, picking and deep link machinery. The `HC-L2-` definitions keep roads,
-river, towers and other landmarks visible across the whole site. L3 adds smaller architectural
-detail and L4 adds fasteners. The city has a separate panoramic camera.
+In the demo, `streaming/combined-source.ts` loads both manifests, checks the reciprocal
+station and intake links and validates each revision. One streamer schedules both sets of
+chunks. Every descriptor keeps a route to its own publication, including children requested
+later. The translated instances and assemblies keep their original IDs. A weak set identifies
+city hits without retaining evicted objects. Leaving the shared explorer releases the viewer
+because a single cached scene revision cannot validate both publications.
+
+Harbor City sits at (1649, 0, −196) metres in the station world. This places its intake at
+(819, 8, −91), in line with the eastern switchyard connection. The same translation applies
+to world matrices, bounds, previews, camera targets and feeder lights. The combined overview
+uses the detailed city in place of the miniature skyline. Roads, the river and towers stay
+visible at L2. L3 adds smaller architectural details and L4 adds fasteners.
+
+`camera/facility-panorama.ts` fits the two sites and grid above the controls. Both site
+cameras retain their published directions for close-ups. The tree follows the owner in the
+URL. Its site selector and the network panel share a single viewer and simulation clock.
 
 The intake publishes 18 paths in feeder order. `CityFeeders` lights them in proportion to
 district loads. The plant's extra modules have a separate set of violet `EnergyTrails` that
@@ -112,8 +136,11 @@ geometry. Their GPU buffers are included in diagnostics.
   It is always sharp when the camera stops.
 - **Fasteners:** threads and other small details are drawn only while at least one part of a batch is
   60 pixels large. Other batches use a simpler geometry with about 30 times fewer triangles per bolt.
-- **Shadows:** parts of level L4 cast none, because they would double the triangles of every shadow
-  update without a visible difference.
+- **Shadows:** level L4 fasteners receive shadows and cast none. Adding or removing only those
+  details reuses the shadow map. A change to a caster, a proxy box or a root group still updates it.
+  An L2 chunk skips the shadow pass only when its shadow cannot reach the view. The check follows
+  the light direction down to the bottom of the facility and allows for filtering and normal bias.
+  Camera motion alone refreshes the map only when a previously omitted shadow can enter the view.
 - **No workers:** the 182 generated shapes of the station take 61 ms together and at most 8 ms each, so
   creating them does not interrupt the camera.
 

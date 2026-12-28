@@ -11,9 +11,11 @@
       }
     }
     @if (linkedSite(); as next) {
-      <a class="kw-button" [routerLink]="['/plants', next]">{{
-        generation().plantId ? 'Open Mátra' : 'Open Harbor City'
-      }}</a>
+      @if (!generation().cityId || !generation().feeders) {
+        <a class="kw-button" [routerLink]="['/plants', next]">{{
+          generation().plantId ? 'Open Mátra' : 'Open Harbor City'
+        }}</a>
+      }
       <button
         type="button"
         class="kw-button fold"
@@ -192,6 +194,7 @@
       [power]="power()"
       [energy]="energy()"
       [districts]="districts()"
+      [cityId]="generation().cityId"
       (closed)="closeDemand()"
     />
   }

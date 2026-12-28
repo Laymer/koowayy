@@ -4,12 +4,14 @@ import com.laymer.koowayy.delivery.CompressedAnswers;
 import com.laymer.koowayy.scene.SceneMath.Bounds;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Repository
@@ -24,6 +26,8 @@ class SceneQueries {
   private record ManifestKey(UUID plant, Publication current) {}
 
   private record ChunkKey(UUID plant, Publication current, UUID chunk, long revision) {}
+
+  private record BatchKey(UUID plant, Publication current, List<UUID> chunks, long revision) {}
 
   // All facilities share a 32 MiB LRU cache for compressed manifests and chunks.
   private final CompressedAnswers answers = new CompressedAnswers(32L << 20);
@@ -45,6 +49,41 @@ class SceneQueries {
     return answers.get(
         new ChunkKey(plant, current(plant), chunk, revision),
         () -> readChunk(plant, chunk, revision));
+  }
+
+  /** A batch belongs to one publication. Changing the requested order changes the answer. */
+  byte[] chunks(UUID plant, List<UUID> chunks, long revision) {
+    var key = new BatchKey(plant, current(plant), List.copyOf(chunks), revision);
+    return answers.get(key, () -> readBatch(key));
+  }
+
+  private byte[] readBatch(BatchKey key) {
+    // All chunks come from one database snapshot, including the publication check. A
+    // rebuild between cache lookup and query takes precedence over any missing ID.
+    return jdbc.sql(
+            """
+            SELECT p.scene_revision, c.id, c.payload FROM plant p
+            LEFT JOIN scene_chunk c ON c.plant_id = p.id AND c.scene_revision = p.scene_revision
+                AND c.id IN (:chunks) AND c.scene_revision = :revision
+            WHERE p.id = :plant
+            """)
+        .param("chunks", key.chunks())
+        .param("plant", key.plant())
+        .param("revision", key.revision())
+        .query(rows -> {
+          var found = new HashMap<UUID, JsonNode>();
+          while (rows.next()) {
+            if (rows.getLong("scene_revision") != key.revision()) {
+              throw new ResponseStatusException(HttpStatus.CONFLICT);
+            }
+            UUID id = rows.getObject("id", UUID.class);
+            if (id != null) {
+              found.put(id, json.readTree(rows.getString("payload")));
+            }
+          }
+          if (found.size() != key.chunks().size()) throw notFound();
+          return json.writeValueAsBytes(key.chunks().stream().map(found::get).toList());
+        });
   }
 
   /** Every request asks for this, so that a new publication takes effect at once. */

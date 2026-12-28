@@ -73,6 +73,10 @@ aside {
   border-right: 1px solid var(--kw-color-border);
 }
 
+.tree:has(kw-site-selector) {
+  scroll-padding-top: 3rem;
+}
+
 .inspector {
   display: flex;
   flex-direction: column;

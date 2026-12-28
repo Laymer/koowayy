@@ -56,6 +56,58 @@ function expectBalanced(values: Awaited<ReturnType<typeof meters>>) {
   expect(Math.abs(demand - supplied - shortfall)).toBeLessThan(0.02);
 }
 
+test('pick both inventories from the same overview and reload the owning site', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const city = await openDeployment(page, 'city');
+  const plant = await openDeployment(page, 'nuclear');
+  const manifests: string[] = [];
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.endsWith('/scene')) manifests.push(pathname);
+  });
+  await page.goto('/plants');
+  await openCard(page, plant);
+  await expect(settled(page)).toBeVisible(sceneWait);
+  const scene = canvas(page);
+  const original = await scene.elementHandle();
+  const selector = page.getByRole('group', { name: 'Assembly site' });
+  const selected = page.getByRole('complementary', { name: /Selected (part|assembly)/ });
+  // Tower facade and generating unit in the approved matra-harbor-network view.
+  for (const [owner, label, position] of [
+    [city, 'Harbor City', { x: 589, y: 125 }],
+    [plant, 'Mátra', { x: 145, y: 341 }],
+  ] as const) {
+    await scene.hover({ position });
+    const code = await tooltip(page).locator('strong').innerText();
+    await scene.click({ position });
+    await expect(selected.getByRole('heading', { level: 2 })).toHaveText(code, sceneWait);
+    const url = new URL(page.url());
+    expect(url.pathname).toBe(owner.path);
+    expect(url.searchParams.get('part') ?? url.searchParams.get('assembly')).toBeTruthy();
+    await expect(selector.getByRole('button', { name: label })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(await scene.evaluate((element, before) => element === before, original)).toBe(true);
+    if (owner === city) {
+      await page.getByRole('button', { name: 'Clear selection' }).click();
+      await page.getByRole('button', { name: 'Overview' }).click();
+      await expect(settled(page)).toBeVisible(sceneWait);
+    }
+  }
+  expect(manifests.sort()).toEqual([city.api + '/scene', plant.api + '/scene'].sort());
+  const address = page.url();
+  const code = await selected.getByRole('heading', { level: 2 }).innerText();
+  manifests.length = 0;
+  await page.reload();
+  await expect(page).toHaveURL(address);
+  await expect(selected.getByRole('heading', { level: 2 })).toHaveText(code, sceneWait);
+  await expect(settled(page)).toBeVisible(sceneWait);
+  expect(manifests.sort()).toEqual([city.api + '/scene', plant.api + '/scene'].sort());
+});
+
 test('open Harbor City, inspect a tower spire and reload a substation anchor', async ({ page }) => {
   const city = await openDeployment(page, 'city');
   await page.goto('/plants');
@@ -102,10 +154,10 @@ test('open Harbor City, inspect a tower spire and reload a substation anchor', a
   await expect(tooltip(page)).toContainText(`${bolt.failureProbability.percent}% / year`);
 });
 
-test('the city shares available power with the towns and keeps settings across direct links', async ({
+test('one facility keeps the live canvas and power settings while switching sites', async ({
   page,
 }) => {
-  // The round trip loads three WebGL views and captures supply changes.
+  // The round trip streams both sites and captures supply changes.
   // Allow the same software-rendering budget as the generation journey.
   test.setTimeout(360_000);
   await page.setViewportSize({ width: 1024, height: 690 });
@@ -188,17 +240,22 @@ test('the city shares available power with the towns and keeps settings across d
   expect(Math.abs(peak.demand - (await meters(page)).demand - deferred)).toBeLessThan(0.02);
   await closeDemand.click();
   await expect(openDemand).toBeFocused();
+  const released = await watchRelease(page);
+  const original = await canvas(page).elementHandle();
+  const selector = page.getByRole('group', { name: 'Assembly site' });
   await grid.getByRole('button', { name: 'City', exact: true }).click();
   const energy = parseFloat(await grid.getByTestId('city-energy').innerText());
   expect(energy).toBeGreaterThan(0);
 
-  const toCity = page.getByRole('link', { name: 'Open Harbor City', exact: true });
-  await expect(toCity).toHaveAttribute('href', city.path);
-  const released = await watchRelease(page);
-  await toCity.click();
   await expect(page).toHaveURL(city.path);
   await expect(settled(page)).toBeVisible(sceneWait);
-  await expect.poll(released).toBe(true);
+  await expect(selector.getByRole('button', { name: 'Harbor City' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByRole('treeitem', { level: 1 })).toHaveCount(19);
+  expect(await released()).toBe(false);
+  expect(await canvas(page).evaluate((element, before) => element === before, original)).toBe(true);
   await expect(power).toBeChecked();
   await expect(reserve).not.toBeChecked();
   await expect(grid.getByTestId('plant-power')).toContainText('20.00');
@@ -225,13 +282,12 @@ test('the city shares available power with the towns and keeps settings across d
   expect(disconnected.shortfall).toBe(disconnected.demand);
   expect(disconnected.towns).toBeGreaterThan(restored.towns);
   await closeDemand.click();
-  const toPlant = page.getByRole('link', { name: 'Open Mátra', exact: true });
-  await expect(toPlant).toHaveAttribute('href', nuclear.path);
-  const cityReleased = await watchRelease(page);
-  await toPlant.click();
+  await selector.getByRole('button', { name: 'Mátra' }).click();
   await expect(page).toHaveURL(nuclear.path);
   await expect(settled(page)).toBeVisible(sceneWait);
-  await expect.poll(cityReleased).toBe(true);
+  await expect(page.getByRole('treeitem', { level: 1 })).toHaveCount(11);
+  expect(await released()).toBe(false);
+  expect(await canvas(page).evaluate((element, before) => element === before, original)).toBe(true);
   await expect(supply).not.toBeChecked();
   await expect(power).toBeChecked();
   await supply.click();

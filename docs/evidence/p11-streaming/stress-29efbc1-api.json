@@ -1,0 +1,219 @@
+{
+  "node": "v24.19.0",
+  "runs": 1,
+  "warmup": 0,
+  "results": [
+    {
+      "code": "KDH-001",
+      "id": "ba0835b7-82f3-30cc-ad72-67cf2ae59f36",
+      "revision": 1,
+      "verifiedParts": 100000,
+      "roots": 10,
+      "chunksPerRun": 510,
+      "wallMs": {
+        "mean": 3124.712,
+        "median": 3124.712,
+        "p95": 3124.712,
+        "max": 3124.712
+      },
+      "decodeMs": {
+        "mean": 259.166,
+        "median": 259.166,
+        "p95": 259.166,
+        "max": 259.166
+      },
+      "manifest": {
+        "requests": 1,
+        "gzipResponses": 1,
+        "ms": {
+          "mean": 3.767,
+          "median": 3.767,
+          "p95": 3.767,
+          "max": 3.767
+        },
+        "decodeMs": {
+          "mean": 0.792,
+          "median": 0.792,
+          "p95": 0.792,
+          "max": 0.792
+        },
+        "wireBytes": {
+          "mean": 1403,
+          "median": 1403,
+          "p95": 1403,
+          "max": 1403
+        },
+        "decodedBytes": {
+          "mean": 9850,
+          "median": 9850,
+          "p95": 9850,
+          "max": 9850
+        }
+      },
+      "manifestAndRoots": {
+        "wireBytes": {
+          "mean": 28918,
+          "median": 28918,
+          "p95": 28918,
+          "max": 28918
+        },
+        "decodedBytes": {
+          "mean": 240747,
+          "median": 240747,
+          "p95": 240747,
+          "max": 240747
+        }
+      },
+      "allChunks": {
+        "requests": 510,
+        "gzipResponses": 510,
+        "ms": {
+          "mean": 5.436,
+          "median": 5.29,
+          "p95": 7.638,
+          "max": 10.73
+        },
+        "decodeMs": {
+          "mean": 0.507,
+          "median": 0.49,
+          "p95": 0.895,
+          "max": 1.292
+        },
+        "wireBytes": {
+          "mean": 10920.398,
+          "median": 8213.5,
+          "p95": 14215,
+          "max": 14320
+        },
+        "decodedBytes": {
+          "mean": 122764.28,
+          "median": 68541.5,
+          "p95": 184292,
+          "max": 185093
+        }
+      },
+      "detail": {
+        "requests": 500,
+        "gzipResponses": 500,
+        "ms": {
+          "mean": 5.432,
+          "median": 5.285,
+          "p95": 7.638,
+          "max": 10.73
+        },
+        "decodeMs": {
+          "mean": 0.511,
+          "median": 0.492,
+          "p95": 0.895,
+          "max": 1.292
+        },
+        "wireBytes": {
+          "mean": 11083.776,
+          "median": 11059.5,
+          "p95": 14215,
+          "max": 14320
+        },
+        "decodedBytes": {
+          "mean": 124757.772,
+          "median": 123828.5,
+          "p95": 184292,
+          "max": 185093
+        }
+      },
+      "largestChunkId": "1b7eb044-dcc0-37bf-8f74-32605f1cd93d",
+      "withinBudget": {
+        "manifestMax500KiB": true,
+        "manifestAndRootsMax500KiB": true,
+        "detailMedian250KiB": true,
+        "detailP95Within200ms": true
+      }
+    }
+  ],
+  "metrics": {
+    "application.started.time": {
+      "unit": "seconds",
+      "measurements": [
+        {
+          "statistic": "VALUE",
+          "value": 0.804
+        }
+      ]
+    },
+    "application.ready.time": {
+      "unit": "seconds",
+      "measurements": [
+        {
+          "statistic": "VALUE",
+          "value": 0.924
+        }
+      ]
+    },
+    "hikaricp.connections.active": {
+      "measurements": [
+        {
+          "statistic": "VALUE",
+          "value": 0
+        }
+      ]
+    },
+    "hikaricp.connections.pending": {
+      "measurements": [
+        {
+          "statistic": "VALUE",
+          "value": 0
+        }
+      ]
+    },
+    "http.server.requests": {
+      "unit": "seconds",
+      "measurements": [
+        {
+          "statistic": "COUNT",
+          "value": 578
+        },
+        {
+          "statistic": "TOTAL_TIME",
+          "value": 3.4291520529999997
+        },
+        {
+          "statistic": "MAX",
+          "value": 0.242473885
+        }
+      ]
+    },
+    "koowayy.query?tag=area:scene": {
+      "unit": "seconds",
+      "measurements": [
+        {
+          "statistic": "COUNT",
+          "value": 522
+        },
+        {
+          "statistic": "TOTAL_TIME",
+          "value": 1.895346065
+        },
+        {
+          "statistic": "MAX",
+          "value": 0.022185414
+        }
+      ]
+    },
+    "koowayy.query?tag=area:catalogue": {
+      "unit": "seconds",
+      "measurements": [
+        {
+          "statistic": "COUNT",
+          "value": 2
+        },
+        {
+          "statistic": "TOTAL_TIME",
+          "value": 0.005111598
+        },
+        {
+          "statistic": "MAX",
+          "value": 0.002696531
+        }
+      ]
+    }
+  }
+}

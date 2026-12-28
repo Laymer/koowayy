@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 import type { Schemas } from '../../support/examples';
-import { neighbouringBolts, openDeployment, useDeployment } from '../../support/facility';
+import {
+  neighbouringBolts,
+  openDeployment,
+  requestedChunks,
+  useDeployment,
+} from '../../support/facility';
 import {
   fromCentre,
   hoverNearCentre,
@@ -20,13 +25,14 @@ test('the overview loads only a part of the station and identifies equipment', a
   const { path, manifest, parts, get } = await openDeployment(page, 'station');
   const chunks: string[] = [];
   page.on('request', (request) => {
-    if (request.url().includes('/scene/chunks/')) chunks.push(request.url());
+    chunks.push(...requestedChunks(request.url()));
   });
   await page.goto(path);
   await expect(settled(page)).toBeVisible();
   const shown = Number((await settled(page).textContent())?.split(' ')[0]?.replace(',', ''));
   expect(shown).toBeGreaterThan(0);
   expect(shown).toBeLessThan(parts / 2);
+  expect(chunks.length).toBeGreaterThan(0);
   expect(new Set(chunks).size).toBe(chunks.length);
 
   // The pump trains are still boxes, which identify the whole assembly.

@@ -893,6 +893,7 @@ Default page size is 25. Maximum page size is 100.
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/plants/{id}/scene` | Scene manifest |
+| GET | `/plants/{id}/scene/chunks` | Ordered batch of 1–4 distinct `chunkId` query values for one required `revision` |
 | GET | `/plants/{id}/scene/chunks/{chunkId}` | Progressive chunk |
 | GET | `/models/{assetId}` | Protected GLB binary |
 

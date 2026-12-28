@@ -40,6 +40,7 @@ export class ChunkView {
   static async create(
     chunk: SceneChunk,
     { geometries, materials }: SceneResources,
+    signal?: AbortSignal,
   ): Promise<ChunkView> {
     const level = Number(chunk.chunk.level.slice(1)) as DetailLevel;
     const materialsById = new Map(chunk.materials.map((material) => [material.id, material]));
@@ -57,11 +58,11 @@ export class ChunkView {
         const definition = chunk.definitions[definitionId];
         try {
           if (!definition) throw new Error(`Missing definition ${definitionId}`);
-          const geometry = await geometries.acquire(definition.geometry, level);
+          const geometry = await geometries.acquire(definition.geometry, level, signal);
           const simpler =
             level === FASTENER_LEVEL && definition.geometry.type === 'GENERATED'
               ? await geometries
-                  .acquire(definition.geometry, SIMPLER_LEVEL)
+                  .acquire(definition.geometry, SIMPLER_LEVEL, signal)
                   .catch((error: unknown) => {
                     geometry.release();
                     throw error;
@@ -83,6 +84,7 @@ export class ChunkView {
             simpler,
           );
         } catch {
+          if (signal?.aborted) return null;
           // Engineering codes and error details must not appear in logs.
           console.error('Some parts cannot be drawn because their geometry failed to load.');
           failedParts += instances.length;
@@ -90,6 +92,10 @@ export class ChunkView {
         }
       }),
     );
+    if (signal?.aborted) {
+      for (const batch of batches) batch?.dispose();
+      signal.throwIfAborted();
+    }
     return new ChunkView(
       chunk,
       batches.filter((batch) => batch !== null),

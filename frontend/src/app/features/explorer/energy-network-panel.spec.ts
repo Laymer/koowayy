@@ -1,7 +1,8 @@
 import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
 import type { NetworkFlow, NetworkSite } from '../../rendering/energy/energy-network';
-import { EnergyFlow } from './energy-flow';
+import { EnergyFlow, Generation } from './energy-flow';
 import { EnergyNetworkPanel } from './energy-network-panel';
 
 /** Connects both panels as the 3D view does. */
@@ -21,7 +22,7 @@ import { EnergyNetworkPanel } from './energy-network-panel';
   `,
 })
 class Host {
-  readonly generation = signal({ unitCount: 10, netPowerPerUnitGw: 2 });
+  readonly generation = signal<Generation>({ unitCount: 10, netPowerPerUnitGw: 2 });
   readonly plant = viewChild.required(EnergyFlow);
   readonly flows: NetworkFlow[] = [];
   readonly sites: NetworkSite[] = [];
@@ -64,6 +65,71 @@ describe('EnergyNetworkPanel', () => {
         parseFloat(panel.querySelector(`[data-testid="${site}"]`)?.textContent ?? ''),
     };
   }
+
+  it('keeps the combined scene visible on phones and lets the user unfold its meters', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.generation.set({
+      unitCount: 10,
+      netPowerPerUnitGw: 2,
+      cityId: 'harbor',
+      feeders: [],
+    });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const fold = host.querySelector<HTMLButtonElement>('.fold');
+    expect(fold?.getAttribute('aria-expanded')).toBe('false');
+    fold?.click();
+    window.dispatchEvent(new Event('resize'));
+    fixture.detectChanges();
+    expect(fold?.getAttribute('aria-expanded')).toBe('true');
+    fold?.click();
+    fixture.detectChanges();
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    window.dispatchEvent(new Event('resize'));
+    fixture.detectChanges();
+    expect(fold?.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('moves around the combined network and opens a city district without the previous part', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([{ path: 'plants/:plantId', children: [] }])],
+    });
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/plants/matra?part=old');
+    const fixture = TestBed.createComponent(Host);
+    const host = fixture.componentInstance;
+    host.generation.set({
+      unitCount: 10,
+      netPowerPerUnitGw: 2,
+      cityId: 'harbor',
+      feeders: [
+        { id: 'd09', name: 'Crown Square', sector: 'commercial', feeder: 9, demandMw: 200 },
+      ],
+    });
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('a')).toBeNull();
+    const click = (name: string) => {
+      const button = Array.from(element.querySelectorAll('button')).find(
+        (button) => button.textContent.trim() === name,
+      );
+      if (!button) throw new Error('Missing button ' + name);
+      button.click();
+      fixture.detectChanges();
+    };
+    for (const label of ['Whole network', 'Plant', 'Grid', 'Data centre', 'City']) click(label);
+    expect(host.sites).toEqual(['system', 'plant', 'grid', 'dataCentre', 'city']);
+    click('City demand');
+    click('Districts');
+    const district = element.querySelector<HTMLAnchorElement>('a[aria-label="Crown Square"]');
+    expect(district?.getAttribute('href')).toBe('/plants/harbor?assembly=d09');
+    district?.click();
+    await fixture.whenStable();
+    expect(router.url).toBe('/plants/harbor?assembly=d09');
+    expect(element.querySelector('kw-city-demand')).toBeNull();
+  });
 
   it('follows the plant and accounts for all of its power', () => {
     const { host, click, tick, power, isOn } = setup();

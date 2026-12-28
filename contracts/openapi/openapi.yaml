@@ -288,6 +288,44 @@ paths:
                 $ref: '#/components/schemas/SceneManifest'
         default:
           $ref: '#/components/responses/Failure'
+  /plants/{id}/scene/chunks:
+    get:
+      operationId: sceneChunks
+      description: Read one to four distinct chunks from the same published scene in request order. No partial responses. A missing chunk is a 404 and a stale revision is a 409.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Id'
+        - $ref: '#/components/parameters/revision'
+        - name: chunkId
+          in: query
+          required: true
+          style: form
+          explode: true
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 4
+            uniqueItems: true
+            items:
+              $ref: '#/components/schemas/Id'
+      responses:
+        '200':
+          description: Requested chunks in order
+          content:
+            application/json:
+              schema:
+                type: array
+                minItems: 1
+                maxItems: 4
+                items:
+                  $ref: '#/components/schemas/SceneChunk'
+        '409':
+          $ref: '#/components/responses/StaleRevision'
+        default:
+          $ref: '#/components/responses/Failure'
   /plants/{id}/scene/chunks/{chunkId}:
     get:
       operationId: sceneChunk

@@ -59,8 +59,8 @@ export function verifyFixture(plants, expected) {
 }
 
 export function verifyBrowserBenchmark(plants, expected, code) {
-  assert(['station', 'nuclear', 'demo', 'stress'].includes(expected),
-    'Set BENCH_FIXTURE to station, nuclear, demo or stress');
+  assert(['station', 'nuclear', 'demo', 'stress', 'stress-million'].includes(expected),
+    'Set BENCH_FIXTURE to station, nuclear, demo, stress or stress-million');
   verifyFixture(plants, expected);
   if (expected !== 'demo' && !code) return plants[0];
   const plant = plants.find(p => p.code === code);
@@ -96,4 +96,27 @@ export function verifyMillionTiles(roots) {
     tiles.set(id, { code, chunks: 0, parts: 0, washers: 0 });
   }
   return tiles;
+}
+
+// Alternate between opposite ends of the hall. Repeating this same route
+// allows memory comparisons after the cache has filled, independent of API order.
+export function stressRoute(fixture, roots) {
+  assert(['stress', 'stress-million'].includes(fixture), 'Expected a stress fixture');
+  const million = fixture === 'stress-million';
+  if (million) verifyMillionTiles(roots);
+  else assert.equal(roots.length, 10, 'Expected 10 rows');
+  const order = million ? [1, 100, 10, 91, 5, 96, 41, 60, 23, 78] : [1, 10, 2, 9, 3, 8, 4, 7, 5, 6];
+  return order.map(n => {
+    const code = (million ? 'TILE-' : 'ROW-') + String(n).padStart(3, '0');
+    const root = roots.find(r => r.code === code);
+    assert(root && root.id === seedUuid('assembly', code) && root.descendantPartCount === 10000,
+      'Missing or invalid ' + code);
+    const bay = code + '-BAY-013';
+    const instanceCode = bay + '-L3-V-J-IN-B2';
+    return {
+      root: { id: root.id, code },
+      child: { id: seedUuid('assembly', bay), code: bay },
+      bolt: { id: seedUuid('instance', instanceCode), instanceCode },
+    };
+  });
 }

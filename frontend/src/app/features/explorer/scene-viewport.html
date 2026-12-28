@@ -64,7 +64,7 @@
     [plantPhase]="plant.phase()"
     (plantToggle)="plant.toggle()"
     (flowChange)="viewer()?.setNetworkFlow($event)"
-    (siteShown)="viewer()?.showSite($event)"
+    (siteShown)="onSiteShown($event)"
   />
 }
 
@@ -82,4 +82,9 @@
   <kw-render-diagnostics [viewer]="viewer" />
 }
 
-<p class="status" role="status">{{ statusText() }}</p>
+<p class="status" role="status">
+  <span>{{ statusText() }}</span>
+  @if (status().phase === 'ready' && status().limited) {
+    <span>Zoom in for more detail.</span>
+  }
+</p>

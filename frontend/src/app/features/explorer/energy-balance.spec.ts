@@ -58,6 +58,20 @@ describe('energy balance', () => {
     expect(state.energy.dataCentre).toBeGreaterThan(0);
   });
 
+  it.each([400, 1000])('stops drawing after a delayed %d ms partial shutdown', (elapsedMs) => {
+    const running = advanceNetwork(IDLE_NETWORK, CAPACITY, FULL, { from: 0, on: true, elapsedMs });
+    expect(running.power.exported).toBeGreaterThan(0);
+    const stopped = advanceNetwork(running, CAPACITY, FULL, {
+      from: running.generation,
+      on: false,
+      elapsedMs,
+    });
+    expect(stopped.generation).toBe(0);
+    expect(stopped.power).toEqual(IDLE_NETWORK.power);
+    expect(stopped.energy.exported).toBeGreaterThan(running.energy.exported);
+    expectBalanced(stopped.energy);
+  });
+
   it('gives the same result for one long tick as for many short ones', () => {
     const long = advanceNetwork(IDLE_NETWORK, CAPACITY, FULL, {
       from: 0,

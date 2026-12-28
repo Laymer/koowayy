@@ -1,9 +1,14 @@
 import { Box3, BufferAttribute, BufferGeometry, Mesh, Texture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { GeometryDescriptor, GeometryProvider, ResolvedGeometry } from './geometry-provider';
+import {
+  DetailLevel,
+  GeometryDescriptor,
+  GeometryProvider,
+  ResolvedGeometry,
+} from './geometry-provider';
 
 /** Downloads a model with the current session. */
-export type ModelSource = (url: string) => Promise<ArrayBuffer>;
+export type ModelSource = (url: string, signal?: AbortSignal) => Promise<ArrayBuffer>;
 
 /** Only the application's own model endpoint. Scene data must not cause requests elsewhere. */
 const MODEL_URL = /^\/api\/v1\/models\/[\w-]+$/;
@@ -18,11 +23,18 @@ export class ModelGeometryProvider implements GeometryProvider {
     return type === 'MODEL_FILE';
   }
 
-  async resolve(descriptor: GeometryDescriptor): Promise<ResolvedGeometry> {
+  async resolve(
+    descriptor: GeometryDescriptor,
+    _level?: DetailLevel,
+    signal?: AbortSignal,
+  ): Promise<ResolvedGeometry> {
     if (descriptor.type !== 'MODEL_FILE' || !MODEL_URL.test(descriptor.url)) {
       throw new Error('Unsupported model address');
     }
-    const { scene } = await this.loader.parseAsync(await this.download(descriptor.url), '');
+    signal?.throwIfAborted();
+    const bytes = await this.download(descriptor.url, signal);
+    signal?.throwIfAborted();
+    const { scene } = await this.loader.parseAsync(bytes, '');
     scene.updateMatrixWorld(true);
 
     const geometries: BufferGeometry[] = [];

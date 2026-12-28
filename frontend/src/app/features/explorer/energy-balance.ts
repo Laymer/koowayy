@@ -137,7 +137,12 @@ export function advanceNetwork(
     const step = Math.min(left, STEP_MS);
     const ready = tick.on && generation === 1;
     const next = advanceGeneration(generation, tick.on, step);
-    generation = next.fraction;
+    // Finish at the same fraction as the plant clock. Repeated subtraction can leave
+    // residual power (and an active renderer) after the clock has stopped at zero.
+    generation =
+      left === step && step !== tick.elapsedMs
+        ? advanceGeneration(tick.from, tick.on, tick.elapsedMs).fraction
+        : next.fraction;
     elapsedMs += step;
     const change = step / DATA_CENTRE_RAMP_MS;
     dataCentre = Math.max(0, Math.min(1, dataCentre + (dataCentreOn ? change : -change)));

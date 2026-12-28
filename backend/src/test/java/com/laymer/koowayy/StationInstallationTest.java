@@ -377,6 +377,7 @@ class StationInstallationTest {
             nuclearPath + "/parts/" + city.parts().get(bolt),
             cityPath + "/parts/" + foreignPart,
             plant + "/parts/" + foreignPart + "/location",
+            plant + "/scene/chunks?revision=" + inventory.revision() + "&chunkId=" + foreignChunk,
             plant + "/scene/chunks/" + foreignChunk + "?revision=" + inventory.revision(),
             nuclearPath + "/assemblies/" + inventory.assemblies().get("SYS-100")
           }) {
@@ -529,6 +530,21 @@ class StationInstallationTest {
 
     String prefix = "plants/" + inventory.plant() + "/scene/chunks/";
     String first = prefix + queue.getFirst().descriptor().get("id").asString();
+    var batch =
+        queue.stream().limit(4).map(p -> p.descriptor().get("id").asString()).toList().reversed();
+    String query =
+        "plants/"
+            + inventory.plant()
+            + "/scene/chunks?revision="
+            + inventory.revision()
+            + "&chunkId="
+            + String.join("&chunkId=", batch);
+    var chunks = api.get(query);
+    assertThat(chunks.size()).isEqualTo(batch.size());
+    for (int i = 0; i < batch.size(); i++) {
+      assertThat(chunks.get(i))
+          .isEqualTo(api.get(prefix + batch.get(i) + "?revision=" + inventory.revision()));
+    }
     var stale = api.request(first + "?revision=" + (inventory.revision() + 1)).build();
     var conflict = api.browser().send(stale, HttpResponse.BodyHandlers.ofString());
     assertThat(conflict.statusCode()).isEqualTo(409);

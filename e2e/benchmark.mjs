@@ -4,7 +4,9 @@
 import { writeFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { launchHardwareBrowser } from './support/hardware-browser.mjs';
-import { seedUuid, verifyBrowserBenchmark } from '../scripts/fixture.mjs';
+import { authenticate, isSceneRequest, peerCount, withPeers } from './support/benchmark-peers.mjs';
+import { seedUuid, stressRoute, verifyBrowserBenchmark } from '../scripts/fixture.mjs';
+import { residentDigest } from './support/resident-chunks.mjs';
 import { readOrigin } from './support/origin.mjs';
 
 const VIEWPORT = { width: 1920, height: 1080 };
@@ -17,14 +19,16 @@ const SOFTWARE = /swiftshader|llvmpipe|softpipe|lavapipe|software|basic render/i
 const AWAY = [10, 10];
 
 // The browser process does not need the password.
-const { E2E_PASSWORD: password, ...environment } = process.env;
-const username = environment.E2E_USERNAME ?? 'viewer';
+const { E2E_PASSWORD: password, E2E_USERNAME: username = 'viewer', ...environment } = process.env;
+delete environment.KOOWAYY_VIEWER_PASSWORD;
+delete environment.KOOWAYY_VIEWER_USERNAME;
 if (!password) throw new Error('Set E2E_PASSWORD');
 const baseURL = readOrigin(environment);
 const settings = {
   runs: readInteger('BENCH_RUNS', 5, 20),
   orbitSeconds: readInteger('BENCH_ORBIT_SECONDS', 15, 60),
-  repeats: readInteger('BENCH_REPEATS', 10, 50),
+  repeats: readInteger('BENCH_REPEATS', 10, 100),
+  peers: peerCount(environment),
 };
 
 function readInteger(name, standard, maximum) {
@@ -51,7 +55,7 @@ function observe() {
     /** Only a tooltip with this code counts as a hover. */
     hoverTarget: null,
     last: { calls: 0, triangles: 0 },
-    peak: { calls: 0, triangles: 0 },
+    frames: [],
     alive: { Buffer: 0, Texture: 0, Program: 0, VertexArray: 0, Framebuffer: 0 },
   };
   window.__benchmark = state;
@@ -106,11 +110,12 @@ function observe() {
       callback(time);
       if (calls === 0) return;
       if (samples.draws.at(-1) !== time) samples.draws.push(time);
-      state.last = { calls, triangles };
-      state.peak = {
-        calls: Math.max(state.peak.calls, calls),
-        triangles: Math.max(state.peak.triangles, triangles),
-      };
+      if (state.last.time !== time) {
+        state.last = { time, calls: 0, triangles: 0 };
+        state.frames.push(state.last);
+      }
+      state.last.calls += calls;
+      state.last.triangles += triangles;
     });
 
   const listen = (type, listener) => addEventListener(type, listener, true);
@@ -155,23 +160,8 @@ async function hardwareRenderer(canvas) {
   return renderer;
 }
 
-/** Signs in once, because the server limits sign-ins, and finds what the runs will visit. */
-async function prepare(browser) {
-  const context = await browser.newContext({ baseURL });
-  const page = await context.newPage();
-  await page.goto('/login');
-  const renderer = await hardwareRenderer(
-    await page.evaluateHandle(() => document.createElement('canvas')),
-  );
-  try {
-    await page.getByLabel('Username').fill(username);
-    await page.getByLabel('Password').fill(password);
-    await page.keyboard.press('Enter');
-    await page.waitForURL('**/plants');
-  } catch {
-    // The original error can contain the text typed into the fields.
-    throw new Error('Could not sign in with E2E_USERNAME and E2E_PASSWORD');
-  }
+/** Finds what the runs will visit using the same read-only session as the browser. */
+async function prepare(context, page) {
   // Errors of page.request would contain the session cookie.
   const get = (path) =>
     page.evaluate(async (url) => {
@@ -184,6 +174,25 @@ async function prepare(browser) {
   const plant = verifyBrowserBenchmark(plants, environment.BENCH_FIXTURE, environment.BENCH_PLANT);
   const api = `/plants/${plant.id}`;
   const roots = await get(`${api}/assemblies`);
+  const fixture = environment.BENCH_FIXTURE;
+  const route =
+    fixture === 'stress' || fixture === 'stress-million'
+      ? stressRoute(fixture, roots)
+      : await facilityRoute(get, api, plant, roots);
+  const storageState = await context.storageState();
+  await page.close();
+  // The combined viewer publishes both inventories under the station's identity.
+  const combined = fixture === 'demo' && plant.code !== 'KDH-001';
+  const owner = combined ? plants.find((p) => p.code === 'MNP-001') : plant;
+  const publication = {
+    plantId: owner.id,
+    revision: owner.sceneRevision,
+    cityRevision: combined ? plants.find((p) => p.code === 'HBC-001').sceneRevision : null,
+  };
+  return { storageState, plant, route, publication };
+}
+
+async function facilityRoute(get, api, plant, roots) {
   // Use directly addressable bolts for the large scenes.
   const targets = {
     'HBC-001': { system: 'D09', bolt: 'D09-SUB-MOUNT-4-BOLT' },
@@ -197,9 +206,7 @@ async function prepare(browser) {
   const bolt = target
     ? await get(`${api}/parts/${seedUuid('instance', target.bolt, plant.code)}`)
     : await findBolt(get, api);
-  const storageState = await context.storageState();
-  await context.close();
-  return { storageState, renderer, plant, root, children, bolt };
+  return children.map((child) => ({ root, child, bolt }));
 }
 
 async function findBolt(get, api) {
@@ -225,7 +232,7 @@ async function watchRequests(page, cdp) {
   // Times of the browser's network process. Events arrive in a different order in this process.
   const scene = new Map();
   cdp.on('Network.requestWillBeSent', ({ requestId, request, timestamp }) => {
-    if (request.url.includes('/scene')) scene.set(requestId, { start: timestamp });
+    if (isSceneRequest(request.url)) scene.set(requestId, { start: timestamp });
   });
   const finished = ({ requestId, timestamp }) => {
     const request = scene.get(requestId);
@@ -247,9 +254,21 @@ async function watchRequests(page, cdp) {
      */
     mostSceneAtOnce: ({ withCancelled }) => {
       const all = [...scene.values()].filter(({ cancelled }) => withCancelled || !cancelled);
-      return Math.max(
-        ...all.map(({ start }) => all.filter((r) => r.start <= start && !(r.end <= start)).length),
+      // A long run can contain tens of thousands of requests. Sweep the
+      // endpoints once, closing at the same timestamp before opening.
+      const events = all.flatMap(({ start, end }) =>
+        end === undefined
+          ? [[start, 1]]
+          : [
+              [start, 1],
+              [end, -1],
+            ],
       );
+      events.sort(([a, x], [b, y]) => a - b || x - y);
+      let active = 0;
+      let peak = -Infinity;
+      for (const [, delta] of events) peak = Math.max(peak, (active += delta));
+      return peak;
     },
   };
 }
@@ -391,7 +410,7 @@ async function showOverview(page) {
   await settled(page);
 }
 
-async function readMemory(page, cdp) {
+async function readMemory(page, cdp, publication) {
   const diagnostics = page.getByRole('button', { name: 'Diagnostics' });
   await diagnostics.click();
   const rows = page.locator('kw-render-diagnostics dl > div');
@@ -413,9 +432,14 @@ async function readMemory(page, cdp) {
   };
   await cdp.send('HeapProfiler.collectGarbage');
   const { usedSize, backingStorageSize } = await cdp.send('Runtime.getHeapUsage');
+  const parts = read('Parts in memory');
+  const chunks = read('Chunks in memory');
   return {
-    parts: read('Parts in memory'),
-    chunks: read('Chunks in memory'),
+    parts,
+    chunks,
+    ...(settings.repeats === 100
+      ? { residentSha256: await residentDigest(cdp, parts, chunks, publication) }
+      : {}),
     heapMiB: usedSize / 2 ** 20,
     // Array buffers and external strings, which the heap size excludes. Null in older browsers.
     backingStorageMiB: Number.isFinite(backingStorageSize) ? backingStorageSize / 2 ** 20 : null,
@@ -425,7 +449,7 @@ async function readMemory(page, cdp) {
 }
 
 /** One run in a new browser context, so without anything cached. */
-async function measure(browser, { storageState, plant, root, children, bolt }) {
+async function measure(browser, { storageState, plant, route, publication }) {
   const context = await browser.newContext({ baseURL, storageState, viewport: VIEWPORT });
   await context.addInitScript(observe);
   const page = await context.newPage();
@@ -433,10 +457,16 @@ async function measure(browser, { storageState, plant, root, children, bolt }) {
   const requests = await watchRequests(page, cdp);
 
   await page.goto('/plants');
-  const link = page.getByRole('link', { name: `Open facility ${plant.name}` });
+  const link = page.getByRole('listitem').filter({ hasText: plant.code }).getByRole('link');
   await link.waitFor();
   const start = performance.now();
   await link.click();
+  if (plant.code === 'HBC-001') {
+    await page
+      .getByRole('group', { name: 'Assembly site' })
+      .getByRole('button', { name: 'Harbor City' })
+      .click();
+  }
   await settled(page);
   const overviewMs = performance.now() - start;
   await hardwareRenderer(viewCanvas(page));
@@ -446,13 +476,17 @@ async function measure(browser, { storageState, plant, root, children, bolt }) {
   const zoomFrames = [];
   const latencies = [];
   const closeViews = [];
+  const calls = [];
+  const triangles = [];
   const cycles = [];
   let hoverRequests = 0;
   for (let i = 0; i < settings.repeats; i++) {
+    const { root, child, bolt } = route[i % route.length];
     const orbited = await orbit(page);
-    const zoomed = await zoomInto(page, root, children[i % children.length]);
+    const zoomed = await zoomInto(page, root, child);
     // The orbit ends at a variable angle, which can hide the bolt behind its flange.
-    if (plant.code === 'MNP-001' || plant.code === 'HBC-001') await showOverview(page);
+    if (plant.code !== 'KDH-001' || environment.BENCH_FIXTURE.startsWith('stress'))
+      await showOverview(page);
     await openBolt(page, bolt);
     const hovered = await hoverBolt(page, bolt, requests);
     await showOverview(page);
@@ -461,18 +495,26 @@ async function measure(browser, { storageState, plant, root, children, bolt }) {
     latencies.push(...hovered.latencies);
     closeViews.push(zoomed.closeView);
     hoverRequests += hovered.requests;
+    // Drain the samples before collecting garbage. Keeping every frame in the
+    // page would make the benchmark itself look like a growing viewer heap.
+    const frames = await page.evaluate(() => window.__benchmark.frames.splice(0));
+    for (const frame of frames) {
+      calls.push(frame.calls);
+      triangles.push(frame.triangles);
+    }
     cycles.push({
+      drawnFrames: frames.length,
+      bolt: bolt.instanceCode,
       orbitMoves: orbited.moves,
       orbitFrames: orbited.frames.length,
       wheelsPerSecond: zoomed.wheelsPerSecond,
       zoomFrames: zoomed.frames.length,
       hovers: hovered.latencies.length,
-      ...(await readMemory(page, cdp)),
+      ...(await readMemory(page, cdp, publication)),
     });
   }
   // Again, because the browser can replace a graphics process that failed.
   await hardwareRenderer(viewCanvas(page));
-  const peak = await page.evaluate(() => window.__benchmark.peak);
   await context.close();
 
   const metrics = {
@@ -487,8 +529,10 @@ async function measure(browser, { storageState, plant, root, children, bolt }) {
     'Scene requests at once, completed only': requests.mostSceneAtOnce({ withCancelled: false }),
     'Draw calls, close view': Math.max(...closeViews.map(({ calls }) => calls)),
     'Triangles, close view': Math.max(...closeViews.map(({ triangles }) => triangles)),
-    'Draw calls, single frame with shadows': peak.calls,
-    'Triangles, single frame with shadows': peak.triangles,
+    'Draw calls, p95 with shadows': rank(calls, 0.95),
+    'Triangles, p95 with shadows': rank(triangles, 0.95),
+    'Draw calls, single frame with shadows': rank(calls, 1),
+    'Triangles, single frame with shadows': rank(triangles, 1),
     'Graphics memory estimate, MiB': Math.max(...cycles.map(({ gpuMiB }) => gpuMiB)),
   };
   const missing = Object.keys(metrics).filter((name) => !Number.isFinite(metrics[name]));
@@ -505,8 +549,12 @@ function summarize(results) {
   );
 }
 
-function print({ facility, renderer, browser, summary, results }) {
+function print({ facility, renderer, browser, summary, results, peers }) {
   console.log(`${facility} on ${renderer}, Chromium ${browser}`);
+  if (peers)
+    console.log(
+      `${peers.sessions} peers completed ${peers.visits} visits, detail p95 ${peers.detailMs.p95} ms`,
+    );
   console.table(
     Object.fromEntries(
       Object.entries(summary).map(([name, { median, p95 }]) => [
@@ -527,27 +575,60 @@ function print({ facility, renderer, browser, summary, results }) {
   );
 }
 
+async function benchmark(browser) {
+  const context = await browser.newContext({ baseURL });
+  const page = await context.newPage();
+  await page.goto('/login');
+  await page.getByLabel('Password').waitFor();
+  const renderer = await hardwareRenderer(
+    await page.evaluateHandle(() => document.createElement('canvas')),
+  );
+  await authenticate(context.request, { username, password });
+  try {
+    const session = await prepare(context, page);
+    const options = {
+      count: settings.peers,
+      baseURL,
+      username,
+      password,
+      fixture: environment.BENCH_FIXTURE,
+      plant: session.plant,
+    };
+    const measured = await withPeers(options, async () => {
+      const results = [];
+      for (let run = 1; run <= settings.runs; run++) {
+        results.push(await measure(browser, session));
+        console.log(`Run ${run} of ${settings.runs} finished`);
+      }
+      return results;
+    });
+    return { session, renderer, ...measured };
+  } finally {
+    await authenticate(context.request);
+    await context.close();
+  }
+}
+
 const load = loadavg()[0]; // Before the benchmark adds its own.
 const browser = await launchHardwareBrowser(environment);
 try {
-  const session = await prepare(browser);
-  const results = [];
-  for (let run = 1; run <= settings.runs; run++) {
-    results.push(await measure(browser, session));
-    console.log(`Run ${run} of ${settings.runs} finished`);
-  }
+  const { session, renderer, results, peers } = await benchmark(browser);
   const report = {
     date: new Date().toISOString(),
-    renderer: session.renderer,
+    renderer,
     browser: browser.version(),
     facility: session.plant.code,
     fixture: environment.BENCH_FIXTURE,
     partCount: session.plant.partCount,
     revision: session.plant.sceneRevision,
-    bolt: session.bolt.instanceCode,
+    // Keep the original single-bolt field on routes which inspect just one bolt.
+    ...(session.route.every(({ bolt }) => bolt.id === session.route[0].bolt.id)
+      ? { bolt: session.route[0].bolt.instanceCode }
+      : {}),
     viewport: VIEWPORT,
     load,
     settings,
+    peers,
     summary: summarize(results),
     results,
   };

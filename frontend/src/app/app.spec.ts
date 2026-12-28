@@ -141,12 +141,13 @@ describe('App', () => {
 
     await router.navigateByUrl('/plants/a?assembly=other');
     await settle();
-    expect(hide).toHaveBeenCalledWith('b', show.mock.results[0]?.value);
-    expect(show.mock.calls.map(([id]) => id)).toEqual(['b', 'a']);
+    expect(hide).toHaveBeenCalledWith('b', show.mock.results[0]?.value, false);
+    expect(show.mock.calls.map(([plant]) => plant.id)).toEqual(['b']);
     expect(text('kw-assembly-inspector h2')).toBeUndefined();
     expect(text('[role=tooltip]')).toBeUndefined();
     expect(text('nav[aria-label="Selected assembly"]')).toBeUndefined();
     await answer('/plants/a', first);
+    expect(show.mock.calls.map(([plant]) => plant.id)).toEqual(['b', 'a']);
     expect(text('h1')).toBe('East');
     expect(text('[role=treeitem]')).toBeUndefined();
     fixture.destroy();

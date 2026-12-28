@@ -1,5 +1,6 @@
 import { Box3, Group, InstancedMesh, Object3D, Raycaster } from 'three';
 import { SceneAssembly } from '../../core/contracts/api';
+import { ShadowCasters, ShadowGroup } from '../engine/lighting';
 import { BoxMesh } from './box-mesh';
 import { ChunkView } from './chunk-view';
 import { Highlight } from './highlight';
@@ -18,10 +19,12 @@ export interface HighlightColors {
 
 /** Visible objects of one facility, and the mapping between them and their identities. */
 export class SceneView {
+  readonly shadowCasters = new ShadowCasters();
   private readonly objects = new Group();
   private readonly boxes = new BoxMesh();
   private readonly proxies = new Set<ProxyLayer>();
   private readonly chunks = new Set<ChunkView>();
+  private failures = 0;
   private readonly batchByMesh = new Map<InstancedMesh, InstanceBatch>();
   private readonly proxiesByMesh = new Map<InstancedMesh, ProxyLayer>();
   private readonly positions = new Map<string, { batch: InstanceBatch; index: number }>();
@@ -32,6 +35,7 @@ export class SceneView {
       hover: new Highlight(colors.hover, 'tint'),
       selection: new Highlight(colors.selection, 'coat'),
     };
+    this.boxes.onBeforeShadow = this.shadowCasters.beforeShadow;
     this.objects.add(this.boxes);
     parent.add(this.objects, this.highlights.selection.object, this.highlights.hover.object);
   }
@@ -42,7 +46,7 @@ export class SceneView {
 
   /** Shown parts whose geometry cannot be drawn. */
   get failedParts(): number {
-    return [...this.chunks].reduce((sum, chunk) => sum + chunk.failedParts, 0);
+    return this.failures;
   }
 
   /** Objects with every material that highlight() and outline() use. */
@@ -54,26 +58,49 @@ export class SceneView {
   addProxies(layer: ProxyLayer): void {
     this.proxies.add(layer);
     this.boxes.addLayer(layer);
+    layer.trackShadows(this.shadowCasters.changes);
     for (const mesh of layer.meshes) this.proxiesByMesh.set(mesh, layer);
   }
 
   removeProxies(layer: ProxyLayer): void {
     this.proxies.delete(layer);
     this.boxes.removeLayer(layer);
+    layer.trackShadows(null);
     for (const mesh of layer.meshes) this.proxiesByMesh.delete(mesh);
   }
 
   addChunks(chunks: readonly ChunkView[]): void {
     for (const chunk of chunks) {
-      const { batches, proxies } = chunk;
+      const { batches, proxies, object } = chunk;
+      if (this.chunks.has(chunk)) continue;
       this.chunks.add(chunk);
-      this.objects.add(chunk.object);
+      this.failures += chunk.failedParts;
+      object.onBeforeShadow = this.shadowCasters.beforeShadow;
+      this.objects.add(object);
       this.addProxies(proxies);
+      let group: ShadowGroup | null = object.castShadow
+        ? { bounds: new Box3(), batches: [] }
+        : null;
       for (const batch of batches) {
-        for (const mesh of batch.meshes) this.batchByMesh.set(mesh, batch);
+        for (const mesh of batch.meshes) {
+          this.batchByMesh.set(mesh, batch);
+          if (!group || !mesh.castShadow) continue;
+          if (!mesh.boundingBox) {
+            // Without bounds for every caster, keep the full chunk in the shadow pass.
+            this.shadowCasters.unbounded = true;
+            group = null;
+            continue;
+          }
+          group.bounds.union(mesh.boundingBox);
+          group.batches.push({ mesh, bounds: mesh.boundingBox });
+        }
         batch.parts.forEach(({ instance }, index) => {
           this.positions.set(instance.id, { batch, index });
         });
+      }
+      if (group && !group.bounds.isEmpty()) {
+        this.shadowCasters.set(object, group);
+        this.shadowCasters.changes.add(group.bounds);
       }
     }
   }
@@ -82,8 +109,20 @@ export class SceneView {
   removeChunks(chunks: readonly ChunkView[]): void {
     for (const chunk of chunks) {
       const { batches, proxies } = chunk;
-      this.chunks.delete(chunk);
+      if (!this.chunks.delete(chunk)) continue;
+      this.failures -= chunk.failedParts;
+      // Restore the inherited Three callback and release the scene's reference.
+      Reflect.deleteProperty(chunk.object, 'onBeforeShadow');
       this.objects.remove(chunk.object);
+      const group = this.shadowCasters.get(chunk.object);
+      if (group) {
+        this.shadowCasters.changes.add(group.bounds);
+        this.shadowCasters.delete(chunk.object);
+        chunk.object.castShadow = true;
+        for (const { mesh } of group.batches) mesh.castShadow = true;
+      } else if (chunk.object.castShadow) {
+        this.shadowCasters.unbounded = true;
+      }
       this.removeProxies(proxies);
       for (const batch of batches) {
         for (const mesh of batch.meshes) this.batchByMesh.delete(mesh);
@@ -93,8 +132,8 @@ export class SceneView {
   }
 
   /** Adapts the geometry of small parts to their size on the screen. */
-  updateDetail(screenSize: ScreenSize): void {
-    for (const { batches } of this.chunks) {
+  updateDetail(screenSize: ScreenSize, chunks: Iterable<ChunkView> = this.chunks): void {
+    for (const { batches } of chunks) {
       for (const batch of batches) batch.updateDetail(screenSize);
     }
   }
@@ -167,6 +206,7 @@ export class SceneView {
     this.highlights.hover.dispose();
     this.highlights.selection.dispose();
     this.boxes.dispose();
+    this.shadowCasters.changes.clear();
     this.objects.removeFromParent();
   }
 

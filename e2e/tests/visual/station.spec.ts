@@ -48,6 +48,7 @@ function assembly(...codes: string[]) {
 }
 
 const nuclearViews: typeof views = {
+  'matra-harbor-network': () => Promise.resolve(''),
   'matra-overview': () => Promise.resolve(''),
   'matra-unit': assembly('UNIT-01'),
   'matra-grid': assembly('GRID', 'TR-01'),
@@ -91,6 +92,13 @@ for (const [fixture, pictures] of [
     test(`looks as approved: ${name}`, async ({ page }) => {
       const deployment = await openDeployment(page, fixture, { required: true });
       await openView(page, `${deployment.path}${await query(deployment)}`);
+      if (name === 'matra-overview' && deployment.fixture === 'demo') {
+        await page
+          .getByRole('group', { name: 'Assembly site' })
+          .getByRole('button', { name: 'Mátra' })
+          .click();
+        await page.waitForLoadState('networkidle');
+      }
       await expect(canvas(page)).toHaveScreenshot(`${name}.png`, {
         stylePath: new URL('./hide-overlays.css', import.meta.url).pathname,
         maxDiffPixelRatio: 0.002,

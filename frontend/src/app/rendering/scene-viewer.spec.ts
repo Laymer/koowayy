@@ -9,6 +9,9 @@ import {
 } from 'three';
 import { SceneChunk, SceneManifest } from '../core/contracts/api';
 import { GraphicsBackend, ViewerEngine } from './engine/viewer-engine';
+import type { ModelSource } from './geometry/model-geometry-provider';
+import { MaterialRegistry } from './materials/material-registry';
+import { ProxyLayer } from './scene/proxy-layer';
 import { BoxMesh } from './scene/box-mesh';
 import { CombinedMesh, SurfaceMesh } from './scene/combined-mesh';
 import { SceneHit, SceneView } from './scene/scene-view';
@@ -75,7 +78,13 @@ const marks = (viewer: SceneViewer) =>
     children.filter((child) => !(child instanceof CombinedMesh || child instanceof BoxMesh)),
   );
 
-function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => SceneChunk }> = {}) {
+function setup(
+  source: Partial<{
+    manifest: () => SceneManifest | Promise<SceneManifest>;
+    chunk: (id: string, revision: number, signal: AbortSignal) => SceneChunk | Promise<SceneChunk>;
+    model: ModelSource;
+  }> = {},
+) {
   let frame: FrameRequestCallback | null = null;
   vi.stubGlobal('ResizeObserver', FakeResizeObserver);
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
@@ -98,8 +107,8 @@ function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => Sce
     {
       source: {
         manifest: () => Promise.resolve().then(manifest),
-        model: () => Promise.reject(new Error('This scene has no models')),
-        chunk: () => Promise.resolve().then(chunk),
+        model: source.model ?? (() => Promise.reject(new Error('This scene has no models'))),
+        chunk: (id, revision, signal) => Promise.resolve().then(() => chunk(id, revision, signal)),
       },
       backgroundColor: '#1b2024',
       highlightColors: { hover: '#3cc4b4', selection: '#f2b33d' },
@@ -179,6 +188,46 @@ const hitId = (hit: SceneHit | null | undefined) => hit?.id;
 describe('SceneViewer', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('cancels the old model on reload and ignores its late bytes without reporting a failure', async () => {
+    const chunk = structuredClone(jointChunk(PLANT));
+    const washer = Object.values(chunk.definitions).find(({ code }) => code === 'WA-M16');
+    if (!washer) throw new Error('No washer');
+    washer.geometry = { type: 'MODEL_FILE', url: '/api/v1/models/impeller' };
+    let finish: () => void = () => undefined;
+    const download = vi.fn<ModelSource>(
+      () =>
+        new Promise((resolve) => {
+          finish = () => {
+            resolve(new ArrayBuffer(16));
+          };
+        }),
+    );
+    const read = vi.fn(() => jointChunk(PLANT)).mockReturnValueOnce(chunk);
+    const { viewer, statuses } = setup({ chunk: read, model: download });
+    const report = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const old = viewer.load();
+      await vi.waitFor(() => {
+        expect(download).toHaveBeenCalledOnce();
+      });
+      const request = download.mock.calls[0]?.[1];
+      expect(request?.aborted).toBe(false);
+      const current = viewer.load();
+      expect(request?.aborted).toBe(true);
+      await Promise.all([old, current]);
+      const settled = statuses.length;
+      finish();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(statuses).toHaveLength(settled);
+      expect(statuses.at(-1)).toMatchObject({ phase: 'ready', failedParts: 0 });
+      expect(report).not.toHaveBeenCalled();
+    } finally {
+      report.mockRestore();
+      viewer.destroy();
+    }
+    expect(viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
   });
 
   it('activates the auxiliary lines only for reserve dispatch and releases them on exit', async () => {
@@ -299,6 +348,144 @@ describe('SceneViewer', () => {
     viewer.destroy();
     expect(viewer.cityGrid).toBeNull();
     expect(route?.parent).toBeNull();
+  });
+
+  function setupPanorama() {
+    const m = jointManifest(PLANT);
+    const root = m.rootAssemblies[0];
+    if (!root) throw new Error('Missing root');
+    const station = {
+      camera: {
+        position: { x: 40, y: 200, z: 200 },
+        target: { x: 15, y: 8, z: 0 },
+        verticalFovDegrees: 55,
+      },
+      bounds: { min: { x: -180, y: -5, z: -120 }, max: { x: 211, y: 80, z: 90 } },
+    };
+    const city = {
+      camera: {
+        position: { x: 1991, y: 810, z: 1784 },
+        target: { x: 1685, y: 0, z: 92 },
+        verticalFovDegrees: 55,
+      },
+      bounds: { min: { x: 749, y: -5, z: -756 }, max: { x: 2549, y: 430, z: 364 } },
+    };
+    const energyFlow = {
+      cityId: 'city',
+      unitCount: 10,
+      netPowerPerUnitGw: 2,
+      reserveUnits: 16,
+      paths: [[[209, 18, -10]], [[209, 18, 52]]],
+    };
+    const cityGrid = {
+      plantId: 'plant',
+      paths: [
+        [
+          [-830, 8, 105],
+          [-830, 3, 36],
+        ],
+      ],
+    };
+    const scene = setup({
+      manifest: () => ({
+        ...m,
+        sites: { station, city },
+        camera: station.camera,
+        bounds: { min: { x: -180, y: -5, z: -756 }, max: city.bounds.max },
+        rootAssemblies: [
+          { ...root, properties: { energyFlow } },
+          { ...root, id: 'intake', properties: { cityGrid } },
+          { ...root, id: 'd02', properties: { feeder: 2, demandMw: 280 } },
+          { ...root, id: 'd01', properties: { feeder: 1, demandMw: 200 } },
+        ],
+      }),
+    });
+    return { ...scene, station, city, energyFlow };
+  }
+
+  it('faces the owning site on first focus and preserves subsequent camera choices', async () => {
+    const { viewer, camera } = setupPanorama();
+    const { rig } = internals(viewer).engine;
+    const direction = () => camera.position.clone().sub(rig.controls.target).normalize();
+    const station = {
+      kind: 'part' as const,
+      id: 'bolt',
+      bounds: { min: { x: 10, y: 1, z: 5 }, max: { x: 11, y: 2, z: 6 } },
+    };
+    const district = {
+      kind: 'assembly' as const,
+      id: 'd01',
+      bounds: { min: { x: 899, y: 0, z: -610 }, max: { x: 999, y: 30, z: -510 } },
+    };
+    const plantDirection = new Vector3(25, 192, 200).normalize();
+    const cityDirection = new Vector3(306, 810, 1692).normalize();
+    await viewer.load();
+    viewer.select(station);
+    expect(viewer.focusSelection()).toBe(true);
+    expect(direction().distanceTo(plantDirection)).toBeCloseTo(0);
+    viewer.select(district);
+    viewer.focusSelection();
+    expect(direction().distanceTo(plantDirection)).toBeCloseTo(0);
+    viewer.showOverview();
+    viewer.focusSelection();
+    expect(direction().distanceTo(cityDirection)).toBeCloseTo(0);
+    viewer.showSite('plant');
+    viewer.focusSelection();
+    expect(direction().distanceTo(plantDirection)).toBeCloseTo(0);
+
+    viewer.showOverview();
+    rig.controls.dispatchEvent({ type: 'start' });
+    camera.position.copy(rig.controls.target).add(new Vector3(0, 0, 500));
+    viewer.focusSelection();
+    expect(direction().z).toBeCloseTo(1);
+    viewer.destroy();
+  });
+
+  it('uses one generation clock, restores the panorama and frames both original cameras', async () => {
+    const { viewer, draw, camera, statuses, station, city, energyFlow } = setupPanorama();
+    const { engine } = internals(viewer);
+    await viewer.load();
+    draw();
+    expect(statuses.at(-1)?.phase).toBe('ready');
+    expect(viewer.cityGrid).toBeNull();
+    expect(viewer.energyFlow).toMatchObject({
+      ...energyFlow,
+      feeders: [
+        { id: 'd01', feeder: 1, demandMw: 200 },
+        { id: 'd02', feeder: 2, demandMw: 280 },
+      ],
+    });
+    expect(viewer.energyFlow).not.toHaveProperty('plantId');
+    const home = camera.position.clone();
+    const changed = vi.spyOn(engine, 'contentChanged');
+    engine.rig.resize(1650, 1000);
+    viewer.showSite('plant');
+    draw();
+    expect(camera.position.distanceTo(new Vector3(40, 200, 200))).toBeCloseTo(0);
+    expect(engine.rig.controls.target.distanceTo(new Vector3(15, 8, 0))).toBeCloseTo(0);
+    expect(changed.mock.lastCall?.[0].max.x).toBe(station.bounds.max.x);
+    expect(changed.mock.lastCall?.[1]?.max.x).toBe(city.bounds.max.x);
+    viewer.showSite('grid');
+    expect(engine.rig.controls.target.x).toBeGreaterThan(200);
+    viewer.showSite('dataCentre');
+    expect(engine.rig.controls.target.x).toBeGreaterThan(350);
+    viewer.showSite('city');
+    draw();
+    expect(camera.position.distanceTo(new Vector3(1991, 810, 1784))).toBeCloseTo(0);
+    expect(engine.rig.controls.target.distanceTo(new Vector3(1685, 0, 92))).toBeCloseTo(0);
+    engine.rig.resize(WIDTH, HEIGHT);
+    viewer.showSite('system');
+    draw();
+    expect(camera.position.distanceTo(home)).toBeCloseTo(0);
+    viewer.showSite('city');
+    viewer.showOverview();
+    expect(camera.position.distanceTo(home)).toBeCloseTo(0);
+    viewer.showSite('plant');
+    viewer.detach();
+    expect(camera.position.distanceTo(home)).toBeCloseTo(0);
+    viewer.destroy();
+    expect(viewer.energyFlow).toBeNull();
+    expect(engine.content.children).toHaveLength(0);
   });
 
   it('shows the grid and the data centre beside a generating facility only', async () => {
@@ -468,6 +655,22 @@ describe('SceneViewer', () => {
     viewer.destroy();
   });
 
+  it('reports detail limits even when the displayed part count stays constant', async () => {
+    const { viewer, statuses, draw } = setup();
+    await viewer.load();
+    const { streamer, engine } = internals(viewer);
+    const limited = vi.spyOn(streamer, 'limited', 'get').mockReturnValue(true);
+    engine.requestRender();
+    draw();
+    expect(statuses.at(-1)).toMatchObject({ phase: 'ready', loadedParts: 35, limited: true });
+    limited.mockRestore();
+    engine.requestRender();
+    draw();
+    expect(statuses.at(-1)?.limited).toBeUndefined();
+    expect(statuses.at(-1)?.loadedParts).toBe(35);
+    viewer.destroy();
+  });
+
   it('reports what is loaded and how long finding objects takes', async () => {
     const { viewer, send } = setup();
     await viewer.load();
@@ -550,8 +753,7 @@ describe('SceneViewer', () => {
   it('shows the assembly as a box until its parts are loaded', async () => {
     let deliver: (chunk: SceneChunk) => void = () => undefined;
     const { viewer, send, hovered } = setup({
-      chunk: () =>
-        new Promise<SceneChunk>((resolve) => (deliver = resolve)) as unknown as SceneChunk,
+      chunk: () => new Promise<SceneChunk>((resolve) => (deliver = resolve)),
     });
     const loaded = viewer.load();
     await new Promise((resolve) => setTimeout(resolve));
@@ -565,12 +767,278 @@ describe('SceneViewer', () => {
     viewer.destroy();
   });
 
+  it('culls only the shadow of an offscreen L2 chunk and restores it before drawing', async () => {
+    const data = jointChunk(PLANT);
+    const root = { ...data.chunk, level: 'L2' as const };
+    const { viewer, chunk, send, draw, hovered, camera } = setup({
+      manifest: () => ({ ...jointManifest(PLANT), rootChunks: [root] }),
+      chunk: () => ({ ...data, chunk: root }),
+    });
+    const { engine, view, streamer } = internals(viewer);
+    await viewer.load();
+    const [joint] = streamer.loadedChunks;
+    if (!joint) throw new Error('Missing joint');
+    const pan = (offset: number) => {
+      camera.position.x += offset;
+      engine.rig.controls.target.x += offset;
+      engine.requestRender();
+      draw();
+    };
+    // The first map is still pending. Pan away while the joint stays large enough to keep.
+    pan(1.4);
+    expect(joint.object.castShadow).toBe(false);
+    expect(joint.object.visible).toBe(true);
+    expect(view.partCount).toBe(35);
+    const { shadowMap } = (engine as unknown as { renderer: WebGLRenderer }).renderer;
+    shadowMap.needsUpdate = false; // The fake renderer does not clear this after drawing.
+    pan(-1.4);
+    expect(shadowMap.needsUpdate).toBe(true);
+    expect(joint.object.castShadow).toBe(true);
+    send('pointermove', boltHead(0));
+    expect(hovered()?.id).toBe(BOLT_IDS[0]);
+    expect(chunk).toHaveBeenCalledOnce();
+    pan(1.4);
+    expect(joint.object.castShadow).toBe(false);
+    viewer.destroy();
+    expect(view.shadowCasters.size).toBe(0);
+    expect(joint.object.castShadow).toBe(true);
+    expect(viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
+  });
+
+  it('tracks proxy shadow damage only while the layer is active', () => {
+    const { viewer } = setup();
+    const { view } = internals(viewer);
+    const { changes } = view.shadowCasters;
+    const manifest = jointManifest(PLANT);
+    const layer = new ProxyLayer(
+      { ...manifest, assemblies: manifest.rootAssemblies },
+      new MaterialRegistry(),
+    );
+    view.addProxies(layer);
+    const bounds = layer.find(JOINT_ID)?.bounds;
+    expect([...changes]).toEqual([bounds]);
+    changes.clear();
+    layer.setVisible(JOINT_ID, true);
+    expect(changes.size).toBe(0);
+    layer.setVisible(JOINT_ID, false);
+    expect([...changes]).toEqual([bounds]);
+    changes.clear();
+    layer.setVisible(JOINT_ID, true);
+    expect([...changes]).toEqual([bounds]);
+    changes.clear();
+    view.removeProxies(layer);
+    expect([...changes]).toEqual([bounds]);
+    changes.clear();
+    layer.setVisible(JOINT_ID, false);
+    expect(changes.size).toBe(0);
+    layer.dispose();
+    viewer.destroy();
+  });
+
+  it('culls a distant batch in an active L2 chunk and restores only original casters', async () => {
+    const data = structuredClone(jointChunk(PLANT));
+    const gasket = data.instances.find(({ instanceCode }) => instanceCode === 'J-101-G01');
+    if (!gasket) throw new Error('Missing gasket');
+    gasket.worldMatrix[12] = 0.5;
+    data.chunk.bounds.min.x = 0.4;
+    data.chunk.level = 'L2';
+    const { viewer, draw, send, hovered } = setup({
+      manifest: () => ({
+        ...jointManifest(PLANT),
+        bounds: data.chunk.bounds,
+        rootChunks: [data.chunk],
+      }),
+      chunk: () => data,
+    });
+    await viewer.load();
+    const { view, streamer } = internals(viewer);
+    const [joint] = streamer.loadedChunks;
+    if (!joint) throw new Error('Missing joint');
+    const distant = joint.batches.find((batch) => batch.parts[0]?.instance.id === gasket.id)
+      ?.meshes[0];
+    const flange = joint.batches[0]?.meshes[0];
+    if (!distant || !flange) throw new Error('Missing meshes');
+    draw();
+    const boxes = internals(viewer)
+      .engine.content.children.flatMap((group) => group.children)
+      .find((child) => child instanceof BoxMesh);
+    expect(boxes).toMatchObject({ onBeforeShadow: view.shadowCasters.beforeShadow });
+    expect(joint.object).toMatchObject({ onBeforeShadow: view.shadowCasters.beforeShadow });
+    expect(joint.object.castShadow).toBe(true);
+    expect(flange.castShadow).toBe(true);
+    expect(distant.castShadow).toBe(false);
+    expect(view.findPart(gasket.id)?.id).toBe(gasket.id);
+    send('pointermove', boltHead(0));
+    expect(hovered()?.id).toBe(BOLT_IDS[0]);
+
+    const { changes } = view.shadowCasters;
+    const bounds = view.shadowCasters.get(joint.object)?.bounds;
+    expect(changes.size).toBe(0);
+    view.removeChunks([joint]);
+    expect([...changes]).toEqual([bounds]);
+    expect(Object.hasOwn(joint.object, 'onBeforeShadow')).toBe(false);
+    changes.clear();
+    expect(distant.castShadow).toBe(true);
+    // A non-caster must stay that way across removal and reuse.
+    flange.castShadow = false;
+    view.addChunks([joint]);
+    expect(changes.size).toBe(1);
+    view.removeChunks([joint]);
+    expect(flange.castShadow).toBe(false);
+    distant.boundingBox = null;
+    view.addChunks([joint]);
+    expect(view.shadowCasters.size).toBe(0);
+    expect(view.shadowCasters.unbounded).toBe(true);
+    viewer.destroy();
+    expect(changes.size).toBe(0);
+    expect(viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
+  });
+
+  it('draws additive fasteners without refreshing shadows or losing their hover targets', async () => {
+    const data = jointChunk(PLANT);
+    const root = { ...data.chunk, level: 'L2' as const, instanceCount: 0, geometricErrorM: 0.07 };
+    const detail = { ...data.chunk, id: 'fasteners' };
+    let first = true;
+    const { viewer, send, hovered, statuses } = setup({
+      manifest: () => ({ ...jointManifest(PLANT), rootChunks: [root] }),
+      chunk: () => {
+        if (!first) return { ...data, chunk: detail };
+        first = false;
+        return { ...data, chunk: root, instances: [], children: [detail] };
+      },
+    });
+    const { engine } = internals(viewer);
+    const changed = vi.spyOn(engine, 'contentChanged');
+    await viewer.load();
+    // Initial lighting and replacement of the root box each need a shadow pass.
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(statuses.at(-1)).toMatchObject({ phase: 'ready', loadedParts: 35 });
+    send('pointermove', boltHead(0));
+    expect(hovered()?.id).toBe(BOLT_IDS[0]);
+    viewer.destroy();
+    expect(viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
+  });
+
+  it.each([
+    { changes: 1, expected: 'ready' },
+    { changes: 4, expected: 'failed' },
+  ])(
+    'cancels obsolete first-load requests and reaches $expected after $changes changes',
+    async ({ changes, expected }) => {
+      let revision = 0;
+      const pending: AbortSignal[] = [];
+      const { viewer, manifest, draw } = setup({
+        manifest: () => {
+          const scene = jointManifest(PLANT, ++revision);
+          if (revision > changes) return scene;
+          const [root] = scene.rootChunks;
+          if (!root) throw new Error('Missing joint root');
+          // A separate group has its own request and does not share the failed signal.
+          const blocked = { ...root, id: 'blocked', assemblyId: 'other' };
+          return { ...scene, rootChunks: [root, blocked] };
+        },
+        chunk: (id, version, signal) => {
+          if (id === 'blocked') {
+            pending.push(signal);
+            return new Promise<SceneChunk>((_, reject) => {
+              signal.addEventListener(
+                'abort',
+                () => {
+                  reject(new Error('Aborted'));
+                },
+                { once: true },
+              );
+            });
+          }
+          if (version <= changes) throw new StaleSceneError();
+          return jointChunk(PLANT, version);
+        },
+      });
+      const loading = viewer.load();
+      try {
+        await vi.waitFor(() => {
+          expect(viewer.phase).toBe(expected);
+        });
+        await loading;
+        draw();
+        expect(pending).toHaveLength(changes);
+        expect(pending.every((signal) => signal.aborted)).toBe(true);
+        expect(manifest).toHaveBeenCalledTimes(Math.min(4, changes + 1));
+        expect(viewer.sceneRevision).toBe(expected === 'ready' ? 2 : null);
+        expect(internals(viewer).streamer.busy).toBe(false);
+        if (expected === 'failed') {
+          expect(viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
+          expect(internals(viewer).streamer.reserved).toEqual({ parts: 0, chunks: 0, bytes: 0 });
+        }
+      } finally {
+        viewer.destroy();
+        await loading;
+      }
+    },
+  );
+
+  it('ignores a late stale manifest after a newer load has settled', async () => {
+    let fail: () => void = () => undefined;
+    const old = new Promise<SceneManifest>((_, reject) => {
+      fail = () => {
+        reject(new StaleSceneError());
+      };
+    });
+    const manifests = vi
+      .fn(() => Promise.resolve(jointManifest(PLANT, 2)))
+      .mockReturnValueOnce(old);
+    const { viewer, statuses, manifest } = setup({
+      manifest: manifests,
+      chunk: () => jointChunk(PLANT, 2),
+    });
+    const obsolete = viewer.load();
+    await Promise.resolve();
+    await viewer.load();
+    const count = statuses.length;
+    fail();
+    await obsolete;
+    expect(manifest).toHaveBeenCalledTimes(2);
+    expect(viewer.sceneRevision).toBe(2);
+    expect(viewer.phase).toBe('ready');
+    expect(statuses).toHaveLength(count);
+    viewer.destroy();
+  });
+
+  it('refreshes a ready overview when the first zoom reveals a stale chunk', async () => {
+    let revision = 0;
+    const { viewer, chunk, draw } = setup({
+      manifest: () => {
+        const scene = jointManifest(PLANT, ++revision);
+        return { ...scene, camera: { ...scene.camera, position: { x: 25, y: 40, z: 30 } } };
+      },
+      chunk: (_, version) => {
+        if (version === 1) throw new StaleSceneError();
+        return jointChunk(PLANT, version);
+      },
+    });
+    await viewer.load();
+    expect(viewer.phase).toBe('ready');
+    expect(chunk).not.toHaveBeenCalled();
+    viewer.select({ kind: 'assembly', id: JOINT_ID, bounds: jointManifest(PLANT).bounds });
+    expect(viewer.focusSelection()).toBe(true);
+    draw();
+    await vi.waitFor(() => {
+      expect(viewer.sceneRevision).toBe(2);
+      expect(viewer.phase).toBe('ready');
+    });
+    expect(chunk).toHaveBeenCalledTimes(2);
+    viewer.destroy();
+  });
+
   it('starts again when the scene revision changed', async () => {
     let revision = 1;
     const { viewer, statuses, manifest } = setup({
       manifest: () => jointManifest(PLANT, revision),
       chunk: () => {
-        if (revision++ === 1) throw new StaleSceneError();
+        if (revision === 1) {
+          revision++;
+          throw new StaleSceneError();
+        }
         return jointChunk(PLANT, revision);
       },
     });
@@ -710,38 +1178,44 @@ describe('SceneViewer', () => {
     viewer.destroy();
   });
 
-  it('loads a kept scene again only if it has changed', async () => {
+  it('rejects a late speculative manifest older than the protected plant read', async () => {
     let revision = 1;
-    let offline = false;
-    const { viewer, chunk, statuses } = setup({
-      manifest: () => {
-        if (offline) throw new Error('offline');
-        return jointManifest(PLANT, revision);
-      },
-      chunk: () => jointChunk(PLANT, revision),
+    const { viewer, container, manifest, chunk } = setup({
+      manifest: () => jointManifest(PLANT, revision++),
+      chunk: () => jointChunk(PLANT, 2),
     });
-    await viewer.load();
-    await viewer.refresh();
-    expect(chunk).toHaveBeenCalledTimes(1);
-    revision = 2;
-    await viewer.refresh();
-    expect(chunk).toHaveBeenCalledTimes(2);
-    // What is already here stays usable.
-    offline = true;
-    await viewer.refresh();
-    expect(statuses.at(-1)).toMatchObject({ phase: 'ready', loadedParts: 35 });
+    const waiting = viewer.load();
+    viewer.attach(container, 2);
+    expect(viewer.canPause).toBe(false);
+    await waiting;
+    expect(viewer.sceneRevision).toBe(2);
+    expect(manifest).toHaveBeenCalledTimes(2);
+    expect(chunk).toHaveBeenCalledOnce();
     viewer.destroy();
   });
 
-  it('loads nothing any more when it is destroyed while it looks for changes', async () => {
-    let revision = 1;
-    const { viewer, chunk } = setup({ manifest: () => jointManifest(PLANT, revision) });
+  it('keeps only a healthy context for a later visit', async () => {
+    const { viewer, container } = setup();
     await viewer.load();
-    revision = 2;
-    const refreshed = viewer.refresh();
-    viewer.destroy(); // The answer has not arrived yet.
-    await refreshed;
-    expect(chunk).toHaveBeenCalledTimes(1);
+    expect(viewer.canPause).toBe(true);
+    container
+      .querySelector('canvas')
+      ?.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+    expect(viewer.canPause).toBe(false);
+    viewer.destroy();
+  });
+
+  it('keeps the manifest revision available until the resident scene is destroyed', async () => {
+    const { viewer } = setup({
+      manifest: () => jointManifest(PLANT, 7),
+      chunk: () => jointChunk(PLANT, 7),
+    });
+    expect(viewer.sceneRevision).toBeNull();
+    await viewer.load();
+    viewer.detach();
+    expect(viewer.sceneRevision).toBe(7);
+    viewer.destroy();
+    expect(viewer.sceneRevision).toBeNull();
     expect(viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
   });
 
@@ -759,8 +1233,7 @@ describe('SceneViewer', () => {
   it('removes the tint of a box that is replaced under the pointer', async () => {
     let deliver: (chunk: SceneChunk) => void = () => undefined;
     const { viewer, send, draw, hovered } = setup({
-      chunk: () =>
-        new Promise<SceneChunk>((resolve) => (deliver = resolve)) as unknown as SceneChunk,
+      chunk: () => new Promise<SceneChunk>((resolve) => (deliver = resolve)),
     });
     const tints = () => {
       let count = 0;

@@ -7,19 +7,39 @@ const MAX_PIXELS = 100_000;
 export class Visibility {
   private readonly frustum = new Frustum();
   private readonly position = new Vector3();
+  private readonly world = new Matrix4();
+  private readonly aspect: number;
+  private readonly fov: number;
   private readonly viewProjection: Matrix4;
   private readonly pixelsPerRadian: number;
   private readonly sphere = new Sphere();
   private readonly point = new Vector3();
 
-  constructor(camera: PerspectiveCamera, viewportHeight: number) {
+  constructor(
+    camera: PerspectiveCamera,
+    private readonly viewportHeight: number,
+  ) {
     camera.updateMatrixWorld();
+    this.world.copy(camera.matrixWorld);
+    this.aspect = camera.aspect;
+    this.fov = camera.fov;
     // The clipping planes of the camera follow the scene once per frame, so they may be outdated.
     const projection = new PerspectiveCamera(camera.fov, camera.aspect, 1e-3, 1e6).projectionMatrix;
     this.viewProjection = projection.clone().multiply(camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.viewProjection);
     this.position.setFromMatrixPosition(camera.matrixWorld);
     this.pixelsPerRadian = viewportHeight / 2 / Math.tan((camera.fov * Math.PI) / 360);
+  }
+
+  /** Near and far planes vary during rendering, but do not enter these visibility tests. */
+  matches(camera: PerspectiveCamera, viewportHeight: number): boolean {
+    camera.updateMatrixWorld();
+    return (
+      this.viewportHeight === viewportHeight &&
+      this.aspect === camera.aspect &&
+      this.fov === camera.fov &&
+      this.world.equals(camera.matrixWorld)
+    );
   }
 
   /** @param margin extra radius, relative to the size of the object */

@@ -6,8 +6,8 @@ size do not determine their consumption. The meters describe the whole city.
 
 ## Reproduce the peak
 
-1. Open Mátra in the demo and switch on the nuclear plant. Keep the grid, towns and data centre
-   connected. Move **Workload** to 100%.
+1. Open **Mátra & Harbor City** in the demo and switch on **Nuclear plant**.
+   Keep the grid, towns and data centre connected. Move **Workload** to 100%.
 2. Open **City demand**. Select **16:00**, **Heatwave**, **100%** electrification and leave
    **Demand response** off. The city requests **13.42 GW**.
 3. Select **Use base only** to run the original ten units. The city receives roughly
@@ -15,9 +15,9 @@ size do not determine their consumption. The meters describe the whole city.
 4. Press **Enable reserve**. Watch the extra generators, net output, losses and city shortfall.
    At steady supply the shortfall returns to zero. Switch back to mild weather and no added
    electrification to watch the reserve return to standby.
-5. Use **Open Harbor City** to keep the session running. In **City demand** select **Districts**
-   and choose Crown Square. Inspect a building or a streetlight mounting and use the address
-   bar to copy its link.
+5. In **City demand**, select **Districts** and choose **Crown Square**. The tree switches
+   to Harbor City while the meters keep running. Inspect a building or streetlight mounting
+   and copy its link from the address bar. Select **Overview** to see both sites again.
 
 The hour control chooses a snapshot. The 24-hour chart compares that snapshot with the other
 hours under the same conditions. The session meter integrates GW over actual elapsed hours

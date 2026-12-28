@@ -12,7 +12,14 @@ test('the tree opens every level down to an assembly with parts', async ({ page 
 
 async function openTree(page: Page, plant: Schemas['Plant']): Promise<void> {
   await page.goto('/plants');
-  await page.getByRole('link', { name: `Open facility ${plant.name}`, exact: true }).click();
+  await page.getByRole('listitem').filter({ hasText: plant.code }).getByRole('link').click();
+  if (plant.code === 'HBC-001') {
+    await page
+      .getByRole('group', { name: 'Assembly site' })
+      .getByRole('button', { name: 'Harbor City' })
+      .click();
+  }
+  await expect(page).toHaveURL(`/plants/${plant.id}`);
   await expect(page.getByRole('tree').getByRole('treeitem').first()).toBeVisible({
     timeout: 30_000,
   });

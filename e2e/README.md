@@ -30,7 +30,7 @@ E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD=… npm test
 
 ## Approved pictures
 
-`visual.sh` compares six Kőris, ten Mátra and three Harbor City views with the pictures in `tests/visual/approved`. It needs
+`visual.sh` compares the combined overview, six Kőris, ten Mátra and three Harbor City views with the pictures in `tests/visual/approved`. It needs
 Docker with host networking, `npm ci` in `e2e`, and a deployment with the default demo.
 
 ```bash
@@ -48,6 +48,41 @@ The last command replaces the approved pictures. Look at every changed picture b
 - Software draws the pictures. They say nothing about speed or about faults of a graphics driver.
 - Pictures of a failed comparison are in `test-results`. The session is stored in `.auth`, as above.
 
+### Million-part pictures
+
+On a separate `stress-million` deployment, export its `E2E_BASE_URL` and
+`E2E_PASSWORD` and run the pinned browser from `e2e`.
+
+```bash
+../scripts/browser-check.sh 4 npm run test:visual -- --million --workers=1 \
+  --timeout=180000 --trace=off --update-snapshots=none
+```
+
+The `visual-million` project signs in and checks three views at the same 0.2%
+tolerance. Each starts from its own link. The overview checks the 100-tile
+layout. The first bay and bolt on the stress route check assembly framing
+and individual selection. The pointer leaves the bolt after the hover check.
+The three pictures use the `million-` prefix in `tests/visual/approved`.
+To capture candidates for review, replace `--update-snapshots=none` with
+`--update-snapshots`. Inspect every candidate before accepting it.
+
+## Stress navigation in Chromium
+
+Use a separate [stress installation](../docs/scene-benchmark.md) for each size. With
+`E2E_BASE_URL` and `E2E_PASSWORD` set for that installation, run from `e2e`
+
+```bash
+BENCH_FIXTURE=stress-million ../scripts/browser-check.sh 2 npx playwright test \
+  --project=stress --trace=off --workers=1 --timeout=180000
+```
+
+For 100,000 parts use `BENCH_FIXTURE=stress`. The two checks sign in and navigate the
+installed scene. Chromium visits opposite ends of the hall, checks individual bolt
+probabilities and zero API requests during resident hover, samples the 25,000-part
+limit, follows a catalogue link and confirms WebGL disposal after logout. The stress
+workflow runs this separately from API traversal. These software-rendered checks
+measure correctness. Use the hardware procedure for timing.
+
 ## Benchmark on graphics hardware
 
 `benchmark.mjs` follows section 14.2 of the plan. It opens a visible Chromium window, so it needs a
@@ -59,15 +94,28 @@ BENCH_FIXTURE=demo BENCH_PLANT=HBC-001 node benchmark.mjs harbor.json
 BENCH_FIXTURE=demo BENCH_PLANT=KDH-001 node benchmark.mjs station.json
 ```
 
-Repeat with `BENCH_FIXTURE=stress node benchmark.mjs stress.json` on the stress deployment.
+On each isolated stress deployment, select the matching command and origin.
+
+```bash
+BENCH_FIXTURE=stress node benchmark.mjs stress.json
+BENCH_FIXTURE=stress-million node benchmark.mjs million.json
+```
+
+Both routes alternate between distant rows or tiles and inspect ten distinct bolts in ten
+cycles. The harness derives the bay and bolt UUIDs from the seed codes so preparation
+doesn't fetch detail chunks. Each cycle records its bolt code. For memory checks set
+`BENCH_RUNS=1 BENCH_REPEATS=100` and compare the same destination after each ten-cycle
+loop. Check the resident counts before comparing heap and graphics resources.
+
 Both hardware tools require `BENCH_FIXTURE`. They check the UUID, code, seed description and
 exact part count before measuring. The optional report file is overwritten if it exists.
 
 | Variable              | Default | Allowed | Meaning                             |
 | --------------------- | ------- | ------- | ----------------------------------- |
 | `BENCH_RUNS`          | 5       | 1–20    | Runs, each in a new browser context |
-| `BENCH_REPEATS`       | 10      | 1–50    | Cycles in each run                  |
+| `BENCH_REPEATS`       | 10      | 1–100   | Cycles in each run                  |
 | `BENCH_ORBIT_SECONDS` | 15      | 1–60    | Length of the orbit in each cycle   |
+| `BENCH_PEERS`         | 0       | 0 or 19 | Additional authenticated API sessions |
 
 Smaller values are for trying it out. Only the defaults or more satisfy the plan. They take more than
 15 minutes, during which the window must stay visible and the computer otherwise idle.
@@ -82,10 +130,12 @@ the overview.
 - **Hover latency** is the time from the pointer event until the tooltip with the code of that bolt is
   in the page. It leaves out the time until the display shows it.
 - **Requests while hovering** are the API requests that the page sent during these hovers.
-- **Scene requests at once** includes cancelled requests until the browser has closed them, which can
-  briefly exceed the viewer's limit of four. The second number leaves out all cancelled ones.
-- **Close view** is the last frame after zooming. The values "with shadows" are the highest of any
-  frame in the run.
+- **Scene requests at once** counts manifests, single and batched chunk transfers and model
+  downloads. The browser counts a cancelled request until it closes. The second number
+  leaves out all cancelled requests.
+- **Close view** is the last frame after zooming. The p95 and peak values include
+  shadow passes and count draws in the same animation frame together. The harness removes
+  frame samples from the page before the memory check.
 - **Graphics memory** is the viewer's own estimate, not a value of the driver. The summary uses the
   highest value of any cycle in the run. The estimate adds up these parts:
   - the buffers of all loaded geometry and instances, even if they are not drawn now
@@ -114,6 +164,67 @@ the budgets in section 14.1. Counting adds a little work to each frame.
 The password is not passed to the browser process, and the session is kept only in memory. Addresses
 other than this computer need HTTPS. Do not set Playwright's `DEBUG` variable, because its log can
 contain the password.
+
+### One browser and 19 additional sessions
+
+Set `E2E_BASE_URL` to an isolated station, stress or million-part deployment. Run the
+matching command with the same settings as the comparison run with no peers.
+
+```bash
+BENCH_FIXTURE=station BENCH_PEERS=19 node benchmark.mjs station-peers.json
+BENCH_FIXTURE=stress BENCH_PEERS=19 node benchmark.mjs stress-peers.json
+BENCH_FIXTURE=stress-million BENCH_PEERS=19 node benchmark.mjs million-peers.json
+```
+
+One Node worker signs in each peer separately. Each uses its own cookies and reads the
+plant list, root assemblies, manifest, first root chunk and its first child. Every visit
+checks the fixture, revision, chunk IDs and instance counts. Peers start evenly over
+one second and wait one second between visits. Measurement starts after all 19 peers
+complete their first visit. They keep reading across all browser runs. Only Chromium
+renders frames.
+
+The report's `peers` section counts complete visits per session during measurement,
+five requests per visit, elapsed time and latency distributions. `visitMs` includes
+decoding and checks. `detailMs` measures the child chunk through its last byte.
+Both include nearest-rank p95. Warm-up and visits crossing a measurement boundary
+are excluded. A missing sample for any peer, a failed request or a logout error
+invalidates the run. The harness attempts to sign out every session on failure.
+Run `node --test support/benchmark-peers.test.mjs` to check the workload against a
+local synthetic server without graphics hardware.
+
+## Checking hardware reports
+
+Use one application commit and one fixture, publication, browser, renderer and peer mode per
+comparison. Record the application commit and image ID separately. The revision field in
+the reports identifies the data publication. Save each run to a unique file. From `e2e`,
+the following commands check the 100k series and a separate endurance run.
+
+```bash
+node check-performance.mjs stress stress.json
+node check-performance.mjs stress stress-peers.json
+BENCH_FIXTURE=stress BENCH_RUNS=1 BENCH_REPEATS=100 node benchmark.mjs stress-memory.json
+node check-memory.mjs stress stress-memory.json
+```
+
+The timing checker accepts several report paths. It requires five distinct browser contexts,
+at least ten cycles in each and at least 15 seconds per orbit. It checks every context against
+the budgets, including maximum frame counts with shadows. A failed budget exits 1. Invalid
+evidence exits 2. Add `--diagnostic` before the fixture to inspect shorter trials. Diagnostics
+never grant acceptance. Check the initial wire bytes and complete inventory separately
+using the [API traversal](../docs/scene-benchmark.md).
+
+At 100 cycles the browser also identifies the chunks in memory. After sampling the heap,
+the probe uses a short-lived Chrome DevTools object group to find one fully loaded set
+matching the diagnostics. It checks the plant, publication, descriptor IDs, views and
+geometry status before recording a digest of sorted chunk IDs. The probe releases the
+object group after each checkpoint, including on failure. Reports contain no heap dumps.
+
+The memory checker compares the same destination, resident IDs, part count and chunk count
+in the first, middle and last thirds of each context. It lists unmatched visits and checks
+equal-size groups separately for growth when identities change. A rising trend or a destination
+without a match in all three periods exits 1 for investigation. Inspect the raw values,
+coverage of the route and changes in live WebGL counts before drawing conclusions. A trend
+can also reflect cache warmup. This command always produces a diagnostic result.
 
 ## Limits
 

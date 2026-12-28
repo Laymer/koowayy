@@ -1,3 +1,4 @@
+import { toError } from '../../shared/to-error';
 import { Lease, LeaseCache } from '../lease-cache';
 import {
   DetailLevel,
@@ -6,9 +7,16 @@ import {
   ResolvedGeometry,
 } from './geometry-provider';
 
+interface Resolution {
+  readonly pending: Promise<ResolvedGeometry>;
+  readonly controller?: AbortController;
+}
+
 /** Resolves descriptors through the first supporting provider and shares equal results. */
 export class GeometryCache {
-  private readonly cache = new LeaseCache<Promise<ResolvedGeometry>>((pending) => {
+  private readonly cache = new LeaseCache<Resolution>(({ pending, controller }) => {
+    // The last lease owns cancellation. A parser already running may still return geometry.
+    controller?.abort();
     pending.then(
       (geometry) => {
         geometry.dispose();
@@ -26,14 +34,24 @@ export class GeometryCache {
   async acquire(
     descriptor: GeometryDescriptor,
     level: DetailLevel,
+    signal?: AbortSignal,
   ): Promise<Lease<ResolvedGeometry>> {
+    signal?.throwIfAborted();
     const key = geometryKey(descriptor, level);
-    const lease = this.cache.acquire(key, () => this.resolve(descriptor, level));
+    const lease = this.cache.acquire(key, () => {
+      const controller = descriptor.type === 'MODEL_FILE' ? new AbortController() : undefined;
+      return { controller, pending: this.resolve(descriptor, level, controller?.signal) };
+    });
     try {
-      return { value: await lease.value, release: lease.release };
+      const value =
+        signal && lease.value.controller
+          ? await waitForModel(lease, signal)
+          : await lease.value.pending;
+      signal?.throwIfAborted();
+      return { value, release: lease.release };
     } catch (error) {
-      // Allow a later retry instead of caching the failure.
-      this.cache.forget(key, lease.value);
+      // One cancelled consumer must not evict a model another chunk is still waiting for.
+      if (!signal?.aborted) this.cache.forget(key, lease.value);
       lease.release();
       throw error;
     }
@@ -42,6 +60,7 @@ export class GeometryCache {
   private async resolve(
     descriptor: GeometryDescriptor,
     level: DetailLevel,
+    signal?: AbortSignal,
   ): Promise<ResolvedGeometry> {
     const provider = this.providers.find((candidate) => candidate.supports(descriptor));
     if (!provider) {
@@ -51,12 +70,29 @@ export class GeometryCache {
           : `Unsupported model file: ${descriptor.url}`,
       );
     }
-    return provider.resolve(descriptor, level);
+    return provider.resolve(descriptor, level, signal);
   }
+}
+
+/** Give up this lease synchronously so an immediate retry never joins an abandoned request. */
+function waitForModel(lease: Lease<Resolution>, signal: AbortSignal): Promise<ResolvedGeometry> {
+  signal.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const cancel = () => {
+      lease.release();
+      reject(toError(signal.reason));
+    };
+    signal.addEventListener('abort', cancel, { once: true });
+    void lease.value.pending.then(resolve, reject).finally(() => {
+      signal.removeEventListener('abort', cancel);
+    });
+  });
 }
 
 /** Equal descriptors give equal keys, regardless of parameter order. */
 export function geometryKey(descriptor: GeometryDescriptor, level: DetailLevel): string {
+  // Only generators vary their output with detail. A model file is identical at every level.
+  if (descriptor.type === 'MODEL_FILE') return `model:${descriptor.url}`;
   return `${String(level)}:${canonicalJson(descriptor)}`;
 }
 

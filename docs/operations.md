@@ -95,7 +95,7 @@ a saved visit after an application restart. Run those two optional stages
 on disposable deployments. Keep `e2e/.auth` private and remove the saved
 session after use.
 
-Compose CI also compares six Kőris, ten Mátra and three Harbor City views in a pinned browser container.
+Compose CI also compares the combined overview, six Kőris, ten Mátra and three Harbor City views in a pinned browser container.
 See the [browser guide](../e2e/README.md) for reproduction. When a comparison
 fails, CI keeps the expected, actual and difference images for seven days.
 Only simulated tests with empty credentials may upload traces or HTML reports.
@@ -128,8 +128,9 @@ curl -fsS http://127.0.0.1:8080/actuator/health/readiness
   Exit code 0 is normal. If it fails, inspect its logs before retrying.
   The web server starts after initialization succeeds. Readiness includes a
   database check. Liveness at `/actuator/health/liveness` checks the process.
-- Compose defaults to `demo`, which installs all three facilities. Upgrading
-  from `joint` or `station` preserves IDs. Use a separate project to run
+- Compose defaults to `demo`, which installs three inventories. The Facilities
+  page groups Mátra and Harbor City on one card and shows Kőris on another.
+  Upgrading from `joint` or `station` preserves IDs. Use a separate project to run
   just `station`, `nuclear`, `joint` or `stress`.
   See [scene benchmarks](scene-benchmark.md) for the 100,000-part fixture.
 - To rotate the viewer password, repeat the startup block with the new

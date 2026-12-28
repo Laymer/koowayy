@@ -1,3 +1,5 @@
+import { FacilityPanorama } from './camera/facility-panorama';
+import { CITY_OFFSET, FacilityManifest } from './streaming/facility-layout';
 import { CityFeeders } from './energy/harbor';
 import { EnergyTrails } from './energy-trails';
 import { EnergyNetwork, NetworkFlow, NetworkSite, NO_FLOW } from './energy/energy-network';
@@ -17,17 +19,17 @@ import { ScenePart } from './scene/instance-batch';
 import { HighlightColors, SceneHit, SceneView } from './scene/scene-view';
 import { SceneSource, StaleSceneError } from './streaming/scene-source';
 import { SceneStreamer } from './streaming/scene-streamer';
+import { MAX_PARTS } from './streaming/scene-budget';
 
 const MAX_REVISION_RETRIES = 3;
 /** Part of the view that the controls of the network cover. */
 const PANEL_HEIGHT = 0.2;
+const SITE_ASPECT = 1.65;
 /** Shows the energy moving from left to right. */
 const NETWORK_DIRECTION = new Vector3(0.3, 0.55, 1).normalize();
-/** Enough for the complete sample station. Larger facilities are kept in memory in parts. */
-const MAX_LOADED_PARTS = 25_000;
 
 export interface SceneStatus {
-  /** `ready` means that everything the current view needs is shown. */
+  /** `ready` means the current view has settled. */
   readonly phase: 'loading' | 'ready' | 'failed';
   /** Parts that are shown one by one. Assemblies that look small are shown as boxes. */
   readonly loadedParts: number;
@@ -35,13 +37,14 @@ export interface SceneStatus {
   readonly totalParts: number;
   /** Loaded parts whose geometry cannot be drawn. */
   readonly failedParts: number;
+  readonly limited?: true;
   readonly error?: Error;
 }
 
 export interface ViewerDiagnostics extends EngineDiagnostics {
   /** Time to find the object under the pointer. */
   readonly pickP95Ms: number | null;
-  /** In memory, including those outside the view. */
+  /** Resident and reserved, including queued siblings and chunks outside the view. */
   readonly chunks: number;
   readonly parts: number;
   /** Estimated graphics memory, including loaded geometry that is not drawn now. */
@@ -85,7 +88,7 @@ export interface SceneListener {
 export class SceneViewer {
   private readonly geometries = new GeometryCache([
     new ProceduralGeometryProvider(),
-    new ModelGeometryProvider((url) => this.options.source.model(url)),
+    new ModelGeometryProvider((url, signal) => this.options.source.model(url, signal)),
   ]);
   private readonly materials = new MaterialRegistry();
   private readonly raycaster = new Raycaster();
@@ -97,6 +100,9 @@ export class SceneViewer {
   private reserve: EnergyTrails | null = null;
   private network: EnergyNetwork | null = null;
   private feeders: CityFeeders | null = null;
+  private networkBytes = 0;
+  private panorama: FacilityPanorama | null = null;
+  private shadowBounds: Box3 | null = null;
   cityGrid: unknown = null;
   energyFlow: unknown = null;
 
@@ -115,9 +121,18 @@ export class SceneViewer {
 
   /** Moves the camera to the facility, to what it supplies, or far enough away to see it all. */
   showSite(site: NetworkSite): void {
-    const { network, surroundings } = this;
-    if (site === 'plant' || this.cityGrid) this.showOverview();
-    if (site === 'plant' || !network || !surroundings) return;
+    const { network, surroundings, panorama } = this;
+    if (panorama && (site === 'plant' || site === 'city')) {
+      const view = site === 'plant' ? panorama.sites.station : panorama.sites.city;
+      this.engine.rig.setRecommendedView(view.camera, SITE_ASPECT);
+      this.engine.rig.showOverview(this.options.animate);
+      return;
+    }
+    if (site === 'plant' || this.cityGrid || (panorama && site === 'system')) {
+      this.showOverview();
+      return;
+    }
+    if (!network || !surroundings) return;
     this.engine.rig.frame(site === 'system' ? surroundings : network.boundsOf(site), {
       direction: NETWORK_DIRECTION,
       animate: this.options.animate,
@@ -131,7 +146,10 @@ export class SceneViewer {
     this.cityGrid = this.feeders = null;
     this.network?.dispose();
     this.network = null;
+    this.networkBytes = 0;
     this.surroundings = null;
+    this.panorama = null;
+    this.shadowBounds = null;
     this.reserve?.dispose();
     this.reserve = null;
     this.trails?.dispose();
@@ -149,14 +167,11 @@ export class SceneViewer {
   /** The facility together with the grid and the data centre. */
   private surroundings: Box3 | null = null;
   private totalParts = 0;
-  /** The scene kept changing while it was loaded. Only the user starts again. */
-  private gaveUp = false;
   private status: SceneStatus | null = null;
   private readonly pickTimes = new RecentValues(120);
   private readonly settled: (() => void)[] = [];
   private revision = 0;
-  /** Ends with destroy(). */
-  private readonly lifetime = new AbortController();
+  private minimumRevision = 0;
   /** Keeps the shaders of parts, which are needed again whenever a scene is loaded. */
   private readonly partSample = new CombinedMesh([
     {
@@ -188,6 +203,7 @@ export class SceneViewer {
           if (trailsMove || reserveMoves || networkMoves || feedersMove)
             this.engine.requestRender();
           this.view.beforeDrawing();
+          this.engine.prepareShadowMap(this.view.shadowCasters);
         },
       },
       backend,
@@ -199,7 +215,8 @@ export class SceneViewer {
       source: options.source,
       view: this.view,
       resources: { geometries: this.geometries, materials: this.materials },
-      maxLoadedParts: options.maxLoadedParts ?? MAX_LOADED_PARTS,
+      maxLoadedParts: options.maxLoadedParts ?? MAX_PARTS,
+      fixedBytes: () => this.engine.fullTargetBytes + this.view.boxBytes + this.networkBytes,
       onProgress: () => {
         this.stream();
       },
@@ -230,7 +247,8 @@ export class SceneViewer {
   }
 
   /** Shows the view in a container. */
-  attach(container: HTMLElement): void {
+  attach(container: HTMLElement, minimumRevision = 0): void {
+    this.minimumRevision = minimumRevision;
     this.engine.attach(container);
   }
 
@@ -241,10 +259,12 @@ export class SceneViewer {
     this.engine.detach();
     this.engine.rig.stop();
     this.pointer.reset();
+    this.hovered = null;
+    this.listener.onHover(null, null);
     this.clicked = null;
     this.preview(null);
     this.select(null);
-    if (this.sceneBounds) this.engine.rig.showOverview(false);
+    if (this.sceneBounds) this.showOverview(false);
   }
 
   /** Resources in use, for leak checks. */
@@ -254,20 +274,13 @@ export class SceneViewer {
 
   get diagnostics(): ViewerDiagnostics {
     const engine = this.engine.diagnostics;
-    const chunks = this.streamer.loadedChunks;
-    const bufferBytes = chunks.reduce((sum, { object }) => sum + object.bytes, this.view.boxBytes);
+    const { chunks, parts, bytes } = this.streamer.reserved;
     return {
       ...engine,
       pickP95Ms: this.pickTimes.p95,
-      chunks: chunks.length,
-      parts: this.streamer.loadedParts,
-      gpuBytes:
-        engine.targetBytes +
-        bufferBytes +
-        (this.trails?.bytes ?? 0) +
-        (this.reserve?.bytes ?? 0) +
-        (this.network?.bytes ?? 0) +
-        (this.feeders?.bytes ?? 0),
+      chunks,
+      parts,
+      gpuBytes: engine.targetBytes + this.view.boxBytes + this.networkBytes + bytes,
     };
   }
 
@@ -276,7 +289,6 @@ export class SceneViewer {
     this.loading?.abort();
     const loading = new AbortController();
     this.loading = loading;
-    this.gaveUp = false;
     const { signal } = loading;
     try {
       for (let retries = 0; ; retries++) {
@@ -292,32 +304,39 @@ export class SceneViewer {
           this.engine.prepareShaders(this.view.highlightSamples);
           return;
         } catch (error) {
-          if (!(error instanceof StaleSceneError) || retries >= MAX_REVISION_RETRIES) throw error;
+          // A superseded manifest may reject late. Its retry would close the newer scene.
+          if (
+            !(error instanceof StaleSceneError) ||
+            retries >= MAX_REVISION_RETRIES ||
+            signal.aborted
+          )
+            throw error;
         }
       }
     } catch (error) {
       if (signal.aborted) return;
       this.loading = null;
-      this.gaveUp = error instanceof StaleSceneError;
+      if (error instanceof StaleSceneError) {
+        // The last failed attempt can still own pending groups. Only the user starts again.
+        this.close();
+        this.engine.requestRender();
+      }
       this.report('failed', toError(error));
     }
   }
 
-  /** Loads the scene again if it has changed since. */
-  async refresh(): Promise<void> {
-    const { signal } = this.lifetime;
-    try {
-      const { sceneRevision } = await this.options.source.manifest(signal);
-      signal.throwIfAborted();
-      if (sceneRevision !== this.revision && !this.loading) await this.load();
-    } catch {
-      // The scene that is already here stays usable. Anything missing reports its own failure.
-    }
+  get canPause(): boolean {
+    return this.phase === 'ready' && !this.engine.contextLost;
+  }
+
+  /** The revision of the resident scene, if the manifest has arrived. */
+  get sceneRevision(): number | null {
+    return this.sceneBounds ? this.revision : null;
   }
 
   /** Repeats what failed. Parts that are already shown stay. */
   retry(): void {
-    if (this.sceneBounds && !this.gaveUp) {
+    if (this.sceneBounds) {
       this.streamer.retry();
       this.stream();
     } else {
@@ -328,6 +347,7 @@ export class SceneViewer {
   /** Marks an object without moving the camera. The mark appears once the object is loaded. */
   select(selection: Selection | null): void {
     this.selected = selection;
+    this.streamer.prioritize(selection && this.boundsOf(selection));
     this.markSelection();
   }
 
@@ -335,7 +355,9 @@ export class SceneViewer {
   focusSelection(): boolean {
     const bounds = this.selected && this.boundsOf(this.selected);
     if (!bounds) return false;
-    this.engine.rig.frame(bounds, { animate: this.options.animate });
+    const { rig } = this.engine;
+    const direction = rig.atPanorama ? this.panorama?.focusDirection(bounds) : undefined;
+    rig.frame(bounds, { direction, animate: this.options.animate });
     return true;
   }
 
@@ -356,12 +378,12 @@ export class SceneViewer {
     return this.view.partsOf(assemblyId);
   }
 
-  showOverview(): void {
-    this.engine.rig.showOverview(this.options.animate);
+  showOverview(animate = this.options.animate): void {
+    if (this.panorama) this.engine.rig.setRecommendedView(this.panorama.overview);
+    this.engine.rig.showOverview(animate);
   }
 
   destroy(): void {
-    this.lifetime.abort();
     this.loading?.abort();
     this.clearTrails();
     this.sceneBounds = null;
@@ -372,8 +394,10 @@ export class SceneViewer {
   }
 
   private async open(signal: AbortSignal): Promise<void> {
-    const manifest = await this.options.source.manifest(signal);
+    const manifest: FacilityManifest = await this.options.source.manifest(signal);
     signal.throwIfAborted();
+    // Speculative preparation can finish after the page reads a newer plant revision.
+    if (manifest.sceneRevision < this.minimumRevision) throw new StaleSceneError();
     const { rig } = this.engine;
     this.sceneBounds = toBox(manifest.bounds);
     this.totalParts = manifest.rootAssemblies.reduce(
@@ -381,6 +405,10 @@ export class SceneViewer {
       0,
     );
     this.revision = manifest.sceneRevision;
+    this.energyFlow =
+      manifest.rootAssemblies.find((a) => a.properties?.['energyFlow'])?.properties?.[
+        'energyFlow'
+      ] ?? null;
     const grid = manifest.rootAssemblies.find((a) => a.properties?.['cityGrid'])?.properties?.[
       'cityGrid'
     ];
@@ -395,28 +423,51 @@ export class SceneViewer {
           feeder: Number(properties?.['feeder']),
         }))
         .sort((a, b) => a.feeder - b.feeder);
-      this.cityGrid = { ...grid, feeders };
-      this.feeders = new CityFeeders(this.engine.content, grid as Record<string, unknown>);
+      if (manifest.sites) {
+        this.energyFlow = { ...(this.energyFlow as object), feeders };
+      } else {
+        this.cityGrid = { ...grid, feeders };
+      }
+      this.feeders = new CityFeeders(
+        this.engine.content,
+        grid as Record<string, unknown>,
+        manifest.sites ? CITY_OFFSET : undefined,
+      );
     }
-    this.energyFlow =
-      manifest.rootAssemblies.find((a) => a.properties?.['energyFlow'])?.properties?.[
-        'energyFlow'
-      ] ?? null;
     if (this.energyFlow) {
       this.trails = new EnergyTrails(this.engine.content, this.energyFlow);
       const paths = (this.energyFlow as { reservePaths?: unknown }).reservePaths;
       if (Array.isArray(paths))
         this.reserve = new EnergyTrails(this.engine.content, { paths }, 'reserve');
-      this.network = EnergyNetwork.create(this.engine.content, this.energyFlow);
+      this.network = EnergyNetwork.create(
+        this.engine.content,
+        this.energyFlow,
+        manifest.sites ? (this.feeders?.intake ?? null) : undefined,
+      );
     }
+    // These buffers are allocated once per manifest. Only the proxy table grows on refinement.
+    this.networkBytes =
+      (this.trails?.bytes ?? 0) +
+      (this.reserve?.bytes ?? 0) +
+      (this.network?.bytes ?? 0) +
+      (this.feeders?.bytes ?? 0);
+    const network = this.network
+      ? [
+          this.network.boundsOf('grid'),
+          this.network.boundsOf('dataCentre'),
+          this.network.boundsOf('city'),
+        ]
+      : [];
     this.surroundings = this.sceneBounds.clone();
-    if (this.network)
-      this.surroundings
-        .union(this.network.boundsOf('grid'))
-        .union(this.network.boundsOf('dataCentre'))
-        .union(this.network.boundsOf('city'));
+    for (const bounds of network) this.surroundings.union(bounds);
     this.streamer.open(manifest);
-    rig.setRecommendedView(manifest.camera, this.energyFlow || this.cityGrid ? 1.65 : 1);
+    if (manifest.sites) {
+      this.panorama = new FacilityPanorama(manifest.sites, network);
+      rig.setRecommendedView(this.panorama.overview);
+    } else {
+      rig.setRecommendedView(manifest.camera, this.energyFlow || this.cityGrid ? SITE_ASPECT : 1);
+    }
+    this.shadowBounds = this.sceneBounds;
     this.engine.contentChanged(this.sceneBounds, this.surroundings);
     // Keep the camera when the scene is loaded again because it changed.
     if (!this.positioned) rig.showOverview(false);
@@ -435,18 +486,29 @@ export class SceneViewer {
   private stream(): void {
     if (!this.sceneBounds) return;
     const { streamer } = this;
-    if (streamer.update(this.engine.rig.camera, this.engine.viewportHeight)) {
-      this.engine.contentChanged(this.sceneBounds, this.surroundings ?? this.sceneBounds);
+    const { camera } = this.engine.rig;
+    const changed = streamer.update(camera, this.engine.viewportHeight);
+    const shadows = this.panorama?.localBounds(camera) ?? this.sceneBounds;
+    if (streamer.shadowsChanged || shadows !== this.shadowBounds) {
+      this.shadowBounds = shadows;
+      this.engine.contentChanged(shadows, this.surroundings ?? this.sceneBounds);
+    } else if (changed) {
+      this.engine.requestRender();
+    }
+    if (changed) {
       this.markSelection();
       // The highlighted object may have been replaced.
       this.hovered = null;
       if (!this.previewed) this.view.highlight('hover', null);
     }
-    if (streamer.error instanceof StaleSceneError && !this.loading && !this.gaveUp) {
+    const stale = streamer.error instanceof StaleSceneError;
+    if (stale && !this.loading) {
       void this.load();
       return;
     }
-    if (!streamer.busy)
+    // Wake the load loop as soon as its revision is obsolete. Closing the scene
+    // aborts every other group, including requests that might never finish.
+    if (stale || !streamer.busy)
       this.settled.splice(0).forEach((resolve) => {
         resolve();
       });
@@ -472,12 +534,14 @@ export class SceneViewer {
       loadedParts: this.view.partCount,
       totalParts: this.totalParts,
       failedParts: this.view.failedParts,
+      ...(this.streamer.limited && { limited: true as const }),
       ...(error && { error }),
     };
     const { status: previous } = this;
     if (
       previous?.phase === phase &&
       previous.error === error &&
+      previous.limited === status.limited &&
       previous.loadedParts === status.loadedParts &&
       previous.totalParts === status.totalParts &&
       previous.failedParts === status.failedParts
