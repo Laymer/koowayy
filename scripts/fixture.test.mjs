@@ -82,7 +82,7 @@ test('the million-part deployment requires its own seed marker and inventory', (
     assert.throws(() => verifyFixture([{ ...million, ...change }], 'stress-million'));
   }
   assert.throws(() => verifyFixture([million], 'stress'), /Expected stress/);
-  assert.throws(() => verifyBrowserBenchmark([million], 'stress-million'), /BENCH_FIXTURE/);
+  assert.equal(verifyBrowserBenchmark([million], 'stress-million'), million);
   assert.equal(navigationWashers('station'), 3632);
   assert.equal(navigationWashers('stress'), 40000);
   assert.equal(navigationWashers('stress-million'), 400000);

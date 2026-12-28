@@ -1,6 +1,7 @@
 // Measures the 3D view on real graphics hardware, following section 14.2 of the plan.
 // Usage: BENCH_FIXTURE=demo BENCH_PLANT=MNP-001 E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD=... node benchmark.mjs [report.json]
 // See README.md for the settings, the meaning of the numbers and their limits.
+import { startPeers } from './support/peers.mjs';
 import { writeFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { launchHardwareBrowser } from './support/hardware-browser.mjs';
@@ -17,15 +18,20 @@ const SOFTWARE = /swiftshader|llvmpipe|softpipe|lavapipe|software|basic render/i
 const AWAY = [10, 10];
 
 // The browser process does not need the password.
-const { E2E_PASSWORD: password, ...environment } = process.env;
+const { E2E_PASSWORD: password, KOOWAYY_VIEWER_PASSWORD, ...environment } = process.env;
 const username = environment.E2E_USERNAME ?? 'viewer';
 if (!password) throw new Error('Set E2E_PASSWORD');
 const baseURL = readOrigin(environment);
 const settings = {
   runs: readInteger('BENCH_RUNS', 5, 20),
   orbitSeconds: readInteger('BENCH_ORBIT_SECONDS', 15, 60),
-  repeats: readInteger('BENCH_REPEATS', 10, 50),
+  repeats: readInteger('BENCH_REPEATS', 10, 100),
+  peers: Number(environment.BENCH_PEERS ?? 0),
 };
+
+if (![0, 19].includes(settings.peers)) throw new Error('Expected zero or 19 peers');
+if (settings.peers && KOOWAYY_VIEWER_PASSWORD !== password)
+  throw new Error('Set the same disposable password for the browser and simulated clients');
 
 function readInteger(name, standard, maximum) {
   const value = Number(environment[name] ?? standard);
@@ -51,6 +57,7 @@ function observe() {
     /** Only a tooltip with this code counts as a hover. */
     hoverTarget: null,
     last: { calls: 0, triangles: 0 },
+    frames: [],
     peak: { calls: 0, triangles: 0 },
     alive: { Buffer: 0, Texture: 0, Program: 0, VertexArray: 0, Framebuffer: 0 },
   };
@@ -107,6 +114,7 @@ function observe() {
       if (calls === 0) return;
       if (samples.draws.at(-1) !== time) samples.draws.push(time);
       state.last = { calls, triangles };
+      state.frames.push(state.last);
       state.peak = {
         calls: Math.max(state.peak.calls, calls),
         triangles: Math.max(state.peak.triangles, triangles),
@@ -189,6 +197,10 @@ async function prepare(browser) {
     'HBC-001': { system: 'D09', bolt: 'D09-SUB-MOUNT-4-BOLT' },
     'MNP-001': { system: 'UNIT-01', bolt: 'CW-701-P1-DISCHARGE-CHECK-OUT-B2' },
   };
+  if (environment.BENCH_FIXTURE === 'stress-million' || environment.BENCH_FIXTURE === 'stress') {
+    const system = environment.BENCH_FIXTURE === 'stress-million' ? 'TILE-001' : 'ROW-001';
+    targets[plant.code] = { system, bolt: system + '-BAY-001-L1-V-J-IN-B1' };
+  }
   const target = targets[plant.code];
   const system = target?.system ?? 'SYS-300';
   const root = roots.find(({ code }) => code === system) ?? roots[0];
@@ -472,7 +484,10 @@ async function measure(browser, { storageState, plant, root, children, bolt }) {
   }
   // Again, because the browser can replace a graphics process that failed.
   await hardwareRenderer(viewCanvas(page));
-  const peak = await page.evaluate(() => window.__benchmark.peak);
+  const { peak, frames } = await page.evaluate(() => {
+    const { peak, frames } = window.__benchmark;
+    return { peak, frames };
+  });
   await context.close();
 
   const metrics = {
@@ -485,6 +500,8 @@ async function measure(browser, { storageState, plant, root, children, bolt }) {
     'Requests while hovering': hoverRequests,
     'Scene requests at once': requests.mostSceneAtOnce({ withCancelled: true }),
     'Scene requests at once, completed only': requests.mostSceneAtOnce({ withCancelled: false }),
+    'Draw calls p95': rank(frames.map(f => f.calls), 0.95),
+    'Triangles p95': rank(frames.map(f => f.triangles), 0.95),
     'Draw calls, close view': Math.max(...closeViews.map(({ calls }) => calls)),
     'Triangles, close view': Math.max(...closeViews.map(({ triangles }) => triangles)),
     'Draw calls, single frame with shadows': peak.calls,
@@ -529,11 +546,17 @@ function print({ facility, renderer, browser, summary, results }) {
 
 const load = loadavg()[0]; // Before the benchmark adds its own.
 const browser = await launchHardwareBrowser(environment);
+let peers;
 try {
   const session = await prepare(browser);
+  peers = await startPeers(baseURL, environment.BENCH_FIXTURE, settings.peers);
   const results = [];
   for (let run = 1; run <= settings.runs; run++) {
-    results.push(await measure(browser, session));
+    const before = peers.snapshot();
+    const result = await measure(browser, session);
+    const peerCycles = peers.snapshot().map((n, i) => n - before[i]);
+    if (peerCycles.some(n => !n)) throw new Error('Idle simulated client');
+    results.push({ ...result, peerCycles });
     console.log(`Run ${run} of ${settings.runs} finished`);
   }
   const report = {
@@ -555,4 +578,5 @@ try {
   print(report);
 } finally {
   await browser.close();
+  await peers?.stop();
 }

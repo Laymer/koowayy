@@ -59,8 +59,8 @@ export function verifyFixture(plants, expected) {
 }
 
 export function verifyBrowserBenchmark(plants, expected, code) {
-  assert(['station', 'nuclear', 'demo', 'stress'].includes(expected),
-    'Set BENCH_FIXTURE to station, nuclear, demo or stress');
+  assert(['station', 'nuclear', 'demo', 'stress', 'stress-million'].includes(expected),
+    'Set BENCH_FIXTURE to station, nuclear, demo, stress or stress-million');
   verifyFixture(plants, expected);
   if (expected !== 'demo' && !code) return plants[0];
   const plant = plants.find(p => p.code === code);

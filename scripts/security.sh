@@ -35,6 +35,11 @@ case "${1:-}" in
     # Cover all four npm lockfiles and the Maven POM, including development dependencies.
     "$work/trivy" fs "${checks[@]}" --include-dev-deps .
     docker build --file infrastructure/docker/Dockerfile --iidfile "$work/image" .
+    if [[ -n ${QA_SBOM_DIR:-} ]]; then
+      mkdir -p "$QA_SBOM_DIR"
+      "$work/trivy" fs --format cyclonedx --include-dev-deps --output "$QA_SBOM_DIR/source.cdx.json" .
+      "$work/trivy" image --image-src docker --format cyclonedx --output "$QA_SBOM_DIR/runtime.cdx.json" "$(cat "$work/image")"
+    fi
     "$work/trivy" image --timeout 12m --image-src docker "${checks[@]}" "$(cat "$work/image")"
     ;;
   *)

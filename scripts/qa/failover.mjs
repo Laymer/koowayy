@@ -113,6 +113,7 @@ async function drill(fault, round) {
   let passes = 0;
   let recoveredAt = 0;
   const start = performance.now();
+  let resume = start;
   try {
     if (fault === 'worker') {
       await workerCommand(worker, 'kill');
@@ -122,29 +123,45 @@ async function drill(fault, round) {
         await workerCommand(p.spec.nodeName, 'pause');
         paused.push(p.spec.nodeName);
       }
-      // A server-side statement timeout can still commit locally. An ordinary
-      // acknowledged COMMIT during loss of both standbys must never succeed.
-      const blocked = writeMarker(primary).then(() => false, () => true);
-      const failures = await probe();
-      assert(await blocked, 'Write acknowledged without a standby');
-      assert(failures > 0, 'Quorum loss never reached the application');
+      // Observe the server waiting for synchronous replication. An arbitrary
+      // kubectl failure is never proof of a blocked commit.
+      const disconnected = performance.now() + 90000;
+      while (await query(primary, 'SELECT session_private.quorum_ready()') !== 'f') {
+        assert(performance.now() < disconnected, 'Synchronous standbys still visible');
+        await sleep(500);
+      }
+      const waiting = writeMarker(primary).then(() => 'ack', () => 'error');
+      const watch = performance.now() + 4000;
+      while (await query(primary, "SELECT count(*) FROM pg_stat_activity WHERE wait_event='SyncRep' AND query LIKE '%" +
+        ledger + ".ack%'") === '0') {
+        assert(performance.now() < watch, 'Did not observe blocked COMMIT');
+        await sleep(150);
+      }
+      assert.equal(await probe(), 20, 'Protected request succeeded without quorum');
+      assert.equal(await Promise.race([waiting, sleep(300, 'blocked')]), 'blocked');
       for (const node of [...paused]) {
         await workerCommand(node, 'unpause');
         paused.splice(paused.indexOf(node), 1);
       }
+      resume = performance.now();
+      await waiting;
     } else {
       await k('delete', 'pod', target, '--wait=false', '--grace-period=1');
     }
-    let promoted = fault !== 'primary' && fault !== 'worker';
-    while (performance.now() - start < limit + 5000) {
+    let promoted = fault === 'quorum';
+    while (performance.now() - resume < limit + 5000) {
       const failed = await probe();
       errors += failed;
-      if (!promoted && !failed) {
+      if (fault === 'app' && !promoted) {
+        const slices = await get('endpointslices', '-l', 'kubernetes.io/service-name=koowayy');
+        promoted = slices.items.length > 0 && !slices.items.some(slice =>
+          slice.endpoints.some(e => e.targetRef?.name === target && e.conditions.ready));
+      } else if (!promoted && !failed) {
         const state = await database();
         promoted = !!state.status.currentPrimary && state.status.currentPrimary !== primary;
       }
       if (!failed && promoted) {
-        if (passes++ === 0) recoveredAt = performance.now() - start;
+        if (passes++ === 0) recoveredAt = performance.now() - resume;
         if (passes >= 3) break;
       } else passes = 0;
       await sleep(150);
@@ -168,6 +185,8 @@ try {
   await writeFile(config, await run('kind', ['get', 'kubeconfig', '--name', cluster]) + '\n', { mode: 0o600 });
   const mapping = await run('docker', ['port', cluster + '-control-plane', '30950/tcp']);
   assert.equal(mapping, '127.0.0.1:' + port);
+  const marker = await get('configmap', 'ha-installation');
+  assert.equal(marker.data.origin, '127.0.0.1:' + port);
   const { primary } = await healthy();
   await query(primary, 'CREATE ROLE ' + ledger + ' NOLOGIN; CREATE SCHEMA ' + ledger +
     ' AUTHORIZATION ' + ledger + '; SET ROLE ' + ledger + '; CREATE TABLE ' + ledger + '.ack(id uuid PRIMARY KEY)');
