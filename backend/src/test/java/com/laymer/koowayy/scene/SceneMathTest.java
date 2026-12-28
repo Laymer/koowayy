@@ -8,8 +8,10 @@ import com.laymer.koowayy.scene.SceneMath.Point;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Path;
+import java.util.DoubleSummaryStatistics;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -126,6 +128,41 @@ class SceneMathTest {
       var bounds = SceneMath.worldBounds(SceneMath.local(0, 0, 0, 0, 0, 0), part);
       assertPoint(bounds.min(), x0, y0, z0);
       assertPoint(bounds.max(), x1, y1, z1);
+    }
+  }
+
+  @Test
+  void projectedBoundsMatchAllEightRotatedCorners() {
+    var random = new Random(0x5c3eL);
+    var box = definition("box-enclosure", 160, 120, 90);
+    for (int trial = 0; trial < 100; trial++) {
+      var matrix =
+          SceneMath.compose(
+              SceneMath.local(-4, 2, 1, random.nextDouble(-180, 180), 90, 45),
+              SceneMath.local(
+                  3, -1, 4, 30, random.nextDouble(-180, 180), random.nextDouble(-180, 180)));
+      var bounds = SceneMath.worldBounds(matrix, box);
+      // Local origin is the centre of the base. Enumerating all corners is
+      // independent of the production projection of centre and half extents.
+      var min = new double[] {bounds.min().x(), bounds.min().y(), bounds.min().z()};
+      var max = new double[] {bounds.max().x(), bounds.max().y(), bounds.max().z()};
+      for (int axis = 0; axis < 3; axis++) {
+        var stats = new DoubleSummaryStatistics();
+        for (double x : new double[] {-0.08, 0.08})
+          for (double y : new double[] {0, 0.09})
+            for (double z : new double[] {-0.06, 0.06})
+              stats.accept(
+                  x * matrix[axis]
+                      + y * matrix[4 + axis]
+                      + z * matrix[8 + axis]
+                      + matrix[12 + axis]);
+        assertThat(min[axis])
+            .as("trial %d min axis %d", trial, axis)
+            .isCloseTo(stats.getMin(), within(1e-12));
+        assertThat(max[axis])
+            .as("trial %d max axis %d", trial, axis)
+            .isCloseTo(stats.getMax(), within(1e-12));
+      }
     }
   }
 

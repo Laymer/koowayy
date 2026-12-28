@@ -3,7 +3,9 @@ package com.laymer.koowayy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.laymer.koowayy.scene.SceneBuilder;
 import com.zaxxer.hikari.HikariDataSource;
+import java.math.BigDecimal;
 import java.net.CookieManager;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -16,6 +18,7 @@ import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -23,10 +26,17 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 class SharedSessionsTest {
   private final String secret = UUID.randomUUID().toString();
@@ -115,6 +125,7 @@ class SharedSessionsTest {
             assertThat(result.next()).isFalse();
           }
 
+          checkProbabilities(url, client, a, b);
           testSaturation(first, "sessionPool", client, a);
           testSaturation(second, "dataSource", client, b);
           sql.execute("UPDATE session_private.replication SET ready=false");
@@ -165,6 +176,88 @@ class SharedSessionsTest {
           sql.execute("TRUNCATE session_private.spring_session CASCADE");
           get(client, b, "auth/me", 401);
         }
+      }
+    }
+  }
+
+  private void checkProbabilities(String url, HttpClient client, URI a, URI b) throws Exception {
+    var source = new DriverManagerDataSource(url, "migrator", secret);
+    var jdbc = JdbcClient.create(source);
+    var plant = jdbc.sql("SELECT id FROM plant").query(UUID.class).single();
+    var bolt =
+        jdbc.sql("SELECT id FROM part_definition WHERE code='HB-M16'").query(UUID.class).single();
+    new TransactionTemplate(new JdbcTransactionManager(source))
+        .executeWithoutResult(tx -> {
+          jdbc.sql(
+                  """
+                  UPDATE part_definition SET default_failure_percent=0.123456789, default_failure_period='MONTH'
+                    WHERE code='HB-M16'
+                  """)
+              .update();
+          jdbc.sql(
+                  """
+                  UPDATE part_instance SET failure_period_override='DAY',
+                    failure_percent_override=CASE instance_code WHEN 'J-101-B03' THEN 100
+                       WHEN 'J-101-B04' THEN 0.000000001 ELSE 99.999999999 END
+                  WHERE instance_code IN ('J-101-B03','J-101-B04','J-101-B05')
+                  """)
+              .update();
+          new SceneBuilder(jdbc).rebuild(plant);
+        });
+
+    // An independent SQL projection supplies the decimal oracle for all three HTTP views.
+    record Expected(String id, BigDecimal percent, String period, String source) {}
+    var expected =
+        jdbc.sql(
+                """
+                SELECT i.id,coalesce(i.failure_percent_override,d.default_failure_percent) AS percent,
+                  coalesce(i.failure_period_override,d.default_failure_period) AS period,
+                  CASE WHEN i.failure_percent_override IS NULL THEN 'DEFINITION_DEFAULT'
+                       ELSE 'INSTANCE_OVERRIDE' END AS source
+                  FROM part_instance i JOIN part_definition d ON d.id=i.definition_id WHERE d.id=?
+                """)
+            .param(bolt)
+            .query((r, i) ->
+                new Expected(
+                    r.getString("id"),
+                    r.getBigDecimal("percent"),
+                    r.getString("period"),
+                    r.getString("source")))
+            .list();
+    assertThat(expected).hasSize(8);
+    assertThat(expected)
+        .extracting(e -> e.percent().stripTrailingZeros().toPlainString())
+        .contains("0", "0.35", "100", "0.000000001", "99.999999999", "0.123456789");
+    var json =
+        JsonMapper.builder().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
+    var catalogue = new SceneChecks(a, json, client);
+    var scene = new SceneChecks(b, json, client);
+    String path = "plants/" + plant;
+    var manifest = scene.get(path + "/scene", 200);
+    var chunk =
+        scene.get(
+            path
+                + "/scene/chunks/"
+                + manifest.at("/rootChunks/0/id").asString()
+                + "?revision="
+                + manifest.get("sceneRevision").asLong(),
+            200);
+    var published = new HashMap<String, JsonNode>();
+    var occurrences = new HashMap<String, JsonNode>();
+    for (var item : chunk.get("instances")) published.put(item.get("id").asString(), item);
+    for (var item : catalogue.get("catalogue/definitions/" + bolt + "/instances", 200).get("items"))
+      occurrences.put(item.get("id").asString(), item);
+    for (var row : expected) {
+      for (var item :
+          new JsonNode[] {
+            published.get(row.id()),
+            occurrences.get(row.id()),
+            scene.get(path + "/parts/" + row.id(), 200)
+          }) {
+        var value = item.get("failureProbability");
+        assertThat(value.get("percent").decimalValue()).isEqualByComparingTo(row.percent());
+        assertThat(value.get("period").asString()).isEqualTo(row.period());
+        assertThat(value.get("source").asString()).isEqualTo(row.source());
       }
     }
   }

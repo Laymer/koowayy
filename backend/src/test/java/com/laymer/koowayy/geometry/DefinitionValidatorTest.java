@@ -5,10 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.laymer.koowayy.reliability.EffectiveProbability;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class DefinitionValidatorTest {
@@ -26,6 +28,52 @@ class DefinitionValidatorTest {
       for (var parameters : examples) {
         DefinitionValidator.validateSchema(key, schema, parameters);
         DefinitionValidator.checkDimensions(key, parameters);
+      }
+    }
+  }
+
+  @Test
+  void rejectsMalformedParametersForEveryPublishedGenerator() throws IOException {
+    var resources =
+        new PathMatchingResourcePatternResolver().getResources("classpath:/geometry/*.schema.json");
+    org.assertj.core.api.Assertions.assertThat(resources).isNotEmpty();
+    for (var resource : resources) {
+      String key = resource.getFilename().replace(".schema.json", "");
+      var schema = DefinitionValidator.load(key);
+      var source = json.readTree(resource.getContentAsByteArray());
+      var valid = source.at("/examples/0").asObject();
+      DefinitionValidator.validateSchema(key, schema, valid);
+      var extra = valid.deepCopy().put("extraParameter", 1);
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> DefinitionValidator.validateSchema(key, schema, extra),
+          key);
+      for (var field : valid.propertyNames()) {
+        var rule = source.get("properties").get(field);
+        var invalid = new ArrayList<JsonNode>();
+        var missing = valid.deepCopy();
+        missing.remove(field);
+        invalid.add(missing);
+        invalid.add(valid.deepCopy().putNull(field));
+        for (String value : new String[] {"{}", "[]"}) {
+          var malformed = valid.deepCopy();
+          malformed.set(field, json.readTree(value));
+          invalid.add(malformed);
+        }
+        if (rule.has("exclusiveMinimum"))
+          invalid.add(valid.deepCopy().put(field, rule.get("exclusiveMinimum").doubleValue()));
+        if (rule.has("minimum"))
+          invalid.add(valid.deepCopy().put(field, rule.get("minimum").doubleValue() - 1));
+        if (rule.has("maximum"))
+          invalid.add(valid.deepCopy().put(field, rule.get("maximum").doubleValue() + 1));
+        if ("integer".equals(rule.get("type").asString()))
+          invalid.add(valid.deepCopy().put(field, valid.get(field).doubleValue() + 0.5));
+        for (var vector : invalid) {
+          assertThrows(
+              IllegalArgumentException.class,
+              () -> DefinitionValidator.validateSchema(key, schema, vector),
+              key + " " + field + " " + vector.get(field));
+        }
       }
     }
   }
