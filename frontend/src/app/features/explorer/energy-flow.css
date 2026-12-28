@@ -102,10 +102,10 @@ small {
   stroke-width: 2.4;
   stroke-dasharray: 4 30;
 }
+:host(.animate-energy) .pulses {
+  animation: flow 0.72s linear infinite;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .pulses {
-    animation: flow 0.72s linear infinite;
-  }
   .meter div,
   .kw-switch-track::after {
     transition: transform 0.1s linear;
@@ -116,8 +116,13 @@ small {
     stroke-dashoffset: -34;
   }
 }
-@container (width < 41rem) {
+@container (width < 50rem) {
   :host {
     margin-top: 3.25rem;
+  }
+}
+@container (width < 30rem) {
+  :host {
+    margin-top: 5.75rem;
   }
 }

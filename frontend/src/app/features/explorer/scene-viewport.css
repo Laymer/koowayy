@@ -93,12 +93,20 @@
   position: absolute;
   top: var(--kw-space-3);
   left: var(--kw-space-3);
+  max-width: calc(100% - 1.5rem);
   display: flex;
+  flex-wrap: wrap;
   gap: var(--kw-space-2);
 }
 
 .toolbar .kw-button {
   background: var(--kw-color-surface);
+}
+
+.toolbar .animation[aria-pressed='true'] {
+  background: var(--kw-color-primary);
+  border-color: var(--kw-color-primary);
+  color: var(--kw-color-shell);
 }
 
 .message {

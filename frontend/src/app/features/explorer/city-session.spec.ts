@@ -60,6 +60,10 @@ describe('a linked city and generating station', () => {
         return {
           energyFlow: id === 'plant' ? { ...generation, cityId: 'harbor' } : null,
           cityGrid: id === 'harbor' ? { ...generation, plantId: 'plant', feeders } : null,
+          energyAnimation: false,
+          setEnergyAnimation(enabled: boolean) {
+            this.energyAnimation = enabled;
+          },
           select: vi.fn(),
           preview: vi.fn(),
           showSite,
@@ -120,6 +124,30 @@ describe('a linked city and generating station', () => {
       setEnergyFlow,
     };
   }
+
+  it('allows an opt-in to energy motion without changing generation', () => {
+    const { open, click, host, read, tick, fixture } = setup();
+    open('plant');
+    const toggle = host.querySelector('.toolbar .animation');
+    expect(toggle?.getAttribute('aria-pressed')).toBe('false');
+    expect(host.querySelector('.animate-energy')).toBeNull();
+    click('Animate energy');
+    expect(toggle?.getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelectorAll('.animate-energy')).toHaveLength(2);
+    expect(read('plant-power')).toBe(0);
+    click('Nuclear plant');
+    tick(2000);
+    click('Animate energy');
+    expect(toggle?.getAttribute('aria-pressed')).toBe('false');
+    expect(host.querySelector('.animate-energy')).toBeNull();
+    tick(2000);
+    expect(read('plant-power')).toBe(20);
+    open('harbor');
+    expect(host.querySelector('.toolbar .animation')).not.toBeNull();
+    open('heating');
+    expect(host.querySelector('.toolbar .animation')).toBeNull();
+    fixture.destroy();
+  });
 
   it('carries the clock through both direct links and discards it at an unrelated facility', () => {
     const { fixture, host, open, tick, click, read, flows, showSite, setEnergyFlow } = setup();
