@@ -5,8 +5,8 @@ P11-C04 and P11-F04 add an optional multi-worker kind installation. The existing
 their in-process sessions. In those deployments, sign in again after a restart.
 
 This installation tolerates individual worker failures within a single Docker
-host. The host, kind control plane, local persistent volumes and loopback port
-remain shared dependencies. Keep it private. Do not expose the port to a network.
+host. The host, kind control plane, gateway, local persistent volumes and
+loopback port remain shared dependencies. Keep it private. Do not expose the port to a network.
 
 ## Install
 
@@ -37,11 +37,24 @@ last command. Use `KOOWAYY_FIXTURE=joint` in a separate cluster for a quick
 shows the generated web and initialization resources without credentials.
 
 The [script](../scripts/ha.sh) creates an isolated kubeconfig and checks the
-cluster's recorded address. The control plane maps loopback to a
+cluster's recorded address. The control plane maps loopback to the gateway's
 [NodePort](https://kind.sigs.k8s.io/docs/user/configuration/#nodeport-with-port-mappings)
-that distributes traffic across ready pods. No pod-specific forward is needed.
+30950. The [HAProxy gateway](../infrastructure/ha/haproxy.cfg) stays on the
+control plane and accepts connections even if all application endpoints go
+offline. Its readiness probe checks the gateway listener. Probe the forwarded
+application readiness URL separately to check the database and session store.
+The gateway routes through the `koowayy` ClusterIP without session affinity.
 The application replicas spread across workers within each rollout revision.
 Two replicas must remain available during voluntary disruptions.
+
+The gateway opens a fresh upstream connection for each request with a 750 ms
+connection deadline and a 10 s server inactivity limit. It never retries a
+request. The three web replicas observe the same gateway source address, so
+the shared login limit applies across all local browser clients. Client-supplied
+forwarding headers do not determine the limit. To upgrade an older direct
+NodePort deployment, run `scripts/ha.sh gateway` with its existing cluster
+name and port. The script starts the gateway before switching the port.
+Allow a brief interruption during that switch.
 
 The operator runs on the control plane so stopping any one worker leaves it
 running. The manifest is verified before use. The operator, instance manager,
@@ -78,8 +91,11 @@ Expect one writable primary and two streaming replicas on distinct workers.
 one synchronous standby acknowledgment, retains primary isolation checks and
 checks the failover quorum before promotion. The application tests the current
 primary and synchronous standby state before accepting requests. If the
-quorum disappears, readiness drops. The stable address can refuse connections
-when no pods are ready. A deadline expiring during commit leaves the outcome
+quorum disappears, application readiness drops. When the application is
+unreachable, the gateway can return 502, 503 or 504 with HTML and no
+`Retry-After` header. The web application returns a 503 problem response when
+it can process the request but lacks quorum. A deadline expiring during commit
+leaves the outcome
 uncertain. Inspect state instead of replaying writes. Never force promotion
 to recover availability. Restore the missing worker or network first, confirm
 there is one primary and wait for replication and application readiness.
