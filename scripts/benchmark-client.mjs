@@ -3,7 +3,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { gunzipSync } from 'node:zlib';
 
-export async function login(origin) {
+export async function login(origin, timeout = 60000) {
   const password = process.env.KOOWAYY_VIEWER_PASSWORD;
   const username = process.env.KOOWAYY_VIEWER_USERNAME ?? 'viewer';
   assert(password, 'Set KOOWAYY_VIEWER_PASSWORD');
@@ -26,7 +26,7 @@ export async function login(origin) {
       headers['X-XSRF-TOKEN'] = token;
       headers['Content-Type'] = 'application/x-www-form-urlencoded';
     }
-    const options = { method: token ? 'POST' : 'GET', headers, signal: AbortSignal.timeout(60000) };
+    const options = { method: token ? 'POST' : 'GET', headers, signal: AbortSignal.timeout(timeout) };
     const start = performance.now();
     const response = await new Promise((resolve, reject) => {
       transport.request(new URL(path.startsWith('/actuator/metrics/') ? path : '/api/v1/' + path, origin), options, resolve)

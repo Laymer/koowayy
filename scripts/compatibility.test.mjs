@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('compatibility.mjs', import.meta.url));
 const migration = 'backend/src/main/resources/db/migration/V1__init.sql';
+const ha = 'backend/src/main/resources/db/ha/V8__session.sql';
 const schema = 'contracts/geometry/bolt-v1.schema.json';
 const spec = 'contracts/openapi/openapi.yaml';
 const original = {
@@ -44,6 +45,7 @@ function fixture(t) {
   }
   git('init', '-q');
   write(migration, 'SELECT 1;');
+  write(ha, 'SELECT 8;');
   write(schema, '{}');
   commit(original);
   const base = git('rev-parse', 'HEAD');
@@ -74,6 +76,7 @@ test('reject missing or invalid baselines', t => {
 
 for (const [name, change, error] of [
   ['edit SQL', ({ write }) => write(migration, 'SELECT 2;'), /V1__init/],
+  ['edit HA SQL', ({ write }) => write(ha, 'SELECT 9;'), /V8__session/],
   ['move SQL', ({ cwd }) => renameSync(join(cwd, migration), join(cwd, 'moved.sql')), /V1__init/],
   ['delete schema', ({ cwd }) => rmSync(join(cwd, schema)), /bolt-v1/],
   ['remove security', (_, api) => delete api.security, /OpenAPI settings/],

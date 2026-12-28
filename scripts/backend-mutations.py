@@ -30,6 +30,21 @@ class Mutation:
 STARTUP = "KoowayyApplicationTest#startsAndMigratesPostgres19"
 MUTATIONS = (
     Mutation(
+        "delivery/CompressedAnswers.java",
+        "new LinkedHashMap<>(16, 0.75f, true)",
+        "new LinkedHashMap<>(16, 0.75f, false)",
+        "delivery.CompressedAnswersTest#forgetsTheAnswerThatWasUnusedForTheLongestTime",
+        "delivery.CompressedAnswersTest.forgetsTheAnswerThatWasUnusedForTheLongestTime",
+    ),
+    Mutation(
+        "scene/SceneQueries.java",
+        'row.getObject("updated_at", OffsetDateTime.class)',
+        'OffsetDateTime.MIN',
+        STARTUP,
+        "PublicationChecks.verify(",
+        "Other",
+    ),
+    Mutation(
         "authorization/LoginThrottle.java",
         "attempts.failures.size() + attempts.inFlight >= LIMIT",
         "attempts.failures.size() >= LIMIT",

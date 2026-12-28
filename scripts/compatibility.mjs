@@ -11,7 +11,7 @@ process.chdir(git('rev-parse', '--show-toplevel'));
 
 // A rename must appear as a deletion plus an addition, even when Git detects a move.
 const modified = git('diff', '--no-renames', '--name-only', '--diff-filter=a', base, 'HEAD', '--',
-  'backend/src/main/resources/db/migration/', 'contracts/geometry/*.schema.json');
+  'backend/src/main/resources/db/migration/', 'backend/src/main/resources/db/ha/', 'contracts/geometry/*.schema.json');
 if (modified) throw new Error('Add a new migration or generator version. Published files changed:\n' + modified);
 
 function api(commit) {
