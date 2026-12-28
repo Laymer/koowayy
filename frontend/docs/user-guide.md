@@ -75,6 +75,7 @@ and follow the illuminated routes from the river intake across the two banks.
 
 - Open **City demand**. Select **Sectors** for the nine load groups, or **Districts** to
   visit a particular neighbourhood. **What uses electricity?** lists the equipment behind the loads.
+  Press Escape to close the panel. It also closes when you tab to a control behind it.
 - Select **Crown Square** and expand block 5 to find Crown Exchange. Use **Focus** or the
   mouse wheel to see window bands and roof fittings. Expand a district substation to inspect
   a mounting plate, washer or individual bolt.
