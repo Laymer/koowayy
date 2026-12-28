@@ -51,6 +51,35 @@ describe('transforms', () => {
     }
   });
 
+  it('matches independent planar rotations for nested non-orthogonal placements', () => {
+    // Reference applies each rotation to the point directly, without matrices or quaternions.
+    function rotate(a: number, b: number, degrees: number): [number, number] {
+      const t = (degrees / 180) * Math.PI;
+      return [a * Math.cos(t) - b * Math.sin(t), a * Math.sin(t) + b * Math.cos(t)];
+    }
+
+    for (let i = 0; i < 64; i++) {
+      const chain = [
+        placement('motor', 'deck', at(0.5, 0, -2.75), at(0, i * 7.9 - 90, 43.1)),
+        placement('deck', 'site', at(i, 1, 0), at(-32.8, 75.6, 365.3)),
+        placement('site', null, at(7.5, -12, 8), at(i * 5.3, 0.01, -127)),
+      ];
+      const matrix = assemblyWorldMatrices(chain).get('motor');
+      for (const point of [new Vector3(), new Vector3(1, -3, 2), new Vector3(-2, 0.25, 4)]) {
+        let { x, y, z } = point;
+        for (const { rotation, position } of chain) {
+          [x, y] = rotate(x, y, rotation.z);
+          [z, x] = rotate(z, x, rotation.y);
+          [y, z] = rotate(y, z, rotation.x);
+          x += position.x;
+          y += position.y;
+          z += position.z;
+        }
+        expectPoint(matrix, point, [x, y, z]);
+      }
+    }
+  });
+
   it('supports deep nesting', () => {
     const depth = 20_000;
     const chain = Array.from({ length: depth }, (_, i) =>

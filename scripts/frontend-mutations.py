@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise cancellation and renderer cleanup in isolated Angular test builds.
+"""Exercise recovery, calculations and renderer cleanup in isolated Angular test builds.
 
 Run after npm ci in frontend. Keep each unique source and assertion anchor
 in sync with its test. A compilation failure cannot kill a mutant.
@@ -14,26 +14,27 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-RENDERING = Path("src/app/rendering")
+APP = Path("src/app")
 
 
 @dataclass(frozen=True)
 class Mutation:
     source: str
-    remove: str
+    anchor: str
     suite: str
     test: str
     assertion: str
     message: str
+    replacement: str = ""
 
     @property
     def spec(self):
-        return RENDERING / self.source.replace(".ts", ".spec.ts")
+        return APP / self.source.replace(".ts", ".spec.ts")
 
 
 MUTATIONS = (
     Mutation(
-        "streaming/scene-streamer.ts",
+        "rendering/streaming/scene-streamer.ts",
         "group.request?.abort();",
         "SceneStreamer",
         "cancels requests that the camera no longer needs",
@@ -41,12 +42,29 @@ MUTATIONS = (
         "expected false to be true",
     ),
     Mutation(
-        "engine/viewer-engine.ts",
+        "rendering/engine/viewer-engine.ts",
         "this.renderer.dispose();",
         "ViewerEngine",
         "releases everything once when destroyed",
         "expect(renderer.dispose).toHaveBeenCalledOnce();",
         "to be called once, but got 0 times",
+    ),
+    Mutation(
+        "features/explorer/energy-balance.ts",
+        "return Math.min(available, low / 1000);",
+        "energy balance",
+        "uses the smallest whole MW even at an exact dispatch boundary",
+        "expect(reserveTarget(20, 4.8, 5, 11.503875)).toBe(1);",
+        "expected 1.001 to be 1",
+        "return Math.min(available, (low + 1) / 1000);",
+    ),
+    Mutation(
+        "core/http/read-recovery.ts",
+        "if (request.method !== 'GET' || request.url === API_BASE + '/auth/csrf') return response;",
+        "read recovery",
+        "never retries authentication writes or the token request",
+        "expect(failed).toHaveBeenCalledTimes(3);",
+        "to be called 3 times, but got 0 times",
     ),
 )
 
@@ -122,9 +140,9 @@ def run_tests(mutations, control):
         ]
         if not control:
             mutation, = mutations
-            path = frontend / RENDERING / mutation.source
-            lines, index = unique_line(path, mutation.remove)
-            del lines[index]
+            path = frontend / APP / mutation.source
+            lines, index = unique_line(path, mutation.anchor)
+            lines[index] = lines[index].replace(mutation.anchor, mutation.replacement)
             path.write_text("".join(lines))
             args.append(f"--filter={re.escape(mutation.test)}$")
         result = subprocess.run(args, cwd=frontend, stdout=subprocess.DEVNULL)

@@ -4,7 +4,7 @@ import { SceneChunk, SceneManifest } from '../../core/contracts/api';
 export interface SceneSource {
   manifest(signal: AbortSignal): Promise<SceneManifest>;
   /** Downloads a model file from the address in a catalogue definition. */
-  model(url: string): Promise<ArrayBuffer>;
+  model(url: string, signal: AbortSignal): Promise<ArrayBuffer>;
   chunk(chunkId: string, revision: number, signal: AbortSignal): Promise<SceneChunk>;
 }
 

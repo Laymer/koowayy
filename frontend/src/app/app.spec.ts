@@ -198,16 +198,21 @@ describe('App', () => {
   });
 
   it('offers a retry when the session cannot be checked', async () => {
-    await open('/catalogue');
-    await answer('/auth/me', null, { status: 503, statusText: 'Unavailable' });
-    // The login page asks again, because the answer is still unknown.
-    await answer('/auth/me', null, { status: 503, statusText: 'Unavailable' });
+    await open('/catalogue?q=m16');
+    http.expectOne('/api/v1/auth/me').flush(null, {
+      status: 503,
+      statusText: 'Unavailable',
+      headers: { 'Retry-After': '60' },
+    });
+    await settle();
+    // A redirect to the sign-in notice must not bypass backoff or start another retry sequence.
+    http.expectNone('/api/v1/auth/me');
     expect(text('.notice')).toContain('cannot be reached');
 
     element().querySelector<HTMLAnchorElement>('.notice a')?.click();
     await settle();
     await answer('/auth/me', viewer);
-    expect(router.url).toBe('/catalogue');
+    expect(router.url).toBe('/catalogue?q=m16');
   });
 
   it('keeps signed-in users away from the login page', async () => {
@@ -234,7 +239,7 @@ describe('App', () => {
     await settle();
     await answer('/auth/csrf', null, { status: 500, statusText: 'Error' });
     expect(router.url).toBe('/plants');
-    expect(text('kw-error-banner')).toContain('You are still signed in.');
+    expect(text('kw-error-banner')).toContain('Sign-out could not be confirmed.');
   });
 
   it('returns to the login page once when the session expires', async () => {
@@ -245,11 +250,12 @@ describe('App', () => {
     const onError = { error: (error: unknown) => failures.push(error) };
     api.get('/plants').subscribe(onError);
     api.get('/plants/{id}', { path: { id: '1' } }).subscribe(onError);
+    const pending = http.expectOne('/api/v1/plants/1');
     http.expectOne('/api/v1/plants').flush(null, unauthorized);
-    http.expectOne('/api/v1/plants/1').flush(null, unauthorized);
     await settle();
 
-    expect(failures).toHaveLength(2);
+    expect(pending.cancelled).toBe(true);
+    expect(failures).toHaveLength(1);
     expect(router.url).toBe('/login?reason=expired&returnUrl=%2Fcatalogue');
     expect(text('.notice')).toContain('Your session has expired.');
   });

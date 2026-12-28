@@ -87,7 +87,8 @@ export class FacilityViewers {
   /** Takes back a view whose page was closed. */
   hide(plantId: string, viewer: SceneViewer): void {
     this.showing = false;
-    if (viewer.phase === 'failed' || !this.session.user()) {
+    // Incomplete loads must not keep retrying while the view is off screen.
+    if (viewer.phase !== 'ready' || !this.session.user()) {
       viewer.destroy();
       return;
     }

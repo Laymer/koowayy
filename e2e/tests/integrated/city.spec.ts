@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import {
   openCard,
@@ -275,4 +276,37 @@ test('signing out of a live city clears its viewer, energy and supply settings',
   } finally {
     await guest.close();
   }
+});
+
+test('the deployed energy controls support keyboard navigation and readable demand values', async ({
+  page,
+}) => {
+  const city = await openDeployment(page, 'city');
+  await page.goto(city.path);
+  await expect(settled(page)).toBeVisible(sceneWait);
+  const open = network(page).getByRole('button', { name: 'City demand', exact: true });
+  await open.press('Enter');
+  const panel = page.getByRole('region', { name: 'Harbor City demand' });
+  await expect(panel.getByRole('button', { name: 'Close city demand' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(panel.getByRole('button', { name: 'Use base only' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  const hour = panel.getByRole('slider', { name: 'Time of day' });
+  await expect(hour).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(hour).toHaveAttribute('aria-valuetext', '0:00');
+  const response = panel.getByRole('switch', { name: 'Demand response' });
+  await response.press('Space');
+  await expect(response).toBeChecked();
+  const { violations } = await new AxeBuilder({ page })
+    .include('kw-energy-network')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  // Diagnostics include rule and element selectors only, never raw authenticated HTML.
+  expect(violations.map(({ id, nodes }) => ({ id, targets: nodes.map((n) => n.target) }))).toEqual(
+    [],
+  );
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(open).toBeFocused();
 });

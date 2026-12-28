@@ -13,7 +13,7 @@ import { BoxMesh } from './scene/box-mesh';
 import { CombinedMesh, SurfaceMesh } from './scene/combined-mesh';
 import { SceneHit, SceneView } from './scene/scene-view';
 import { SceneStatus, SceneViewer } from './scene-viewer';
-import { StaleSceneError } from './streaming/scene-source';
+import { SceneSource, StaleSceneError } from './streaming/scene-source';
 import { SceneStreamer } from './streaming/scene-streamer';
 import {
   BOLT_IDS,
@@ -75,7 +75,13 @@ const marks = (viewer: SceneViewer) =>
     children.filter((child) => !(child instanceof CombinedMesh || child instanceof BoxMesh)),
   );
 
-function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => SceneChunk }> = {}) {
+function setup(
+  source: Partial<{
+    manifest: () => SceneManifest;
+    chunk: () => SceneChunk;
+    model: SceneSource['model'];
+  }> = {},
+) {
   let frame: FrameRequestCallback | null = null;
   vi.stubGlobal('ResizeObserver', FakeResizeObserver);
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
@@ -98,7 +104,7 @@ function setup(source: Partial<{ manifest: () => SceneManifest; chunk: () => Sce
     {
       source: {
         manifest: () => Promise.resolve().then(manifest),
-        model: () => Promise.reject(new Error('This scene has no models')),
+        model: source.model ?? (() => Promise.reject(new Error('This scene has no models'))),
         chunk: () => Promise.resolve().then(chunk),
       },
       backgroundColor: '#1b2024',
@@ -635,6 +641,35 @@ describe('SceneViewer', () => {
     expect(report).toHaveBeenCalledTimes(1);
     report.mockRestore();
     viewer.destroy();
+  });
+
+  it('cancels model downloads when a partially loaded viewer closes', async () => {
+    const chunk = structuredClone(jointChunk(PLANT));
+    const washer = Object.values(chunk.definitions).find((d) => d.code === 'WA-M16');
+    if (!washer) throw new Error('Missing fixture washer');
+    washer.geometry = { type: 'MODEL_FILE', url: '/api/v1/models/washer' };
+    const downloads: AbortSignal[] = [];
+    const { viewer } = setup({
+      chunk: () => chunk,
+      model: (_url, signal) =>
+        new Promise<ArrayBuffer>((_resolve, reject) => {
+          downloads.push(signal);
+          signal.addEventListener('abort', () => {
+            reject(new Error('Aborted'));
+          });
+        }),
+    });
+    const pending = viewer.load();
+    await vi.waitFor(() => {
+      expect(downloads.length).toBeGreaterThan(0);
+    });
+    expect(downloads.every((signal) => !signal.aborted)).toBe(true);
+    viewer.destroy();
+    expect(downloads.every((signal) => signal.aborted)).toBe(true);
+    await pending;
+    await vi.waitFor(() => {
+      expect(viewer.resourceCounts).toEqual({ geometries: 0, materials: 0 });
+    });
   });
 
   it('releases every resource when destroyed, also while loading', async () => {
