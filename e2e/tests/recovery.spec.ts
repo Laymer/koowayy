@@ -36,6 +36,7 @@ test('signing out during backoff discards the viewer and outstanding reads', asy
   await expect(canvas(page)).toBeVisible();
   await expect.poll(() => api.requests).toContain(endpoint);
   const released = await watchRelease(page);
+  await page.route('**/*.js*', (route) => route.abort());
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/login$/);
   await expect.poll(released).toBe(true);
@@ -44,9 +45,12 @@ test('signing out during backoff discards the viewer and outstanding reads', asy
   expect(api.requests.filter((name) => name === endpoint)).toHaveLength(1);
   const retry = page.getByRole('button', { name: 'Retry sign-out' });
   await expect(retry).toBeVisible();
+  await page.unroute('**/*.js*');
+  api.requests.length = 0;
   await page.reload();
   await expect(retry).toBeVisible();
-  expect(api.requests.filter((name) => name === 'GET /auth/me')).toHaveLength(1);
+  // The document preloads /auth/me regardless of route, but no protected scene may reopen.
+  expect(api.requests.filter((name) => name !== 'GET /auth/me')).toEqual([]);
   expect(writes).toBe(1);
   await retry.click();
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();

@@ -69,7 +69,7 @@ incorrect reserve dispatch, unsafe request replay, missing chunk cancellation an
 | Folder in `src/app` | Contents                                                                                                   |
 | ------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `core/`             | Application-wide services: errors, configuration, authentication, HTTP and contracts, plus the page layout |
-| `features/`         | One lazy-loaded folder per screen                                                                          |
+| `features/`         | One folder per screen. The initial bundle includes the sign-in form and logout notice                      |
 | `rendering/`        | 3D engine, independent of Angular and feature pages                                                        |
 | `shared/`           | Presentation reused between features                                                                       |
 
