@@ -69,15 +69,16 @@ exact part count before measuring. The optional report file is overwritten if it
 | `BENCH_REPEATS`       | 10      | 1–100   | Cycles in each run                  |
 | `BENCH_ORBIT_SECONDS` | 15      | 1–60    | Length of the orbit in each cycle   |
 
-For the [industrial qualification](../QA_TEST_PLAN.md), use `stress` and
-`stress-million` in sequence. Set `BENCH_PEERS=19` and a matching
-`KOOWAYY_VIEWER_PASSWORD` for the concurrent series. Each client cycles through
+For the [industrial qualification](../QA_TEST_PLAN.md), use exactly the three
+defaults above. Run `stress` and `stress-million` in sequence, each first with
+`BENCH_PEERS=0` and then with `BENCH_PEERS=19`. Set `KOOWAYY_VIEWER_PASSWORD`
+to the same disposable password as `E2E_PASSWORD`. Each simulated client cycles through
 eleven authenticated API reads. The browser alternates distant roots and samples
 resource counts on the selected fastener and after returning to the overview.
 Temporary `.partial` results are for diagnosis only.
 
-Smaller values are for trying it out. Only the defaults or more satisfy the plan. They take more than
-15 minutes, during which the window must stay visible and the computer otherwise idle.
+Allow more than 15 minutes per series. Keep the browser window visible and the
+computer otherwise idle. Other run counts, cycle counts and durations are for diagnostics.
 
 Each cycle orbits the facility, zooms into an assembly, hovers ten times over one bolt and returns to
 the overview.
@@ -99,8 +100,9 @@ the overview.
   - the antialiased drawing buffer and the images shown on screen
   - the reflections, with six cube faces at every mip level and 8 bytes per pixel
   - the shadow map, with 4 bytes of colour and 4 bytes of depth per pixel, so 32 MiB at 2048 × 2048
-- **Memory of each cycle** is read after the return to the overview. It shows whether something is
-  not released. The console prints the first run, and the report has all runs under `cycles`.
+- **Memory of each cycle** is recorded at the selected fastener under `selected` and
+  again at the overview in the cycle's own fields. The console prints the first run,
+  and the report includes all runs under `results`, each with its own `cycles`.
   - `parts` and `chunks` count what the viewer keeps in memory, including what is out of view. They
     can grow while the cycles visit new assemblies, because the viewer keeps up to 25,000 parts. Other
     memory that keeps growing while they stay the same suggests a leak.

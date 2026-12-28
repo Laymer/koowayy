@@ -33,4 +33,10 @@ const files = Object.fromEntries(tracked.map(path => {
   assert(ids?.every(id => inventory.some(row => row.id === id)), 'Unmapped surface ' + path);
   return [path, ids];
 }));
+// An evidence file can support several cases in addition to its module's responsibilities.
+for (const { id, source } of inventory) {
+  const matches = tracked.filter(path => path === source || path.startsWith(source + '/'));
+  assert(matches.length > 0, id + ' has no tracked evidence at ' + source);
+  for (const path of matches) files[path] = [...new Set([...files[path], id])].sort();
+}
 console.log(JSON.stringify({ inventory, files }, null, 2));
