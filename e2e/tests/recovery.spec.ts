@@ -27,6 +27,10 @@ test('signing out during backoff discards the viewer and outstanding reads', asy
   const path = '/plants/' + api.catalogue.plant.id;
   const endpoint = 'GET ' + path + '/scene';
   api.on(endpoint, (route) => route.fulfill({ status: 503, headers: { 'Retry-After': '5' } }));
+  let writes = 0;
+  api.on('POST /auth/logout', (route) =>
+    ++writes === 1 ? route.abort('connectionreset') : route.fulfill({ status: 204 }),
+  );
   await page.clock.install();
   await page.goto(path);
   await expect(canvas(page)).toBeVisible();
@@ -38,7 +42,15 @@ test('signing out during backoff discards the viewer and outstanding reads', asy
   await page.clock.fastForward(60_000);
   await expect(canvas(page)).toHaveCount(0);
   expect(api.requests.filter((name) => name === endpoint)).toHaveLength(1);
-  expect(api.requests.filter((name) => name === 'POST /auth/logout')).toHaveLength(1);
+  const retry = page.getByRole('button', { name: 'Retry sign-out' });
+  await expect(retry).toBeVisible();
+  await page.reload();
+  await expect(retry).toBeVisible();
+  expect(api.requests.filter((name) => name === 'GET /auth/me')).toHaveLength(1);
+  expect(writes).toBe(1);
+  await retry.click();
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  expect(writes).toBe(2);
 });
 
 test('expiry during reconnect stops retries and preserves the catalogue link', async ({ page }) => {

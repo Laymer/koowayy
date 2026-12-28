@@ -211,6 +211,7 @@ test('recover the graphics context and release the Mátra scene on logout', asyn
     const released = await watchRelease(guest);
     await guest.getByRole('button', { name: 'Sign out' }).click();
     await expect(guest).toHaveURL(/\/login$/);
+    await expect(guest.getByRole('button', { name: 'Sign in' })).toBeVisible();
     await expect(canvas(guest)).toHaveCount(0);
     await expect.poll(released).toBe(true);
     expect((await guest.request.get(`${nuclear.api}/scene`)).status()).toBe(401);
