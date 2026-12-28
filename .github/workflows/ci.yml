@@ -66,6 +66,7 @@ jobs:
         run: |
           npm ci --prefix e2e
           (cd e2e && npx playwright install --with-deps chromium)
+          scripts/ha.sh verify-rollback
           node scripts/qa/failover.mjs smoke
       - if: always()
         run: kind delete cluster --name "$KOOWAYY_CLUSTER"
@@ -117,6 +118,8 @@ jobs:
       - run: npm test
       - run: node --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-branches=90 ../scripts/*.test.mjs
       - run: node ../scripts/compatibility.mjs "$BASE_SHA"
+      - run: node ../scripts/qa/inventory.mjs > "$RUNNER_TEMP/qa.json"
+      - run: node --test ../scripts/qa/*.test.mjs
 
   frontend:
     runs-on: ubuntu-24.04

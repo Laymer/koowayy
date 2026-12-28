@@ -18,7 +18,8 @@ assert.match(port, /^[1-9]\d{3,4}$/);
 assert.equal(process.env.QA_DISPOSABLE, cluster, 'Identify the disposable cluster explicitly');
 const url = new URL('http://127.0.0.1:' + port);
 const smoke = process.argv[2] === 'smoke';
-assert(smoke || process.argv[2] === 'full');
+const drillOnly = ['worker', 'quorum'].includes(process.argv[2]);
+assert(smoke || drillOnly || process.argv[2] === 'full');
 const dir = await mkdtemp(join(tmpdir(), 'koowayy-qa-'));
 const config = join(dir, 'config');
 const run = async (command, args, timeout = 12000) =>
@@ -127,6 +128,7 @@ async function drill(fault, round) {
   const paused = [];
   let stopped = false;
   let errors = 0;
+  let promotionMs;
   let passes = 0;
   let recoveredAt = 0;
   const start = performance.now();
@@ -175,9 +177,10 @@ async function drill(fault, round) {
         const slices = await get('endpointslices', '-l', 'kubernetes.io/service-name=koowayy');
         promoted = slices.items.length > 0 && !slices.items.some(slice =>
           slice.endpoints.some(e => e.targetRef?.name === target && e.conditions.ready));
-      } else if (!promoted && !failed) {
+      } else if (!promoted) {
         const state = await database();
         promoted = !!state.status.currentPrimary && state.status.currentPrimary !== primary;
+        if (promoted) promotionMs = performance.now() - start;
       }
       if (!failed && promoted) {
         if (passes++ === 0) recoveredAt = performance.now() - resume;
@@ -185,7 +188,7 @@ async function drill(fault, round) {
       } else passes = 0;
       await sleep(150);
     }
-    console.log(JSON.stringify({ fault, round, errors, passes, recoveredAt, limit }));
+    console.log(JSON.stringify({ fault, round, errors, passes, promotionMs, recoveredAt, limit }));
     assert(passes >= 3 && recoveredAt <= limit, fault + ' exceeded recovery budget');
   } finally {
     controller.abort();
@@ -217,8 +220,8 @@ try {
   const { data } = await sessions[0].request('plants');
   verifyFixture(data, process.env.KOOWAYY_FIXTURE);
   viewer = await openViewer(url, data.find(p => p.code === 'MNP-001') ?? data[0]);
-  for (let round = 0; round < (smoke ? 1 : 3); round++) {
-    for (const fault of (smoke ? ['app', 'primary'] : ['app', 'primary', 'worker', 'quorum'])) {
+  for (let round = 0; round < (smoke || drillOnly ? 1 : 3); round++) {
+    for (const fault of (drillOnly ? [process.argv[2]] : smoke ? ['app', 'primary'] : ['app', 'primary', 'worker', 'quorum'])) {
       await drill(fault, round);
     }
   }

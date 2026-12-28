@@ -151,6 +151,10 @@ PostgreSQL digest.
   geometry generation, progressive loading and security.
 - [Development and operations](docs/operations.md) covers host builds, version
   pins, Compose troubleshooting and a restore into a fresh project.
+- [Industrial QA](QA_TEST_PLAN.md) defines acceptance criteria, risk coverage,
+  reproducible drills, real-hardware measurements and merge gates.
+- [Optional high availability](docs/ha.md) deploys three application replicas
+  with PostgreSQL quorum and shared sessions in a separate kind cluster.
 - [Benchmarking](docs/scene-benchmark.md) runs authenticated traversals of
   the station and isolated 100,000-part and million-part fixtures. See the
   [million-part results](docs/evidence/p11-million/README.md) for API limits.
