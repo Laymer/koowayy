@@ -32,6 +32,7 @@ export class LoginPage {
   protected readonly notice = computed(() =>
     this.failure() === null ? (REASONS[this.reason() ?? ''] ?? null) : null,
   );
+  /** Parsed, because routerLink would encode the query of a string as part of the path. */
   protected readonly target = computed(() => this.router.parseUrl(returnTarget(this.returnUrl())));
 
   protected readonly session = inject(AuthSession);
