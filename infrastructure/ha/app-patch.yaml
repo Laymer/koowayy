@@ -10,6 +10,8 @@ spec:
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
+          nodeTaintsPolicy: Honor
+          matchLabelKeys: [pod-template-hash]
           whenUnsatisfiable: DoNotSchedule
           labelSelector:
             matchLabels:
@@ -40,6 +42,12 @@ spec:
           env:
             - name: SPRING_PROFILES_ACTIVE
               value: ha
+            - name: SPRING_CONFIG_IMPORT
+              value: configtree:/credentials/,configtree:/sessions/
+          volumeMounts:
+            - name: session-password
+              mountPath: /sessions
+              readOnly: true
           readinessProbe:
             periodSeconds: 1
             timeoutSeconds: 2
@@ -56,12 +64,14 @@ spec:
                     - key: password
                       path: spring.datasource.password
               - secret:
-                  name: session-runtime
-                  items:
-                    - key: password
-                      path: koowayy.session.password
-              - secret:
                   name: koowayy-ca
                   items:
                     - key: ca.crt
                       path: ca.crt
+        - name: session-password
+          secret:
+            secretName: session-runtime
+            defaultMode: 0440
+            items:
+              - key: password
+                path: koowayy.session.password
