@@ -31,6 +31,7 @@ ajv.addKeyword('discriminator');
 const validators = new Map();
 const cookies = new Map();
 const covered = new Set();
+const protectedReads = new Map();
 
 function validate(name, schema, value) {
   // Keep the OpenAPI document's local pointer structure for nested schemas.
@@ -71,7 +72,12 @@ async function call(name, { params = {}, query = {}, form, status = 200 } = {}) 
   const spec = operation.responses[status] ?? (status >= 400 && operation.responses.default);
   assert(spec, name + ' has no documented response for ' + status);
   const contract = spec.$ref ? api.components.responses[spec.$ref.split('/').at(-1)] : spec;
-  if (response.ok) covered.add(name);
+  if (response.ok) {
+    covered.add(name);
+    if (operation.method === 'GET' && name !== 'csrf' && !protectedReads.has(name)) {
+      protectedReads.set(name, { params, query });
+    }
+  }
   if (!contract.content) {
     assert.equal((await response.arrayBuffer()).byteLength, 0, name + ' unexpected response body');
     return;
@@ -220,6 +226,15 @@ try {
   await call('categories');
   await call('materials');
   await call('definitions');
+  for (const query of [{ size: 0 }, { size: 101 }, { page: -1 }, { q: 'a'.repeat(201) }]) {
+    await call('definitions', { query, status: 400 });
+  }
+  for (const size of [1, 100]) {
+    const page = await call('definitions', { query: { size } });
+    assert.equal(page.size, size);
+    assert.equal(page.items.length, Math.min(size, page.totalElements));
+  }
+  await call('plant', { params: { id: '00000000-0000-0000-0000-000000000000' }, status: 404 });
   for (const plant of plants) chunks += await facility(plant, plants);
 } catch (error) {
   failure = error;
@@ -233,7 +248,13 @@ try {
 if (failure) throw failure;
 // Replay the authenticated cookie to verify server-side invalidation.
 cookies.set('JSESSIONID', session);
-await call('currentUser', { status: 401 });
-for (const { id } of plants) await call('scene', { params: { id }, status: 401 });
+// Use a known valid path and query for every protected GET after logout.
+for (const [name, input] of protectedReads) {
+  cookies.clear();
+  cookies.set('JSESSIONID', session);
+  const error = await call(name, { ...input, status: 401 });
+  assert.equal(error.code, 'AUTHENTICATION_REQUIRED');
+}
+assert.equal(protectedReads.size, operations.size - 3);
 assert.deepEqual(covered, new Set(operations.keys()), 'Unexercised OpenAPI operations');
-console.log(`Validated ${covered.size} live operations, ${chunks} chunks, GLB delivery and 401/409 errors.`);
+console.log(`Validated ${covered.size} live operations, ${chunks} chunks, GLB delivery and 400/401/404/409 errors.`);

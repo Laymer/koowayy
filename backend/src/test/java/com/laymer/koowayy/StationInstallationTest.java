@@ -42,6 +42,36 @@ class StationInstallationTest {
 
   @Test
   @DisabledIfEnvironmentVariable(named = "KOOWAYY_TEST_URL", matches = ".*")
+  void readersKeepTheOldPublicationUntilAllThreeScenesCommit() {
+    try (var db = new PostgreSQLContainer(KoowayyApplicationTest.POSTGRES)) {
+      db.start();
+      var joint = install(db, "joint");
+      var writer = new DriverManagerDataSource(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+      var reader = new DriverManagerDataSource(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+      var options = new java.util.Properties();
+      options.setProperty("socketTimeout", "10");
+      reader.setConnectionProperties(options);
+      var jdbc = JdbcClient.create(writer);
+      var other = JdbcClient.create(reader);
+      var transaction = new TransactionTemplate(new JdbcTransactionManager(writer));
+      transaction.executeWithoutResult(tx -> {
+        jdbc.sql("LOCK TABLE plant IN SHARE ROW EXCLUSIVE MODE").update();
+        StationWriter.installNetwork(jdbc);
+        assertThat(jdbc.sql("SELECT count(*) FROM scene_manifest").query(Integer.class).single())
+            .isEqualTo(3);
+        // A separate connection must still read the complete previous revision.
+        assertThat(inventories(other)).isEqualTo(joint);
+        tx.setRollbackOnly();
+      });
+      assertThat(inventories(other)).isEqualTo(joint);
+      var retry = install(db, "demo");
+      assertThat(retry).containsOnlyKeys("KDH-001", "MNP-001", "HBC-001");
+      assertThat(inventories(other)).isEqualTo(retry);
+    }
+  }
+
+  @Test
+  @DisabledIfEnvironmentVariable(named = "KOOWAYY_TEST_URL", matches = ".*")
   void publishesBothPlantsUnderOneLockAndRejectsIncompatibleFixtureChanges() {
     try (var db = new PostgreSQLContainer(KoowayyApplicationTest.POSTGRES)) {
       db.start();

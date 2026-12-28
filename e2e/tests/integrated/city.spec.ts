@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   openCard,
   openDeployment,
@@ -263,6 +264,7 @@ test('signing out of a live city clears its viewer, energy and supply settings',
     const released = await watchRelease(guest);
     await guest.getByRole('button', { name: 'Sign out' }).click();
     await expect(guest).toHaveURL(/\/login$/);
+    await expect(guest.getByRole('button', { name: 'Sign in' })).toBeVisible();
     await expect.poll(released).toBe(true);
     await expect(canvas(guest)).toHaveCount(0);
     expect((await guest.request.get(`${city.api}/scene`)).status()).toBe(401);
@@ -275,4 +277,72 @@ test('signing out of a live city clears its viewer, energy and supply settings',
   } finally {
     await guest.close();
   }
+});
+
+test('the deployed energy controls support keyboard navigation and readable demand values', async ({
+  page,
+}) => {
+  // CSS viewport of a 1920 × 1080 Chromium desktop at 200% zoom.
+  await page.setViewportSize({ width: 960, height: 496 });
+  const city = await openDeployment(page, 'city');
+  await page.goto(city.path);
+  await expect(settled(page)).toBeVisible(sceneWait);
+  const open = network(page).getByRole('button', { name: 'City demand', exact: true });
+  await open.press('Enter');
+  const panel = page.getByRole('region', { name: 'Harbor City demand' });
+  await expect(panel.getByRole('button', { name: 'Close city demand' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(panel.getByRole('button', { name: 'Use base only' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  const hour = panel.getByRole('slider', { name: 'Time of day' });
+  await expect(hour).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(hour).toHaveAttribute('aria-valuetext', '0:00');
+  const response = panel.getByRole('switch', { name: 'Demand response' });
+  await response.press('Space');
+  await expect(response).toBeChecked();
+  const { violations } = await new AxeBuilder({ page })
+    .include('kw-energy-network')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  // Diagnostics include rule and element selectors only, never raw authenticated HTML.
+  expect(violations.map(({ id, nodes }) => ({ id, targets: nodes.map((n) => n.target) }))).toEqual(
+    [],
+  );
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(open).toBeFocused();
+
+  const exposed = async (control: Locator) => {
+    await expect(control).toBeFocused();
+    expect(
+      await control.evaluate((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        const top = document.elementFromPoint(x + width / 2, y + height / 2);
+        return element.matches(':focus-visible') && element.contains(top);
+      }),
+    ).toBe(true);
+  };
+  const backFromDemand = async () => {
+    await open.press('Enter');
+    await expect(panel.getByRole('button', { name: 'Close city demand' })).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(panel).toBeHidden();
+    await exposed(open);
+  };
+  await backFromDemand();
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Tab');
+  await exposed(network(page).getByRole('slider', { name: 'Workload' }));
+
+  await network(page).getByRole('button', { name: 'Hide network meters' }).press('Enter');
+  await backFromDemand();
+  await page.keyboard.press('Shift+Tab');
+  await exposed(network(page).getByRole('button', { name: 'Show network meters' }));
+  await page.keyboard.press('Shift+Tab');
+  await exposed(network(page).getByRole('link', { name: 'Open Mátra' }));
+
+  await open.click();
+  await expect(panel).toBeVisible();
+  await open.click();
+  await expect(panel).toBeHidden();
 });

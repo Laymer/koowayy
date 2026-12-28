@@ -28,7 +28,7 @@ class QualityTest(unittest.TestCase):
                                .split("python3 - <<'PY'\n")[1].split('\n          PY')[0])
         jobs = {name: {'result': 'success', 'outputs': {}}
                 for name in ('backend', 'frontend', 'contracts', 'integration',
-                             'assets', 'security', 'kind')}
+                             'assets', 'security', 'kind', 'ha')}
         jobs['assets']['outputs']['assets'] = 'success'
         jobs['kind']['outputs']['installation'] = 'success'
         jobs['security']['outputs'] = dict.fromkeys(('dependencies', 'secrets', 'image'), 'success')

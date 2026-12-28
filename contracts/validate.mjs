@@ -95,6 +95,7 @@ const versions = Array.from(read('geometry/README.md').matchAll(/^\| ([a-z0-9-]+
 assert.ok(versions.length > 0 && versions.length === new Set(versions).size, 'Missing or duplicate geometry versions');
 checkCoverage(versions.map(key => key + '.schema.json'), geometryFiles, 'Geometry');
 const generators = new Map();
+let invalidVectors = 0;
 for (const key of versions) {
   const schema = JSON.parse(read(`geometry/${key}.schema.json`));
   checkReferences(schema);
@@ -105,6 +106,22 @@ for (const key of versions) {
   assert.ok(schema.examples?.length, `Missing ${key} example`);
   for (const parameters of schema.examples) {
     assert.ok(validate(parameters), `${key}: ${ajv.errorsText(validate.errors)}`);
+  }
+  // Test each required property independently against the known-good control.
+  const source = schema.examples[0];
+  const reject = (vector, field) => {
+    assert.equal(validate(vector), false, key + ' accepted invalid ' + field);
+    invalidVectors++;
+  };
+  reject({ ...source, extraParameter: 1 }, 'unknown field');
+  for (const [field, rule] of Object.entries(schema.properties)) {
+    const { [field]: removed, ...missing } = source;
+    reject(missing, field);
+    for (const bad of [null, {}, []]) reject({ ...source, [field]: bad }, field);
+    if ('exclusiveMinimum' in rule) reject({ ...source, [field]: rule.exclusiveMinimum }, field);
+    if ('minimum' in rule) reject({ ...source, [field]: rule.minimum - 1 }, field);
+    if ('maximum' in rule) reject({ ...source, [field]: rule.maximum + 1 }, field);
+    if (rule.type === 'integer') reject({ ...source, [field]: removed + 0.5 }, field);
   }
   generators.set(key, validate);
 }
@@ -120,4 +137,4 @@ function checkGeometry(value, file) {
   Object.values(value).forEach(child => checkGeometry(child, file));
 }
 for (const file of files) checkGeometry(JSON.parse(read(`examples/${file}`)), file);
-console.log(`Validated ${generators.size} generator versions and all generated geometry examples.`);
+console.log(`Validated ${generators.size} generator versions and ${invalidVectors} invalid parameter vectors.`);

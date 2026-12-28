@@ -2,7 +2,15 @@
   <h1>koowayy</h1>
   <p class="purpose">Explore industrial facilities in 3D, down to a single bolt.</p>
 
-  @if (notice(); as message) {
+  @if (session.logoutStatus() === 'pending') {
+    <p class="notice" role="status">Confirming sign-out…</p>
+  } @else if (session.logoutStatus() === 'failed') {
+    <p class="failure" role="alert">
+      Sign-out could not be confirmed. Your server session may still be active. Retry before leaving
+      this device.
+    </p>
+    <button type="button" (click)="session.signOut()">Retry sign-out</button>
+  } @else if (notice(); as message) {
     <p class="notice" role="status">
       {{ message }}
       @if (reason() === 'unavailable') {
@@ -11,7 +19,12 @@
     </p>
   }
 
-  <form [formGroup]="form" (ngSubmit)="signIn()" novalidate>
+  <form
+    [hidden]="session.logoutStatus() !== 'idle'"
+    [formGroup]="form"
+    (ngSubmit)="signIn()"
+    novalidate
+  >
     <div class="field">
       <label for="username">Username</label>
       <input

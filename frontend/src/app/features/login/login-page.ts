@@ -35,7 +35,7 @@ export class LoginPage {
   /** Parsed, because routerLink would encode the query of a string as part of the path. */
   protected readonly target = computed(() => this.router.parseUrl(returnTarget(this.returnUrl())));
 
-  private readonly session = inject(AuthSession);
+  protected readonly session = inject(AuthSession);
   private readonly router = inject(Router);
   private readonly usernameInput = viewChild.required<ElementRef<HTMLInputElement>>('username');
   private readonly passwordInput = viewChild.required<ElementRef<HTMLInputElement>>('password');

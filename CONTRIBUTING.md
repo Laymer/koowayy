@@ -67,7 +67,7 @@ force-push to `main`.
 
 From a full Linux amd64 checkout with Docker running, run
 `scripts/security.sh secrets` for the reachable commit history and
-`scripts/security.sh image` for dependency files and the built runtime.
+`scripts/security.sh image` for dependency files, the application and HA workloads.
 The scripts download checksum-pinned scanners. Trivy also downloads current
 advisory databases. Before pushing, run the secrets check. It rejects
 `e2e/.auth/` in the index or any reachable commit, even if a later commit
@@ -97,6 +97,7 @@ python3 -B -m unittest discover -s scripts -p 'test_*.py'
 scripts/backend-coverage.sh "$base"
 python3 scripts/backend-mutations.py
 node --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-branches=90 scripts/*.test.mjs
+node --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-branches=90 scripts/qa/*.test.mjs
 node scripts/compatibility.mjs "$base"
 ```
 
@@ -148,7 +149,16 @@ directory and compares overall line and branch ratios without rounding.
 At least 95% of changed executable lines and 90% of changed branch outcomes
 must be covered. Type-only edits can contribute no executable locations.
 
-The two frontend mutations remove cancellation of an obsolete chunk request
-and disposal of the renderer in separate temporary copies. Each must fail
+The frontend mutations cover obsolete chunk cancellation, renderer disposal,
+unsafe request replay and reserve dispatch at exact MW thresholds. Each must fail
 at the intended assertion after a clean control. When refactoring these paths,
 update the source and assertion anchors in the same change.
+
+## Industrial qualification
+
+Use the [QA plan](QA_TEST_PLAN.md) for all 26 risk areas and the [HA guide](docs/ha.md)
+for the optional cluster. Run `node scripts/qa/inventory.mjs` to export the case
+matrix and tracked file responsibility map. This maps files to test areas. Actual
+execution and coverage require the corresponding test reports. Run
+`node --test scripts/qa/*.test.mjs` for the qualification gates. Keep results,
+SBOMs, secrets, dumps and browser sessions outside the checkout.

@@ -45,17 +45,31 @@ requirement. Its output with TypeScript 6.0 is identical.
 
 ## Sessions
 
-`core/auth` keeps the signed-in user in memory. The session itself is an HttpOnly cookie, and nothing
-is written to browser storage. A 401 on any request returns the user to the login page, which destroys
+`core/auth` keeps the signed-in user in memory. The session itself is an HttpOnly cookie.
+A tab with an unconfirmed logout stores only a pending flag in `sessionStorage`, so a reload
+cannot silently restore the user. If storage is disabled this guard lasts only until reload. A 401 on any request returns the user to the login page, which destroys
 the current page. Engineering data must therefore belong to a page. The only exception is
 `FacilityViewers`, which keeps one 3D view and releases it when the session ends.
+
+### Recovery during an outage
+
+The Angular client retries reads under `/api/v1/` on connection failure or HTTP 502, 503 and 504.
+Each attempt times out after ten seconds. Three retries wait 250–500 ms, 500–1,000 ms and
+1,000–2,000 ms respectively. The client honors a longer `Retry-After` delay up to five seconds.
+Beyond that, or after the final attempt, use the displayed retry action. Login, logout and CSRF
+token requests run once. If sign-out cannot be confirmed, retry it before leaving the machine.
+
+A session change cancels pending reads. Leaving an incomplete scene destroys the viewer and
+cancels outstanding model downloads. A revision conflict uses the viewer's existing reload path.
+Run `python3 -B scripts/frontend-mutations.py` from the repository root to verify the tests detect
+incorrect reserve dispatch, unsafe request replay, missing chunk cancellation and renderer leaks.
 
 ## Structure
 
 | Folder in `src/app` | Contents                                                                                                   |
 | ------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `core/`             | Application-wide services: errors, configuration, authentication, HTTP and contracts, plus the page layout |
-| `features/`         | One lazy-loaded folder per screen                                                                          |
+| `features/`         | One folder per screen. The initial bundle includes the sign-in form and logout notice                      |
 | `rendering/`        | 3D engine, independent of Angular and feature pages                                                        |
 | `shared/`           | Presentation reused between features                                                                       |
 

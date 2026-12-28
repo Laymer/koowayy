@@ -23,7 +23,8 @@ class LocalAuthentication {
     return username ->
         jdbc.sql(
                 """
-                SELECT u.id, u.username, u.password_hash, u.enabled, r.role_name
+                SELECT u.id, u.username, u.password_hash, u.enabled, r.role_name,
+                       (to_jsonb(u)->>'session_revision')::uuid AS session_revision
                 FROM app_user u JOIN user_role r ON r.user_id = u.id
                 WHERE u.username = ? AND r.role_name = 'VIEWER'
                 """)
@@ -34,7 +35,8 @@ class LocalAuthentication {
                     rs.getString("username"),
                     rs.getString("password_hash"),
                     rs.getBoolean("enabled"),
-                    rs.getString("role_name")))
+                    rs.getString("role_name"),
+                    rs.getObject("session_revision", UUID.class)))
             .optional()
             .orElseThrow(() -> new UsernameNotFoundException("Invalid credentials"));
   }

@@ -1,0 +1,55 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: koowayy
+  namespace: koowayy
+spec:
+  instances: 3
+  imageName: ghcr.io/cloudnative-pg/postgresql:19.0-minimal-trixie@sha256:6d49d27c46357c97e4e6b3226c5a7128abf20f342ee8efb5571ac501c64ba800
+  enableSuperuserAccess: false
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
+  bootstrap:
+    initdb:
+      database: koowayy
+      owner: migrator
+      secret:
+        name: migrator
+  managed:
+    roles:
+      - name: runtime
+        ensure: present
+        login: true
+        passwordSecret:
+          name: runtime
+      - name: session_runtime
+        ensure: present
+        login: true
+        passwordSecret:
+          name: session-runtime
+  postgresql:
+    synchronous:
+      method: any
+      number: 1
+      dataDurability: required
+      failoverQuorum: true
+    parameters:
+      synchronous_commit: "on"
+      max_connections: "128"
+  failoverDelay: 0
+  switchoverDelay: 15
+  probes:
+    liveness:
+      isolationCheck:
+        enabled: true
+  storage:
+    size: 12Gi
+  resources:
+    requests:
+      cpu: 250m
+      memory: 384Mi
+    limits:
+      cpu: "3"
+      memory: 2Gi

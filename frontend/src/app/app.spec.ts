@@ -76,6 +76,7 @@ describe('App', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    sessionStorage.clear();
     vi.restoreAllMocks();
     // Pages also load their own data, which these tests ignore.
     expect(http.match(({ url }) => url.includes('/auth/'))).toEqual([]);
@@ -229,7 +230,12 @@ describe('App', () => {
   ])('retries %s at %s', async (returnUrl, target) => {
     await open(`/login?reason=unavailable&returnUrl=${encodeURIComponent(returnUrl)}`);
     // Opening this address directly is not a redirect, so the session is checked.
-    await answer('/auth/me', null, { status: 503, statusText: 'Unavailable' });
+    const outage = {
+      status: 503,
+      statusText: 'Unavailable',
+      headers: { 'Retry-After': '60' },
+    };
+    await answer('/auth/me', null, outage);
     const link = element().querySelector<HTMLAnchorElement>('.notice a');
     expect(link?.getAttribute('href')).toBe(target);
 
@@ -261,9 +267,56 @@ describe('App', () => {
     await answer('/auth/me', viewer);
     element().querySelector<HTMLButtonElement>('.account button')?.click();
     await settle();
+    expect(router.url).toBe('/login');
+    expect(text('kw-app-shell')).toBeUndefined();
+    expect(text('.notice')).toContain('Confirming sign-out');
     await answer('/auth/csrf', null, { status: 500, statusText: 'Error' });
-    expect(router.url).toBe('/plants');
-    expect(text('kw-error-banner')).toContain('You are still signed in.');
+    expect(text('.failure')).toContain('Sign-out could not be confirmed.');
+    expect(sessionStorage.getItem('koowayy.logoutPending')).toBe('1');
+    element().querySelector<HTMLButtonElement>('main > button')?.click();
+    await settle();
+    await answer('/auth/csrf', { headerName: 'X-XSRF-TOKEN', token: 't' });
+    await answer('/auth/logout', null, unauthorized);
+    expect(sessionStorage.length).toBe(0);
+    expect(text('.notice')).toBeUndefined();
+    expect(text('main > .failure')).toBeUndefined();
+  });
+
+  it('refuses to restore an unconfirmed session after refresh and handles repeated clicks', async () => {
+    sessionStorage.setItem('koowayy.logoutPending', '1');
+    await open('/catalogue');
+    expect(text('main > .failure')).toContain('server session may still be active');
+    expect(text('kw-app-shell')).toBeUndefined();
+    const retry = element().querySelector<HTMLButtonElement>('main > button');
+    retry?.click();
+    retry?.click();
+    await answer('/auth/csrf', { headerName: 'X-XSRF-TOKEN', token: 't' });
+    await answer('/auth/logout', null);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('discards the protected view even if browser storage is disabled', async () => {
+    vi.stubGlobal('sessionStorage', {
+      getItem: () => {
+        throw new Error('Storage blocked');
+      },
+      setItem: () => {
+        throw new Error('Storage blocked');
+      },
+      removeItem: () => {
+        throw new Error('Storage blocked');
+      },
+    });
+    await open('/plants');
+    await answer('/auth/me', viewer);
+    element().querySelector<HTMLButtonElement>('.account button')?.click();
+    await settle();
+    expect(router.url).toBe('/login');
+    expect(text('kw-app-shell')).toBeUndefined();
+    await answer('/auth/csrf', null, { status: 503, statusText: 'Unavailable' });
+    expect(text('main > .failure')).toContain('Sign-out could not be confirmed.');
+    await router.navigateByUrl('/plants');
+    expect(text('kw-app-shell')).toBeUndefined();
   });
 
   it('returns to the login page once when the session expires', async () => {
@@ -274,11 +327,12 @@ describe('App', () => {
     const onError = { error: (error: unknown) => failures.push(error) };
     api.get('/plants').subscribe(onError);
     api.get('/plants/{id}', { path: { id: '1' } }).subscribe(onError);
+    const pending = http.expectOne('/api/v1/plants/1');
     http.expectOne('/api/v1/plants').flush(null, unauthorized);
-    http.expectOne('/api/v1/plants/1').flush(null, unauthorized);
     await settle();
 
-    expect(failures).toHaveLength(2);
+    expect(pending.cancelled).toBe(true);
+    expect(failures).toHaveLength(1);
     expect(router.url).toBe('/login?reason=expired&returnUrl=%2Fcatalogue');
     expect(text('.notice')).toContain('Your session has expired.');
   });

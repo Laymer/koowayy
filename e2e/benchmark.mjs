@@ -1,7 +1,8 @@
 // Measures the 3D view on real graphics hardware, following section 14.2 of the plan.
 // Usage: BENCH_FIXTURE=demo BENCH_PLANT=MNP-001 E2E_BASE_URL=http://127.0.0.1:8080 E2E_PASSWORD=... node benchmark.mjs [report.json]
 // See README.md for the settings, the meaning of the numbers and their limits.
-import { writeFileSync } from 'node:fs';
+import { startPeers } from './support/peers.mjs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { launchHardwareBrowser } from './support/hardware-browser.mjs';
 import { seedUuid, verifyBrowserBenchmark } from '../scripts/fixture.mjs';
@@ -17,15 +18,20 @@ const SOFTWARE = /swiftshader|llvmpipe|softpipe|lavapipe|software|basic render/i
 const AWAY = [10, 10];
 
 // The browser process does not need the password.
-const { E2E_PASSWORD: password, ...environment } = process.env;
+const { E2E_PASSWORD: password, KOOWAYY_VIEWER_PASSWORD, ...environment } = process.env;
 const username = environment.E2E_USERNAME ?? 'viewer';
 if (!password) throw new Error('Set E2E_PASSWORD');
 const baseURL = readOrigin(environment);
 const settings = {
   runs: readInteger('BENCH_RUNS', 5, 20),
   orbitSeconds: readInteger('BENCH_ORBIT_SECONDS', 15, 60),
-  repeats: readInteger('BENCH_REPEATS', 10, 50),
+  repeats: readInteger('BENCH_REPEATS', 10, 100),
+  peers: Number(environment.BENCH_PEERS ?? 0),
 };
+
+if (![0, 19].includes(settings.peers)) throw new Error('Expected zero or 19 peers');
+if (settings.peers && KOOWAYY_VIEWER_PASSWORD !== password)
+  throw new Error('Set the same disposable password for the browser and simulated clients');
 
 function readInteger(name, standard, maximum) {
   const value = Number(environment[name] ?? standard);
@@ -51,6 +57,7 @@ function observe() {
     /** Only a tooltip with this code counts as a hover. */
     hoverTarget: null,
     last: { calls: 0, triangles: 0 },
+    frames: [],
     peak: { calls: 0, triangles: 0 },
     alive: { Buffer: 0, Texture: 0, Program: 0, VertexArray: 0, Framebuffer: 0 },
   };
@@ -106,7 +113,13 @@ function observe() {
       callback(time);
       if (calls === 0) return;
       if (samples.draws.at(-1) !== time) samples.draws.push(time);
-      state.last = { calls, triangles };
+      if (state.last.time === time) {
+        calls += state.last.calls;
+        triangles += state.last.triangles;
+        state.frames.pop();
+      }
+      state.last = { time, calls, triangles };
+      state.frames.push(state.last);
       state.peak = {
         calls: Math.max(state.peak.calls, calls),
         triangles: Math.max(state.peak.triangles, triangles),
@@ -189,17 +202,24 @@ async function prepare(browser) {
     'HBC-001': { system: 'D09', bolt: 'D09-SUB-MOUNT-4-BOLT' },
     'MNP-001': { system: 'UNIT-01', bolt: 'CW-701-P1-DISCHARGE-CHECK-OUT-B2' },
   };
-  const target = targets[plant.code];
-  const system = target?.system ?? 'SYS-300';
-  const root = roots.find(({ code }) => code === system) ?? roots[0];
-  const children = root ? await get(`${api}/assemblies?parentId=${root.id}`) : [];
-  if (children.length === 0) throw new Error(`${plant.code} has no assemblies to visit`);
-  const bolt = target
-    ? await get(`${api}/parts/${seedUuid('instance', target.bolt, plant.code)}`)
-    : await findBolt(get, api);
+  const million = environment.BENCH_FIXTURE === 'stress-million';
+  const stress = environment.BENCH_FIXTURE === 'stress';
+  const destinations = million ? [1,100,10,91,5,96,41,60,23,78] : stress ? [1,10,2,9,3,8,4,7,5,6] : [0];
+  const visits = [];
+  for (const index of destinations) {
+    const system = (million ? 'TILE-' : 'ROW-') + String(index).padStart(3, '0');
+    const target = index ? { system, bolt: system + '-BAY-013-L3-V-J-IN-B2' } : targets[plant.code];
+    const root = roots.find(({ code }) => code === (target?.system ?? 'SYS-300')) ?? roots[0];
+    const children = root ? await get(`${api}/assemblies?parentId=${root.id}`) : [];
+    if (!children.length) throw new Error('Missing assembly route');
+    const bolt = target
+      ? await get(`${api}/parts/${seedUuid('instance', target.bolt, plant.code)}`)
+      : await findBolt(get, api);
+    visits.push({ root, children, bolt });
+  }
   const storageState = await context.storageState();
   await context.close();
-  return { storageState, renderer, plant, root, children, bolt };
+  return { storageState, renderer, plant, visits };
 }
 
 async function findBolt(get, api) {
@@ -225,7 +245,7 @@ async function watchRequests(page, cdp) {
   // Times of the browser's network process. Events arrive in a different order in this process.
   const scene = new Map();
   cdp.on('Network.requestWillBeSent', ({ requestId, request, timestamp }) => {
-    if (request.url.includes('/scene')) scene.set(requestId, { start: timestamp });
+    if (/\/(scene|models)\b/.test(new URL(request.url).pathname)) scene.set(requestId, { start: timestamp });
   });
   const finished = ({ requestId, timestamp }) => {
     const request = scene.get(requestId);
@@ -425,7 +445,7 @@ async function readMemory(page, cdp) {
 }
 
 /** One run in a new browser context, so without anything cached. */
-async function measure(browser, { storageState, plant, root, children, bolt }) {
+async function measure(browser, { storageState, plant, visits }) {
   const context = await browser.newContext({ baseURL, storageState, viewport: VIEWPORT });
   await context.addInitScript(observe);
   const page = await context.newPage();
@@ -448,20 +468,26 @@ async function measure(browser, { storageState, plant, root, children, bolt }) {
   const closeViews = [];
   const cycles = [];
   let hoverRequests = 0;
+  const frames = [];
   for (let i = 0; i < settings.repeats; i++) {
+    const { root, children, bolt } = visits[i % visits.length];
     const orbited = await orbit(page);
     const zoomed = await zoomInto(page, root, children[i % children.length]);
     // The orbit ends at a variable angle, which can hide the bolt behind its flange.
-    if (plant.code === 'MNP-001' || plant.code === 'HBC-001') await showOverview(page);
+    if (plant.code !== 'KDH-001' || visits.length > 1) await showOverview(page);
     await openBolt(page, bolt);
     const hovered = await hoverBolt(page, bolt, requests);
+    const selected = await readMemory(page, cdp);
     await showOverview(page);
     orbitFrames.push(...orbited.frames);
     zoomFrames.push(...zoomed.frames);
     latencies.push(...hovered.latencies);
     closeViews.push(zoomed.closeView);
     hoverRequests += hovered.requests;
+    frames.push(...await page.evaluate(() => window.__benchmark.frames.splice(0)));
     cycles.push({
+      bolt: bolt.instanceCode,
+      selected,
       orbitMoves: orbited.moves,
       orbitFrames: orbited.frames.length,
       wheelsPerSecond: zoomed.wheelsPerSecond,
@@ -485,11 +511,13 @@ async function measure(browser, { storageState, plant, root, children, bolt }) {
     'Requests while hovering': hoverRequests,
     'Scene requests at once': requests.mostSceneAtOnce({ withCancelled: true }),
     'Scene requests at once, completed only': requests.mostSceneAtOnce({ withCancelled: false }),
+    'Draw calls p95': rank(frames.map(f => f.calls), 0.95),
+    'Triangles p95': rank(frames.map(f => f.triangles), 0.95),
     'Draw calls, close view': Math.max(...closeViews.map(({ calls }) => calls)),
     'Triangles, close view': Math.max(...closeViews.map(({ triangles }) => triangles)),
     'Draw calls, single frame with shadows': peak.calls,
     'Triangles, single frame with shadows': peak.triangles,
-    'Graphics memory estimate, MiB': Math.max(...cycles.map(({ gpuMiB }) => gpuMiB)),
+    'Graphics memory estimate, MiB': Math.max(...cycles.flatMap(c => [c.gpuMiB, c.selected.gpuMiB])),
   };
   const missing = Object.keys(metrics).filter((name) => !Number.isFinite(metrics[name]));
   if (missing.length > 0) throw new Error(`Missing samples: ${missing.join('; ')}`);
@@ -529,11 +557,18 @@ function print({ facility, renderer, browser, summary, results }) {
 
 const load = loadavg()[0]; // Before the benchmark adds its own.
 const browser = await launchHardwareBrowser(environment);
+let peers;
 try {
   const session = await prepare(browser);
+  peers = await startPeers(baseURL, environment.BENCH_FIXTURE, settings.peers);
   const results = [];
   for (let run = 1; run <= settings.runs; run++) {
-    results.push(await measure(browser, session));
+    const before = peers.snapshot();
+    const result = await measure(browser, session);
+    const peerCycles = peers.snapshot().map((n, i) => n - before[i]);
+    if (peerCycles.some(n => !n)) throw new Error('Idle simulated client');
+    results.push({ ...result, peerCycles });
+    if (process.argv[2]) writeFileSync(process.argv[2] + '.partial', JSON.stringify(results));
     console.log(`Run ${run} of ${settings.runs} finished`);
   }
   const report = {
@@ -544,7 +579,7 @@ try {
     fixture: environment.BENCH_FIXTURE,
     partCount: session.plant.partCount,
     revision: session.plant.sceneRevision,
-    bolt: session.bolt.instanceCode,
+    bolts: session.visits.map(v => v.bolt.instanceCode),
     viewport: VIEWPORT,
     load,
     settings,
@@ -552,7 +587,9 @@ try {
     results,
   };
   if (process.argv[2]) writeFileSync(process.argv[2], `${JSON.stringify(report, null, 2)}\n`);
+  if (process.argv[2]) rmSync(process.argv[2] + '.partial');
   print(report);
 } finally {
   await browser.close();
+  await peers?.stop();
 }

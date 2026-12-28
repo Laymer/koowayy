@@ -101,20 +101,24 @@ export function balance(
   return { exported, reserve, losses, delivered, dataCentre, city, region: remaining - city };
 }
 
-/** Invert delivered = exported − k × exported², keeping the towns' share intact.
- * Round dispatch up to a whole MW to prevent a false shortfall from roundoff. */
+/** Select the smallest whole MW that supplies both loads and preserves the towns' share. */
 export function reserveTarget(
   base: number,
   available: number,
   dataCentre: number,
   city: number,
 ): number {
-  const needed = dataCentre + city / CITY_SHARE;
-  if (!available || needed <= base - LOSS_PER_GW * base ** 2) return 0;
-  const discriminant = 1 - 4 * LOSS_PER_GW * needed;
-  if (discriminant <= 0) return available;
-  const required = (2 * needed) / (1 + Math.sqrt(discriminant));
-  return Math.min(available, Math.ceil((required - base) * 1000) / 1000);
+  // Delivery increases with output up to the vertex of P − kP². Compare forward
+  // at integer MW settings because inverting the losses can round an exact MW up.
+  let low = 0;
+  let high = Math.ceil(Math.min(available, 1 / (2 * LOSS_PER_GW) - base) * 1000);
+  while (low < high) {
+    const mw = Math.floor((low + high) / 2);
+    const supplied = balance(base, 1, dataCentre, city, mw / 1000);
+    if (supplied.city === city && supplied.dataCentre === dataCentre) high = mw;
+    else low = mw + 1;
+  }
+  return Math.min(available, low / 1000);
 }
 
 /** Idle computers and cooling need 30 %. Jobs that start and end move the rest by up to 3 %. */

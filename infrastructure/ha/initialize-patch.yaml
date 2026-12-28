@@ -1,0 +1,29 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: initialize
+  namespace: koowayy
+spec:
+  template:
+    spec:
+      containers:
+        - name: initialize
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: migrate,ha
+      volumes:
+        - name: credentials
+          secret: null
+          projected:
+            defaultMode: 0440
+            sources:
+              - secret:
+                  name: migrator
+                  items:
+                    - key: password
+                      path: spring.datasource.password
+              - secret:
+                  name: koowayy-ca
+                  items:
+                    - key: ca.crt
+                      path: ca.crt

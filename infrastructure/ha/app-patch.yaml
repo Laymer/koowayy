@@ -1,0 +1,77 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: koowayy
+  namespace: koowayy
+spec:
+  replicas: 3
+  template:
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          nodeTaintsPolicy: Honor
+          matchLabelKeys: [pod-template-hash]
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: koowayy
+      initContainers:
+        - name: check-scene
+          image: ghcr.io/cloudnative-pg/postgresql:19.0-minimal-trixie@sha256:6d49d27c46357c97e4e6b3226c5a7128abf20f342ee8efb5571ac501c64ba800
+          securityContext:
+            runAsUser: 26
+            runAsGroup: 26
+          env:
+            - name: PGSSLMODE
+              value: verify-full
+            - name: PGSSLROOTCERT
+              value: /credentials/ca.crt
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              export PGPASSWORD="$(cat /credentials/spring.datasource.password)"
+              psql -X -w -h koowayy-rw -U runtime -d koowayy -At -v ON_ERROR_STOP=1 -c "
+                SELECT 1 WHERE EXISTS (SELECT FROM plant p JOIN scene_manifest m
+                  ON m.plant_id=p.id AND m.scene_revision=p.scene_revision)" | grep -qx 1
+      containers:
+        - name: koowayy
+          # The default AOT bean graph uses in-memory sessions.
+          args: ["-jar", "app.jar"]
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: ha
+            - name: SPRING_CONFIG_IMPORT
+              value: configtree:/credentials/,configtree:/sessions/
+          volumeMounts:
+            - name: session-password
+              mountPath: /sessions
+              readOnly: true
+          readinessProbe:
+            periodSeconds: 1
+            timeoutSeconds: 2
+            failureThreshold: 2
+      volumes:
+        - name: credentials
+          secret: null
+          projected:
+            defaultMode: 0440
+            sources:
+              - secret:
+                  name: runtime
+                  items:
+                    - key: password
+                      path: spring.datasource.password
+              - secret:
+                  name: koowayy-ca
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+        - name: session-password
+          secret:
+            secretName: session-runtime
+            defaultMode: 0440
+            items:
+              - key: password
+                path: koowayy.session.password

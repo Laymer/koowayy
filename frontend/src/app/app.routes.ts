@@ -1,12 +1,14 @@
 import { Routes } from '@angular/router';
 import { requireAnonymous, requireUser } from './core/auth/auth-guards';
+import { LoginPage } from './features/login/login-page';
 
 export const routes: Routes = [
   {
     path: 'login',
     title: 'Sign in · koowayy',
     canActivate: [requireAnonymous],
-    loadComponent: () => import('./features/login/login-page').then((m) => m.LoginPage),
+    // Sign-out must remove the protected page even if no more bundles can be fetched.
+    component: LoginPage,
   },
   { path: '', pathMatch: 'full', redirectTo: 'plants' },
   {
