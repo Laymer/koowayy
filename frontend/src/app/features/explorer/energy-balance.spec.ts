@@ -4,6 +4,7 @@ import {
   dataCentreDemand,
   IDLE_NETWORK,
   NetworkState,
+  reserveTarget,
   PowerBalance,
 } from './energy-balance';
 
@@ -18,6 +19,62 @@ function expectBalanced({ exported, losses, delivered, dataCentre, region }: Pow
 }
 
 describe('energy balance', () => {
+  it('uses the smallest whole MW even at an exact dispatch boundary', () => {
+    // At 21 GW, losses are 0.6615 GW. After computing, 75% of 15.3385 GW serves the city.
+    expect(reserveTarget(20, 4.8, 5, 11.503875)).toBe(1);
+    expect(reserveTarget(20, 4.8, 5, 11.5038750001)).toBe(1.001);
+  });
+
+  it('matches all 4,801 modular dispatch thresholds from the forward grid equation', () => {
+    // Use the documented equation in the direction opposite to the dispatch calculation.
+    // Probe the threshold itself and either side, with perturbations below the meter resolution.
+    for (let mw = 0; mw <= 4800; mw++) {
+      const output = 20 + mw / 1000;
+      const threshold = (output - 0.0015 * output ** 2 - 5) * 0.75;
+      const dispatch = (shift: number) => reserveTarget(20, 4.8, 5, threshold + shift);
+      expect(dispatch(-1e-10)).toBe(mw / 1000);
+      expect(dispatch(0)).toBe(mw / 1000);
+      expect(dispatch(1e-10)).toBe(Math.min(4800, mw + 1) / 1000);
+    }
+  });
+
+  it('conserves power and energy over a full day with irregular sampling and load changes', () => {
+    // At 20 GW sustained for a day with a 4-second startup, two full-power seconds are lost.
+    const day = 86_400_000;
+    const intervals = [23, 971, 60_109, 119_989, 300_003];
+    let state: NetworkState = IDLE_NETWORK;
+    let iteration = 0;
+    while (state.elapsedMs < day) {
+      const elapsedMs = Math.min(
+        intervals[iteration % intervals.length] ?? 0,
+        day - state.elapsedMs,
+      );
+      const next = advanceNetwork(
+        state,
+        CAPACITY,
+        {
+          dataCentreOn: iteration % 3 !== 0,
+          workload: (iteration % 101) / 100,
+          city: iteration % 7 === 0 ? 0 : 13.42426,
+          reserve: iteration % 2 === 0 ? 4.8 : 0,
+        },
+        { from: state.generation, on: true, elapsedMs },
+      );
+      for (const { exported, losses, delivered, dataCentre, city, region } of [
+        next.power,
+        next.energy,
+      ]) {
+        expect(exported).toBeCloseTo(losses + delivered, 7);
+        expect(delivered).toBeCloseTo(dataCentre + city + region, 7);
+        expect(region).toBeGreaterThanOrEqual((delivered - dataCentre) / 4 - 1e-7);
+      }
+      expect(next.energy.exported).toBeGreaterThanOrEqual(state.energy.exported);
+      state = next;
+      iteration++;
+    }
+    expect(state.energy.exported - state.energy.reserve).toBeCloseTo(20 * (24 - 2 / 3600), 7);
+  });
+
   it('distributes the export and loses a quarter as much at half the power', () => {
     const full = balance(CAPACITY, 1, 5);
     expect(full.losses).toBeCloseTo(0.6);
