@@ -24,6 +24,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfEnvironmentVariable;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -38,6 +39,10 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+@DisabledIfEnvironmentVariable(
+    named = "KOOWAYY_TEST_URL",
+    matches = ".*",
+    disabledReason = "Role setup requires an isolated disposable cluster")
 class SharedSessionsTest {
   private final String secret = UUID.randomUUID().toString();
   private final String password = UUID.randomUUID().toString();

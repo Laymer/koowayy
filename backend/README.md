@@ -100,7 +100,7 @@ An instance inherits the definition probability unless both override fields
 are present. A zero percent override remains meaningful.
 
 The domain tests require their own PostgreSQL container to create roles.
-Setting `KOOWAYY_TEST_URL` skips those role and fixture tests. Unset it for
+Setting `KOOWAYY_TEST_URL` skips the role, fixture and HA integration tests. Unset it for
 the full verification suite. To install the joint, set
 `KOOWAYY_SEED_ENABLED=true` and `KOOWAYY_FIXTURE=joint` on the migration
 process.
