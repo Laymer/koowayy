@@ -24,6 +24,7 @@ test('session survives a reload and ends on the server after sign-out', async ({
 
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
 
   // The old cookie must be worthless, not only forgotten by the browser.
   if (session) await context.addCookies([session]);

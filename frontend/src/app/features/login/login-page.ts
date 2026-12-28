@@ -1,4 +1,13 @@
-import { Component, computed, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import {
+  afterRenderEffect,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthSession } from '../../core/auth/auth-session';
@@ -36,8 +45,24 @@ export class LoginPage {
 
   private readonly session = inject(AuthSession);
   private readonly router = inject(Router);
+  protected readonly signOutState = this.session.signOutState;
+  private readonly retried = signal(false);
   private readonly usernameInput = viewChild.required<ElementRef<HTMLInputElement>>('username');
   private readonly passwordInput = viewChild.required<ElementRef<HTMLInputElement>>('password');
+
+  constructor() {
+    afterRenderEffect(() => {
+      // The retry button had the focus and is gone now.
+      if (this.retried() && this.signOutState() === 'none') {
+        this.usernameInput().nativeElement.focus();
+      }
+    });
+  }
+
+  protected retrySignOut(): void {
+    this.retried.set(true);
+    void this.session.signOut();
+  }
 
   protected async signIn(): Promise<void> {
     if (this.pending()) return;

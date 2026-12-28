@@ -45,17 +45,24 @@ requirement. Its output with TypeScript 6.0 is identical.
 
 ## Sessions
 
-`core/auth` keeps the signed-in user in memory. The session itself is an HttpOnly cookie, and nothing
-is written to browser storage. A 401 on any request returns the user to the login page, which destroys
+`core/auth` keeps the signed-in user in memory. The session itself is an HttpOnly cookie, and no user
+data is written to browser storage. A 401 on any request returns the user to the login page, which destroys
 the current page. Engineering data must therefore belong to a page. The only exception is
 `FacilityViewers`, which keeps one 3D view and releases it when the session ends.
+
+Signing out forgets the user and opens the login page before the server answers. The login page is
+part of the initial bundle, so this works without a connection. A failed or lost answer does not tell
+whether the session ended. The login page then says so and offers a retry, and it never repeats the
+request on its own. Until the server confirms with a success or a 401, a flag in `sessionStorage`
+prevents a reload of the tab from restoring the session. If storage is blocked, the flag only lasts
+until the reload.
 
 ## Structure
 
 | Folder in `src/app` | Contents                                                                                                   |
 | ------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `core/`             | Application-wide services: errors, configuration, authentication, HTTP and contracts, plus the page layout |
-| `features/`         | One lazy-loaded folder per screen                                                                          |
+| `features/`         | One folder per screen, loaded lazily except for the login page                                             |
 | `rendering/`        | 3D engine, independent of Angular and feature pages                                                        |
 | `shared/`           | Presentation reused between features                                                                       |
 

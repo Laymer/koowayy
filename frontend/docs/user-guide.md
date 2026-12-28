@@ -137,3 +137,6 @@ below the view.
 - **The picture becomes less sharp while it moves:** the graphics card is slow. It becomes sharp again
   when the movement ends.
 - **You are asked to sign in again:** the session ended after a while without use.
+- **"Sign-out could not be confirmed":** the connection failed while you signed out. The facility is
+  closed in this tab, but the server may still have your session. Press **Retry sign-out** when the
+  connection is back.

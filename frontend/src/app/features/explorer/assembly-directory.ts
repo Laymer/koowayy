@@ -1,4 +1,5 @@
-import { inject, Injectable } from '@angular/core';
+import { DestroyRef, inject, Injectable } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { Assembly } from '../../core/contracts/api';
 import { ApiClient } from '../../core/http/api-client';
@@ -7,6 +8,8 @@ import { ApiClient } from '../../core/http/api-client';
 @Injectable()
 export class AssemblyDirectory {
   private readonly api = inject(ApiClient);
+  /** Closing the page cancels its requests. */
+  private readonly page = inject(DestroyRef);
   private readonly children = new Map<string, Promise<readonly Assembly[]>>();
   private readonly assemblies = new Map<string, Promise<Assembly>>();
 
@@ -14,10 +17,12 @@ export class AssemblyDirectory {
   childrenOf(plantId: string, parentId: string | null): Promise<readonly Assembly[]> {
     return remember(this.children, `${plantId}/${parentId ?? ''}`, async () => {
       const children = await firstValueFrom(
-        this.api.get('/plants/{id}/assemblies', {
-          path: { id: plantId },
-          query: parentId === null ? {} : { parentId },
-        }),
+        this.api
+          .get('/plants/{id}/assemblies', {
+            path: { id: plantId },
+            query: parentId === null ? {} : { parentId },
+          })
+          .pipe(takeUntilDestroyed(this.page)),
       );
       for (const child of children) {
         this.assemblies.set(`${plantId}/${child.id}`, Promise.resolve(child));
@@ -29,7 +34,9 @@ export class AssemblyDirectory {
   find(plantId: string, assemblyId: string): Promise<Assembly> {
     return remember(this.assemblies, `${plantId}/${assemblyId}`, () =>
       firstValueFrom(
-        this.api.get('/plants/{id}/assemblies/{assemblyId}', { path: { id: plantId, assemblyId } }),
+        this.api
+          .get('/plants/{id}/assemblies/{assemblyId}', { path: { id: plantId, assemblyId } })
+          .pipe(takeUntilDestroyed(this.page)),
       ),
     );
   }

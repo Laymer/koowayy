@@ -1,8 +1,18 @@
-import { Component, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  effect,
+  ElementRef,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { Definition, Material } from '../../core/contracts/api';
 import { ApiClient } from '../../core/http/api-client';
-import { DefinitionPreview } from '../../rendering/definition-preview';
+import { DefinitionPreview, DefinitionPreviewOptions } from '../../rendering/definition-preview';
 
 /** Picture of a component in its catalogue material. Dragging turns it. */
 @Component({
@@ -43,6 +53,7 @@ export class GeometryPreview {
   readonly material = input<Material | null>(null);
 
   private readonly api = inject(ApiClient);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly container = viewChild.required<ElementRef<HTMLElement>>('container');
   private readonly preview = signal<DefinitionPreview | null>(null);
   protected readonly failed = signal(false);
@@ -55,9 +66,10 @@ export class GeometryPreview {
         .trim();
       let preview: DefinitionPreview;
       try {
-        preview = new DefinitionPreview(container, {
+        preview = this.create(container, {
           backgroundColor,
-          model: (url) => firstValueFrom(this.api.download(url)),
+          model: (url) =>
+            firstValueFrom(this.api.download(url).pipe(takeUntilDestroyed(this.destroyRef))),
         });
       } catch {
         console.error('Cannot create the component preview. WebGL 2 may be unavailable.');
@@ -94,5 +106,10 @@ export class GeometryPreview {
         this.failed.set(true);
       });
     });
+  }
+
+  /** Replaced in tests, which have no graphics device. */
+  protected create(container: HTMLElement, options: DefinitionPreviewOptions): DefinitionPreview {
+    return new DefinitionPreview(container, options);
   }
 }

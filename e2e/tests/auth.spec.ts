@@ -16,6 +16,7 @@ test('signs in, survives a reload and signs out', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
   await page.goto('/catalogue');
   await expect(page).toHaveURL(/\/login\?returnUrl=%2Fcatalogue$/);
 });

@@ -1,12 +1,14 @@
 import { Routes } from '@angular/router';
 import { requireAnonymous, requireUser } from './core/auth/auth-guards';
+import { LoginPage } from './features/login/login-page';
 
 export const routes: Routes = [
   {
     path: 'login',
     title: 'Sign in · koowayy',
     canActivate: [requireAnonymous],
-    loadComponent: () => import('./features/login/login-page').then((m) => m.LoginPage),
+    // Not lazy, because signing out must close a protected page even without a connection.
+    component: LoginPage,
   },
   { path: '', pathMatch: 'full', redirectTo: 'plants' },
   {

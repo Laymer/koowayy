@@ -41,12 +41,19 @@ async function expectAccessible(page: Page): Promise<void> {
 }
 
 test('the login page has no accessibility violations, also with an error', async ({ page }) => {
-  await MockApi.install(page);
+  const api = await MockApi.install(page);
   await page.goto('/login');
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByText(/Enter your username/)).toBeVisible();
+  await expectAccessible(page);
+
+  api.signedIn = true;
+  api.on('POST /auth/logout', (route) => route.abort());
+  await page.goto('/plants');
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('button', { name: 'Retry sign-out' })).toBeVisible();
   await expectAccessible(page);
 });
 
