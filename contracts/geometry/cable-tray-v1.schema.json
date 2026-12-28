@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "cable-tray v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "widthMm",
+    "heightMm",
+    "lengthMm",
+    "thicknessMm",
+    "rungWidthMm",
+    "rungHeightMm",
+    "rungCount"
+  ],
+  "properties": {
+    "widthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "heightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "lengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "thicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "rungWidthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "rungHeightMm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "rungCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 360
+    }
+  },
+  "examples": [
+    {
+      "widthMm": 300,
+      "heightMm": 60,
+      "lengthMm": 3000,
+      "thicknessMm": 3,
+      "rungWidthMm": 30,
+      "rungHeightMm": 15,
+      "rungCount": 10
+    }
+  ]
+}

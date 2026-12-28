@@ -66,6 +66,10 @@ update the renderer, dimension checks and this table together.
 | exchanger-plate-v1 | Front lower edge centre at O | front Y·height/2 −X, back (thickness,height/2,0) +X |
 | exchanger-frame-v1 | Front lower edge centre at O | front Y·height/2 −X, back (thickness,height/2,0) +X |
 | pump-casing-v1 | Shaft along X, casing centred at (0,axisHeight,0). First suction hole towards +Y | suction (−suctionReach,axisHeight,0) −X, discharge Y·dischargeHeight +Y, shaft (casingWidth/2,axisHeight,0) +X |
+| rack-frame-v1 | Underside centre at O, depth along X, front towards −X | bottom O −Y, top Y·height +Y, mount (railInset − depth/2,(height − 44.45·unitCount)/2,0) −X |
+| server-chassis-v1 | Lower edge centre of the mounting plane at O, front towards −X | mount O +X |
+| cable-tray-v1 | Start at the underside centre, tray along X | start O −X, end X·length +X |
+| fan-rotor-v1 | Hub underside centre at O. First blade along +X | shaft O −Y |
 
 ### Shell courses
 
@@ -75,3 +79,28 @@ open, with solid rim faces. The sweep starts at +X and turns around +Y
 towards −Z. A 180° course has two closed cut faces pointing towards +Z.
 For the larger diameter D, the X extent is [−D/2, D/2] and the Z extent
 is [−D/2, 0] at 180° or [−D/2, D/2] at 360°. Height runs from 0 to heightMm.
+
+### Racks and their equipment
+
+A rack unit is 44.45 mm high (EIA-310). The units of a rack-frame-v1 are
+centred between its base and roof, which are as thick as the posts. They
+must fit in between. Its front faces −X. The outer faces of the front and
+rear rails lie railInset behind the front and rear of the frame. The rails
+are square bars, centred at Z = ±railSpacing/2 between the posts. Each has
+a square hole, 0.6·railWidth wide, at the centre of every unit. Detail
+levels below 4 leave out the holes.
+
+A server-chassis-v1 occupies X from −bezelDepth to depth. The rear of its
+ears lies on the mounting plane X = 0. Coincident mount attachments put it
+in the lowest unit of a rack. Add 44.45 mm to Y for each further unit. A
+slot in each ear is open outwards and centred at Y = slotOffset. Its inner
+end lies slotHeight/2 inside Z = ±slotSpacing/2, outside the body.
+
+A cable-tray-v1 has rungs centred at X = (i + ½)·length/rungCount, so the
+pitch continues across joined trays. Rungs reach from Y = 0 to rungHeight.
+Cables lie on top of them.
+
+A fan-rotor-v1 has a ring around its blades. Hub and ring reach from Y = 0
+to height. Turning about +Y, it moves air towards +Y. The blade pitch
+applies to the tips. The hub is narrower than 0.9 times the inner diameter
+of the ring.

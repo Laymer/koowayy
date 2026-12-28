@@ -256,6 +256,22 @@ final class HardwareClearance {
         case "railing-segment" -> axial(0, l, 0, w / 2);
         case "pipe-support" -> saddle();
         case "stair-tread", "support-bracket" -> box(0, l, -h, 0, -w / 2, w / 2);
+        case "rack-frame" -> rackFrame();
+        case "server-chassis" -> {
+          double body = size("bodyWidth") / 2;
+          yield box(-size("bezelDepth"), size("depth"), 0, h, -body, body)
+              || box(-size("earThickness"), 0, 0, h, -w / 2, w / 2) && !fitsEarSlot();
+        }
+        // The space above the rungs is free for cables and their fixings.
+        case "cable-tray" ->
+            box(0, l, 0, h, -w / 2, w / 2)
+                && (y.low() < size("rungHeight") - EPS
+                    || z.farthest(0) > w / 2 - size("thickness") + EPS);
+        case "fan-rotor" ->
+            upright(0, h, l / 2)
+                && !(vertical()
+                    && Math.hypot(x.centre, z.centre) + pin.radius
+                        <= size("boreDiameter") / 2 + EPS);
         case "baseplate" ->
             box(-l / 2, l / 2, 0, h, -w / 2, w / 2)
                 && !throughHole()
@@ -401,6 +417,46 @@ final class HardwareClearance {
         case "U", "L" -> side.low() < -width / 2 + web - EPS;
         default -> side.nearest(0) < web / 2 - EPS;
       };
+    }
+
+    boolean alongX() {
+      return y.half <= pin.radius + EPS && z.half <= pin.radius + EPS;
+    }
+
+    /** The slots of a rack-mounted unit are open towards the outer edges of its ears. */
+    boolean fitsEarSlot() {
+      double slot = size("slotHeight") / 2;
+      return alongX()
+          && y.farthest(size("slotOffset")) <= slot + EPS
+          && Math.abs(z.centre) - pin.radius >= size("slotSpacing") / 2 - slot - EPS;
+    }
+
+    /** Base, roof, posts, braces and mounting rails. Everything between them is open. */
+    boolean rackFrame() {
+      double height = item.height(), post = size("postWidth"), rail = size("railWidth") / 2;
+      double front = item.length() / 2, side = item.width() / 2;
+      if (!box(-front, front, 0, height, -side, side)) return false;
+      if (y.low() < post - EPS || y.high() > height - post + EPS) return true;
+      if (x.farthest(0) > front - post + EPS && z.farthest(0) > side - post + EPS) return true;
+      if (z.farthest(0) > side - post / 2 + EPS
+          && Math.min(y.nearest(height / 3), y.nearest(2 * height / 3)) < post / 2 - EPS)
+        return true;
+      double middle = front - size("railInset") - rail, line = size("railSpacing") / 2;
+      return Math.min(x.nearest(middle), x.nearest(-middle)) < rail - EPS
+          && Math.min(z.nearest(line), z.nearest(-line)) < rail - EPS
+          && !fitsRailHole(rail, line);
+    }
+
+    /** Square holes, 0.6 rail widths wide, at the centre of each unit. */
+    boolean fitsRailHole(double rail, double line) {
+      double pitch = 44.45, hole = 0.6 * rail;
+      int count = ((Number) item.parameters().get("unitCount")).intValue();
+      double unit = (y.centre - (item.height() - count * pitch) / 2) / pitch;
+      return alongX()
+          && unit > 0
+          && unit < count
+          && Math.abs(unit - Math.floor(unit) - 0.5) * pitch + pin.radius <= hole + EPS
+          && Math.abs(Math.abs(z.centre) - line) + pin.radius <= hole + EPS;
     }
 
     boolean saddle() {

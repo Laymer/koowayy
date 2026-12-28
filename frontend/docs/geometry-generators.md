@@ -76,6 +76,15 @@ Connecting flanges that are cast onto equipment are part of it. Their bolting is
 | `exchanger-frame` 1       | Those of `exchanger-plate`, plus `rodHoleDiameterMm`, `rodHoleCount`                                                                                                                                                                                                                                                                                                                                      | As `exchanger-plate`, with `rodHoleCount` equally spaced through holes near each vertical edge                                                                                                                                                              | `front` −X, `back` +X                    |
 | `pump-casing` 1           | `casingDiameterMm`, `casingWidthMm`, `axisHeightMm`, `suctionBoreDiameterMm`, `suctionReachMm`, `suctionFlangeDiameterMm`, `suctionBoltCircleDiameterMm`, `suctionBoltHoleCount`, `suctionBoltHoleDiameterMm`, `dischargeBoreDiameterMm`, `dischargeHeightMm`, `dischargeFlangeDiameterMm`, `dischargeBoltCircleDiameterMm`, `dischargeBoltHoleCount`, `dischargeBoltHoleDiameterMm`, `flangeThicknessMm` | Volute with its shaft along X at Y = axisHeight, casing X from −casingWidth/2 to casingWidth/2. Suction flange faces −X at X = −suctionReach, with hole 0 towards +Y. Discharge flange faces +Y at (0, dischargeHeight, 0), with hole 0 towards +X          | `suction` −X, `discharge` +Y, `shaft` +X |
 
+## Data centre
+
+| Generator          | Parameters                                                                                                                                                          | Origin and extent                                                                                                                                                                                                                                                     | Attachments                                                                               |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `rack-frame` 1     | `widthMm`, `depthMm`, `heightMm`, `postWidthMm`, `railSpacingMm`, `railWidthMm`, `railInsetMm`, `unitCount`                                                         | Open cabinet standing on Y = 0, centred in X and Z. Depth along X and width along Z, with the front towards −X. Four posts between a base and a roof that are all `postWidthMm` thick, and two pairs of square mounting rails `railInsetMm` behind the front and rear | `bottom` −Y, `top` +Y, `mount` −X at the lower edge of the lowest unit on the front rails |
+| `server-chassis` 1 | `widthMm`, `bodyWidthMm`, `heightMm`, `depthMm`, `bezelDepthMm`, `earThicknessMm`, `slotSpacingMm`, `slotHeightMm`, `slotOffsetMm`, `bayColumnCount`, `bayRowCount` | Rack-mounted unit with its front towards −X. The rear of the ears lies in the plane X = 0, X from −bezelDepth to depth. Y from 0 to height, Z centred. `widthMm` includes the ears and `bodyWidthMm` does not                                                         | `mount` +X                                                                                |
+| `cable-tray` 1     | `widthMm`, `heightMm`, `lengthMm`, `thicknessMm`, `rungWidthMm`, `rungHeightMm`, `rungCount`                                                                        | Ladder tray along X from 0 to length. Y from 0 to height, Z centred. Rungs of `rungHeightMm` between two side rails of `thicknessMm`                                                                                                                                  | `start` −X, `end` +X                                                                      |
+| `fan-rotor` 1      | `outerDiameterMm`, `hubDiameterMm`, `boreDiameterMm`, `heightMm`, `ringThicknessMm`, `bladePitchDegrees` (less than 90), `bladeCount`                               | Axial fan with a ring around its blades. Hub and ring Y from 0 to height. Blade 0 along +X                                                                                                                                                                            | `shaft` −Y                                                                                |
+
 ## Details that affect validation and dimensions
 
 **Pipework**
@@ -106,6 +115,21 @@ Connecting flanges that are cast onto equipment are part of it. Their bolting is
 - Attachments: valve `stem` at (stemHeight, length / 2, 0). Motor `shaft` at the shaft tip and `base`
   at (length / 2, 0, 0). Pump `shaft` at (casingWidth / 2, axisHeight, 0). Exchanger `front` and
   `back` at half the height.
+
+**Data centre**
+
+- `rack-frame`: a rack unit is 44.45 mm high. All units are centred between base and roof and must fit
+  there. Rails keep clear of the posts and `railSpacingMm` is measured between their centres. Level 4
+  adds one square hole per unit and rail. The roof has an opening for cables towards the rear.
+- `server-chassis`: `bezelDepthMm` exceeds `earThicknessMm`. One slot per ear, `slotHeightMm` high and
+  centred at Y = `slotOffsetMm`, is open outwards. It ends half a slot height inside
+  Z = ±slotSpacing / 2 and must stay outside the body. Level 2 is a plain box with ears, level 3 adds
+  the bays and power supplies, and level 4 the slots, levers and cooling fins.
+- `cable-tray`: rung _i_ is centred on X = (_i_ + ½) · length / count, so that the pitch continues
+  across a joint. Level 2 shows a closed floor. Level 4 folds the upper edges of the rails inwards.
+- `fan-rotor`: turning about +Y moves air towards +Y. `bladePitchDegrees` is the pitch at the tips,
+  which grows by at most 40° towards the hub from level 3. The hub must be narrower than 90% of the
+  opening of the ring.
 
 **Structure and fasteners**
 
