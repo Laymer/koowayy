@@ -33,7 +33,7 @@ describe('a linked city and generating station', () => {
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
-    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -126,6 +126,9 @@ describe('a linked city and generating station', () => {
   }
 
   it('allows an opt-in to energy motion without changing generation', () => {
+    const media = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal('matchMedia', () => media);
+    const remove = vi.spyOn(media, 'removeEventListener');
     const { open, click, host, read, tick, fixture } = setup();
     open('plant');
     const toggle = host.querySelector('.toolbar .animation');
@@ -142,11 +145,20 @@ describe('a linked city and generating station', () => {
     expect(host.querySelector('.animate-energy')).toBeNull();
     tick(2000);
     expect(read('plant-power')).toBe(20);
+    media.matches = false;
+    media.dispatchEvent(new Event('change'));
+    tick();
+    expect(toggle?.getAttribute('aria-pressed')).toBe('true');
+    media.matches = true;
+    media.dispatchEvent(new Event('change'));
+    tick();
+    expect(toggle?.getAttribute('aria-pressed')).toBe('false');
     open('harbor');
     expect(host.querySelector('.toolbar .animation')).not.toBeNull();
     open('heating');
     expect(host.querySelector('.toolbar .animation')).toBeNull();
     fixture.destroy();
+    expect(remove).toHaveBeenCalledWith('change', expect.any(Function));
   });
 
   it('carries the clock through both direct links and discards it at an unrelated facility', () => {

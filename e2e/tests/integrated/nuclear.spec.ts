@@ -315,6 +315,23 @@ test('energy flows from the plant through the grid to the data centre', async ({
   await expect.poll(() => power('data-centre-power')).toBeGreaterThan(4);
   await expect(network.getByTestId('grid-losses')).toContainText('0.60');
 
+  // Reduced motion keeps the meters running. Opt in only to energy animation.
+  const motion = page.getByRole('button', { name: 'Animate energy' });
+  await expect(motion).toHaveAttribute('aria-pressed', 'false');
+  await motion.click();
+  await expect(motion).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Diagnostics' }).click();
+  const diagnostics = page.locator('kw-render-diagnostics');
+  await expect(diagnostics).toContainText('Animating', sceneWait);
+  await motion.click();
+  await expect(motion).toHaveAttribute('aria-pressed', 'false');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(motion).toHaveAttribute('aria-pressed', 'true');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(motion).toHaveAttribute('aria-pressed', 'false');
+  await expect(diagnostics).toContainText('Idle', sceneWait);
+  await expect(network.getByTestId('plant-power')).toContainText('20.00');
+
   // Isolate the original towns and data centre before checking their exact split.
   await control('Harbor City supply').click();
   await expect(network.getByTestId('city-power')).toHaveText('0.00 GW supplied', sceneWait);
