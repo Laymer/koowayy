@@ -40,7 +40,7 @@ export class AppShell {
       await this.session.signOut();
       await this.router.navigateByUrl('/login');
     } catch {
-      this.errors.show('Sign-out failed. You are still signed in. Try again.');
+      this.errors.show('Sign-out could not be confirmed. Try again.');
     } finally {
       this.signingOut.set(false);
     }

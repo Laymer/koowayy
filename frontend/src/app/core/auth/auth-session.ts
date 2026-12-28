@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Subject } from 'rxjs';
 import { User } from '../contracts/api';
 import { ApiClient } from '../http/api-client';
 import { ApiError } from '../http/api-error';
@@ -14,6 +14,10 @@ export class AuthSession {
   /** Undefined until the server has been asked. */
   private readonly state = signal<User | null | undefined>(undefined);
   private restoring: Promise<User | null> | null = null;
+
+  private readonly cancelReads = new Subject<void>();
+  /** Cancel protected requests and any delayed retries when the session changes. */
+  readonly readsCancelled = this.cancelReads.asObservable();
 
   readonly user = computed(() => this.state() ?? null);
 
@@ -33,10 +37,12 @@ export class AuthSession {
 
   async signIn(username: string, password: string): Promise<void> {
     await this.refreshCsrfToken();
-    this.state.set(await firstValueFrom(this.api.login(username, password)));
+    const user = await firstValueFrom(this.api.login(username, password));
+    this.cancelReads.next();
+    this.state.set(user);
   }
 
-  /** Ends the session. If this fails, the user is still signed in. */
+  /** Keep the local session until the server confirms the logout. */
   async signOut(): Promise<void> {
     try {
       await this.refreshCsrfToken();
@@ -51,6 +57,7 @@ export class AuthSession {
   /** Forgets the user after the server has ended the session. */
   clear(): void {
     this.state.set(null);
+    this.cancelReads.next();
   }
 
   private async fetchUser(): Promise<User | null> {

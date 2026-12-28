@@ -50,6 +50,19 @@ is written to browser storage. A 401 on any request returns the user to the logi
 the current page. Engineering data must therefore belong to a page. The only exception is
 `FacilityViewers`, which keeps one 3D view and releases it when the session ends.
 
+### Recovery during an outage
+
+The Angular client retries reads under `/api/v1/` on connection failure or HTTP 502, 503 and 504.
+Each attempt times out after ten seconds. Three retries wait 250–500 ms, 500–1,000 ms and
+1,000–2,000 ms respectively. The client honors a longer `Retry-After` delay up to five seconds.
+Beyond that, or after the final attempt, use the displayed retry action. Login, logout and CSRF
+token requests run once. If sign-out cannot be confirmed, retry it before leaving the machine.
+
+A session change cancels pending reads. Leaving an incomplete scene destroys the viewer and
+cancels outstanding model downloads. A revision conflict uses the viewer's existing reload path.
+Run `python3 -B scripts/frontend-mutations.py` from the repository root to verify the tests detect
+incorrect reserve dispatch, unsafe request replay, missing chunk cancellation and renderer leaks.
+
 ## Structure
 
 | Folder in `src/app` | Contents                                                                                                   |

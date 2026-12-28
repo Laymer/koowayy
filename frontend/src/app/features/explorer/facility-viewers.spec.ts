@@ -158,6 +158,16 @@ describe('FacilityViewers', () => {
     expect(open('b')).toBe(created[2]);
   });
 
+  it('discards an incomplete viewer even while the user stays signed in', async () => {
+    await signIn();
+    const unfinished = open('a');
+    unfinished.phase = 'loading';
+    close(unfinished);
+    expect(unfinished.destroy).toHaveBeenCalledOnce();
+    expect(unfinished.detach).not.toHaveBeenCalled();
+    expect(open('a')).not.toBe(unfinished);
+  });
+
   it('replaces a view that has failed', async () => {
     await signIn();
     const failed = open('a');

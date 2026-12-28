@@ -32,7 +32,7 @@ export class LoginPage {
   protected readonly notice = computed(() =>
     this.failure() === null ? (REASONS[this.reason() ?? ''] ?? null) : null,
   );
-  protected readonly target = computed(() => returnTarget(this.returnUrl()));
+  protected readonly target = computed(() => this.router.parseUrl(returnTarget(this.returnUrl())));
 
   private readonly session = inject(AuthSession);
   private readonly router = inject(Router);
