@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import org.springframework.http.HttpMethod;
@@ -25,11 +26,18 @@ final class LoginThrottle extends OncePerRequestFilter {
   private final LongSupplier ticker;
   private long lastSweep;
 
-  LoginThrottle() {
-    this(System::nanoTime);
+  private final SharedAttempts shared;
+
+  LoginThrottle(SharedAttempts shared) {
+    this(System::nanoTime, shared);
   }
 
   LoginThrottle(LongSupplier ticker) {
+    this(ticker, null);
+  }
+
+  private LoginThrottle(LongSupplier ticker, SharedAttempts shared) {
+    this.shared = shared;
     this.ticker = ticker;
     lastSweep = ticker.getAsLong();
   }
@@ -44,7 +52,8 @@ final class LoginThrottle extends OncePerRequestFilter {
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
     String address = request.getRemoteAddr();
-    long retry = reserve(address);
+    UUID token = UUID.randomUUID();
+    long retry = shared == null ? reserve(address) : shared.reserve(address, token);
     if (retry > 0) {
       response.setHeader("Retry-After", Long.toString(retry));
       ApiErrors.write(
@@ -56,7 +65,8 @@ final class LoginThrottle extends OncePerRequestFilter {
       chain.doFilter(request, response);
       status = response.getStatus();
     } finally {
-      finish(address, status);
+      if (shared == null) finish(address, status);
+      else shared.finish(token, status);
     }
   }
 

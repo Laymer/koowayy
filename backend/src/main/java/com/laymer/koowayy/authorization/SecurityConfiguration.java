@@ -3,6 +3,7 @@ package com.laymer.koowayy.authorization;
 import com.laymer.koowayy.authentication.Viewer;
 import com.laymer.koowayy.bootstrap.ShellController;
 import jakarta.servlet.DispatcherType;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,12 +19,19 @@ import tools.jackson.databind.ObjectMapper;
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
   @Bean
-  SecurityFilterChain applicationSecurity(HttpSecurity http, ObjectMapper json) throws Exception {
+  SecurityFilterChain applicationSecurity(
+      HttpSecurity http, ObjectMapper json, ObjectProvider<SharedAttempts> attempts)
+      throws Exception {
+    var shared = attempts.getIfAvailable();
     return http.csrf(csrf -> csrf.spa())
         .requestCache(cache -> cache.disable())
-        .sessionManagement(
-            session -> session.sessionFixation(fixation -> fixation.changeSessionId()))
-        .addFilterBefore(new LoginThrottle(), UsernamePasswordAuthenticationFilter.class)
+        .sessionManagement(session ->
+            session.sessionFixation(fixation -> {
+              // Delete the old database row so a delayed anonymous request cannot restore its ID.
+              if (shared != null) fixation.newSession();
+              else fixation.changeSessionId();
+            }))
+        .addFilterBefore(new LoginThrottle(shared), UsernamePasswordAuthenticationFilter.class)
         .formLogin(login ->
             login
                 .loginPage("/login")
