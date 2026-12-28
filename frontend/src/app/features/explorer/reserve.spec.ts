@@ -87,7 +87,7 @@ describe('modular reserve', () => {
   });
 
   it('selects the smallest whole MW below, at and above all 4,801 thresholds', () => {
-    const wrong: string[] = [];
+    const wrong: object[] = [];
     for (let mw = 0; mw <= 4800; mw++) {
       const output = 20 + mw / 1000;
       const threshold = (output - 0.0015 * output ** 2 - 5) * 0.75;
@@ -97,7 +97,7 @@ describe('modular reserve', () => {
         [1e-10, Math.min(4800, mw + 1)],
       ] as const) {
         const reserve = reserveTarget(20, 4.8, 5, threshold + shift);
-        if (reserve !== expected / 1000) wrong.push(`${mw} MW ${shift}: ${reserve}`);
+        if (reserve !== expected / 1000) wrong.push({ mw, shift, reserve });
       }
     }
     expect(wrong).toEqual([]);
