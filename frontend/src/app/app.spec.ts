@@ -198,16 +198,45 @@ describe('App', () => {
   });
 
   it('offers a retry when the session cannot be checked', async () => {
-    await open('/catalogue');
-    await answer('/auth/me', null, { status: 503, statusText: 'Unavailable' });
-    // The login page asks again, because the answer is still unknown.
-    await answer('/auth/me', null, { status: 503, statusText: 'Unavailable' });
+    const outage = {
+      status: 503,
+      statusText: 'Unavailable',
+      headers: { 'Retry-After': '60' },
+    };
+    await open('/catalogue?q=m16');
+    await answer('/auth/me', null, outage);
+    // The login page must not ask again before the user does.
+    http.expectNone('/api/v1/auth/me');
+    expect(router.url).toBe('/login?reason=unavailable&returnUrl=%2Fcatalogue%3Fq%3Dm16');
     expect(text('.notice')).toContain('cannot be reached');
+
+    // The link still works after another failure.
+    element().querySelector<HTMLAnchorElement>('.notice a')?.click();
+    await settle();
+    await answer('/auth/me', null, outage);
+    http.expectNone('/api/v1/auth/me');
 
     element().querySelector<HTMLAnchorElement>('.notice a')?.click();
     await settle();
     await answer('/auth/me', viewer);
-    expect(router.url).toBe('/catalogue');
+    expect(router.url).toBe('/catalogue?q=m16');
+    expect(text('h1')).toBe('Catalogue');
+  });
+
+  it.each([
+    ['/catalogue?q=m16', '/catalogue?q=m16'],
+    ['//evil.example/phish', '/plants'],
+  ])('retries %s at %s', async (returnUrl, target) => {
+    await open(`/login?reason=unavailable&returnUrl=${encodeURIComponent(returnUrl)}`);
+    // Opening this address directly is not a redirect, so the session is checked.
+    await answer('/auth/me', null, { status: 503, statusText: 'Unavailable' });
+    const link = element().querySelector<HTMLAnchorElement>('.notice a');
+    expect(link?.getAttribute('href')).toBe(target);
+
+    link?.click();
+    await settle();
+    await answer('/auth/me', viewer);
+    expect(router.url).toBe(target);
   });
 
   it('keeps signed-in users away from the login page', async () => {
