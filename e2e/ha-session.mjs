@@ -17,6 +17,10 @@ export async function openViewer(origin, plant) {
     await page.goto(path);
     await page.getByRole('complementary', { name: 'Selected part' })
       .getByText(bolt, { exact: true }).waitFor();
+    // Selection arrives before the linked scene finishes streaming. Start
+    // each drill with a settled view, outside the measured recovery window.
+    await page.getByText(/^[\d,]+( of [\d,]+)? parts shown$/).waitFor();
+    await page.waitForLoadState('networkidle');
     assert.equal(new URL(page.url()).pathname, '/plants/' + plant.id);
     assert.equal(logins, 1, 'Viewer signed in again');
   }
