@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: koowayy
+  namespace: koowayy
+spec:
+  replicas: 3
+  template:
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: koowayy
+      initContainers:
+        - name: check-scene
+          env:
+            - name: PGSSLMODE
+              value: verify-full
+            - name: PGSSLROOTCERT
+              value: /credentials/ca.crt
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              export PGPASSWORD="$(cat /credentials/spring.datasource.password)"
+              psql -X -w -h koowayy-rw -U runtime -d koowayy -At -v ON_ERROR_STOP=1 -c "
+                SELECT 1 WHERE EXISTS (SELECT FROM plant p JOIN scene_manifest m
+                  ON m.plant_id=p.id AND m.scene_revision=p.scene_revision)" | grep -qx 1
+      containers:
+        - name: koowayy
+          # The default AOT bean graph uses in-memory sessions.
+          args: ["-jar", "app.jar"]
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: ha
+          readinessProbe:
+            periodSeconds: 1
+            timeoutSeconds: 2
+            failureThreshold: 2
+      volumes:
+        - name: credentials
+          secret: null
+          projected:
+            defaultMode: 0440
+            sources:
+              - secret:
+                  name: runtime
+                  items:
+                    - key: password
+                      path: spring.datasource.password
+              - secret:
+                  name: session-runtime
+                  items:
+                    - key: password
+                      path: koowayy.session.password
+              - secret:
+                  name: koowayy-ca
+                  items:
+                    - key: ca.crt
+                      path: ca.crt

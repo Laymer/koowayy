@@ -1,0 +1,30 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+networking:
+  apiServerAddress: "127.0.0.1"
+nodes:
+  - role: control-plane
+    image: &image kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+    extraPortMappings:
+      - containerPort: 30950
+        hostPort: HOST_PORT
+        listenAddress: "127.0.0.1"
+    kubeadmConfigPatches:
+      - |
+        kind: ClusterConfiguration
+        controllerManager:
+          extraArgs:
+            - name: node-monitor-grace-period
+              value: 20s
+            - name: node-monitor-period
+              value: 2s
+      - |
+        kind: KubeletConfiguration
+        nodeStatusUpdateFrequency: 4s
+        nodeLeaseDurationSeconds: 16
+  - role: worker
+    image: *image
+  - role: worker
+    image: *image
+  - role: worker
+    image: *image
