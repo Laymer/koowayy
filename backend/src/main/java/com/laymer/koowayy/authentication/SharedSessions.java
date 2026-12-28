@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.convert.support.GenericConversionService;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.JdbcTransactionManager;
@@ -21,6 +22,7 @@ import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.session.config.annotation.web.http.EnableSpringHttpSession;
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.session.web.http.DefaultCookieSerializer;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** The normal engineering pool has no access to the private session schema, and vice versa. */
@@ -62,10 +64,15 @@ class SharedSessions {
   @Bean
   HealthIndicator sessionQuorum(@Qualifier("sessionPool") HikariDataSource pool) {
     var query = new JdbcTemplate(pool);
-    return () ->
-        query.queryForObject("SELECT session_private.quorum_ready()", Boolean.class)
+    return () -> {
+      try {
+        return query.queryForObject("SELECT session_private.quorum_ready()", Boolean.class)
             ? Health.up().build()
             : Health.down().build();
+      } catch (DataAccessException | TransactionException unavailable) {
+        return Health.down().build();
+      }
+    };
   }
 
   @Bean

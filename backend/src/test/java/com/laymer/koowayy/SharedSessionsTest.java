@@ -3,19 +3,29 @@ package com.laymer.koowayy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.zaxxer.hikari.HikariDataSource;
 import java.net.CookieManager;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.session.Session;
+import org.springframework.session.SessionRepository;
+import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 class SharedSessionsTest {
@@ -75,6 +85,7 @@ class SharedSessionsTest {
         forbidden(url, "session_runtime", "DELETE FROM session_private.login_attempt");
         forbidden(url, "session_runtime", "CREATE TABLE session_private.other (id uuid)");
 
+        verifyReservationCap(url);
         try (var first = start(url);
             var second = start(url);
             var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
@@ -104,6 +115,8 @@ class SharedSessionsTest {
             assertThat(result.next()).isFalse();
           }
 
+          testSaturation(first, "sessionPool", client, a);
+          testSaturation(second, "dataSource", client, b);
           sql.execute("UPDATE session_private.replication SET ready=false");
           var down = get(client, a, "plants", 503);
           assertThat(down.headers().firstValue("Retry-After")).contains("1");
@@ -123,7 +136,9 @@ class SharedSessionsTest {
           }
           get(client, b, "auth/me", 200);
           get(client, b, "auth/csrf", 200);
+          Runnable lateSave = delayedSave(second.getBean(JdbcIndexedSessionRepository.class), sql);
           post(client, a, "logout", "", cookie("XSRF-TOKEN"), 204);
+          lateSave.run();
           unauthorized(b, after);
 
           for (int attempt = 0; attempt < 5; attempt++)
@@ -151,6 +166,59 @@ class SharedSessionsTest {
           get(client, b, "auth/me", 401);
         }
       }
+    }
+  }
+
+  private void verifyReservationCap(String url) throws Exception {
+    // All reservations remain in flight until every connection has attempted to claim a slot.
+    try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+      var pending = new ArrayList<Future<Long>>();
+      for (int i = 0; i < 10; i++)
+        pending.add(
+            executor.submit(() -> {
+              try (var db = DriverManager.getConnection(url, "session_runtime", secret);
+                  var sql = db.createStatement();
+                  var rows =
+                      sql.executeQuery(
+                          "SELECT session_private.reserve_login('parallel',gen_random_uuid())")) {
+                assertThat(rows.next()).isTrue();
+                return rows.getLong(1);
+              }
+            }));
+      var results = new ArrayList<Long>();
+      for (var future : pending) results.add(future.get());
+      assertThat(results).containsExactlyInAnyOrder(0L, 0L, 0L, 0L, 0L, 1L, 1L, 1L, 1L, 1L);
+    }
+  }
+
+  private static void testSaturation(
+      ConfigurableApplicationContext app, String name, HttpClient client, URI base)
+      throws Exception {
+    var pool = app.getBean(name, HikariDataSource.class);
+    var leases = new ArrayList<Connection>();
+    try {
+      for (int i = 0; i < pool.getMaximumPoolSize(); i++) leases.add(pool.getConnection());
+      try (var probe = HttpClient.newHttpClient()) {
+        get(probe, base, "/actuator/health/readiness", 503);
+        get(probe, base, "/actuator/health/liveness", 200);
+      }
+      var failure = get(client, base, "auth/me", 503);
+      assertThat(failure.body()).contains("SERVICE_UNAVAILABLE");
+    } finally {
+      for (var lease : leases) lease.close();
+    }
+    get(client, base, "auth/me", 200);
+  }
+
+  private static <S extends Session> Runnable delayedSave(
+      SessionRepository<S> repository, Statement sql) throws SQLException {
+    try (var result =
+        sql.executeQuery(
+            "SELECT session_id FROM session_private.spring_session WHERE principal_name='viewer'")) {
+      assertThat(result.next()).isTrue();
+      S stale = repository.findById(result.getString(1));
+      stale.setLastAccessedTime(Instant.now());
+      return () -> repository.save(stale);
     }
   }
 

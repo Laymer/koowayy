@@ -232,3 +232,43 @@ original `SUP-3250` tags for existing links, with their centres now at
 the shell exports a different fixture. The backend suite also upgrades a disposable joint
 database, installs the station twice and verifies scene membership, HTTP
 navigation, catalogue occurrences and model delivery.
+
+## Optional high availability profile (P11-C04)
+
+The default Compose and single-worker kind installations retain local servlet
+sessions and the local login limiter. Start the optional HA cluster with the
+[HA deployment script](../scripts/ha.sh). It provisions the restricted
+`session_runtime` login, `session_private` schema and a one-bit replication
+probe before the migration job starts. The non-web job uses profiles
+`migrate,ha` and applies V1–V7 plus the [HA migration](src/main/resources/db/ha/V8__shared_sessions.sql).
+Keep the HA migration location enabled for future upgrades of this database.
+
+Start each web replica with profile `ha` and the regular Spring bean graph.
+The image's default AOT definitions are for local sessions. Mount
+`koowayy.session.password` alongside the ordinary runtime credentials.
+Both connection pools target the primary. Each replica admits up to ten
+engineering connections and six session connections. Each pool waits up to
+1.5 seconds for a lease. Database waits have separate one-second lock,
+three-second statement and four-second socket limits. The initialization
+job uses a separate Flyway connection for long publications.
+
+Spring Session keeps the JSESSIONID cookie and stores an account revision in
+PostgreSQL. An enabled viewer role with that revision is required on each
+request. Changing the password, username, enabled flag or removing the role
+revokes old sessions. Login reserves a slot before checking the password.
+Five failures or outstanding reservations from the same source address
+throttle further attempts across all replicas. The limiter uses the socket
+address visible to the app. A proxy can group clients under a single limit.
+Reservations abandoned by a terminated replica expire after one minute.
+
+A failed quorum check takes the replica out of readiness and returns HTTP
+503 with `Retry-After` on API requests. Health probes use separate routes.
+Once service recovers, retry idempotent reads and verify the current user.
+Sign-in and sign-out can have an uncertain outcome if the connection fails
+after a commit. Never replay these automatically. During restore, keep
+traffic disabled until private session and login tables are confirmed empty.
+
+Run `./mvnw -B -ntp -Dtest=SharedSessionsTest,AvailabilityFilterTest test`
+to exercise two independent Spring servers against PostgreSQL 19. The test
+supplies a controlled quorum result and exhausts both connection pools.
+Actual standby promotion and worker loss require the multi-worker drills.
