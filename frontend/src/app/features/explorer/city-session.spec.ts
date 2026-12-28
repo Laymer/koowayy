@@ -279,6 +279,34 @@ describe('a linked city and generating station', () => {
     expect(host.querySelector('[data-testid="city-deferred"]')).toBeNull();
   });
 
+  it('uncovers network controls when focus leaves demand without stealing focus', () => {
+    const { open, click, host, tick } = setup();
+    open('harbor');
+    click('City demand');
+    const panel = host.querySelector('kw-city-demand');
+    const hour = host.querySelector<HTMLInputElement>('[aria-label="Time of day"]');
+    const workload = host.querySelector<HTMLInputElement>('[aria-label="Workload"]');
+    if (!panel || !hour || !workload) throw new Error('Missing demand controls');
+    hour.focus();
+    tick();
+    expect(panel.isConnected).toBe(true);
+    hour.blur();
+    tick();
+    expect(panel.isConnected).toBe(true);
+    hour.focus();
+    workload.focus();
+    tick();
+    expect(panel.isConnected).toBe(false);
+    expect(document.activeElement).toBe(workload);
+
+    // Pointer activation focuses the opener before its click toggles the panel.
+    click('City demand');
+    host.querySelector<HTMLButtonElement>('.views .demand')?.focus();
+    tick();
+    click('City demand');
+    expect(host.querySelector('kw-city-demand')).toBeNull();
+  });
+
   it('shows shortages, defers flexible load and preserves the controls across views', () => {
     const { open, tick, click, read, change, flows, host } = setup();
     open('harbor');

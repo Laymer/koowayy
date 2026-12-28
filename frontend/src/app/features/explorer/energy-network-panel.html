@@ -192,6 +192,7 @@
       [power]="power()"
       [energy]="energy()"
       [districts]="districts()"
+      (focusout)="leaveDemand($event)"
       (closed)="closeDemand()"
     />
   }

@@ -146,6 +146,18 @@ export class EnergyNetworkPanel {
   }
 
   private readonly demandButton = viewChild<ElementRef<HTMLButtonElement>>('demandButton');
+
+  /** Reveal the next control without redirecting focus. The opener handles its own click. */
+  protected leaveDemand({ relatedTarget }: FocusEvent): void {
+    if (
+      relatedTarget instanceof Element &&
+      !relatedTarget.closest('kw-city-demand') &&
+      relatedTarget !== this.demandButton()?.nativeElement
+    ) {
+      this.demandOpen.set(false);
+    }
+  }
+
   protected closeDemand(): void {
     this.demandOpen.set(false);
     this.demandButton()?.nativeElement.focus({ preventScroll: true });
