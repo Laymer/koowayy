@@ -22,7 +22,8 @@ const MEASURED_FRAMES = 120;
 const MAX_FRAME_MS = 1000;
 
 export interface EngineDiagnostics {
-  /** Time between the latest frames while the camera moved. Null before the first movement. */
+  readonly activity: 'Idle' | 'Navigating' | 'Animating';
+  /** Intervals during continuous drawing. Excludes idle time between isolated updates. */
   readonly frameMs: { readonly mean: number | null; readonly p95: number | null };
   /** Time that the page itself needed per frame, without the graphics device. */
   readonly workP95Ms: number | null;
@@ -45,7 +46,7 @@ export interface ViewerEngineOptions {
   /** Expected size of the container, to start before there is one. */
   readonly size?: Size;
   /** Runs once per frame, after the camera moved and before drawing. */
-  readonly onFrame?: () => void;
+  readonly onFrame?: (sceneChanged: boolean) => void;
   /** Reports loss and recovery of the graphics context. */
   readonly onContextChange?: (available: boolean) => void;
 }
@@ -107,8 +108,9 @@ export class ViewerEngine {
   private container: HTMLElement | null = null;
   private environment: EnvironmentMap;
   private frameRequest: number | null = null;
-  /** Start of the latest frame if the camera was still moving then. */
-  private movingSince: number | null = null;
+  private sceneChanged = true;
+  private activity: EngineDiagnostics['activity'] = 'Idle';
+  private activeSince: number | null = null;
   private pixelRatio: number;
   private readonly resolution = new AdaptiveResolution();
   private readonly frameTimes = new RecentValues(MEASURED_FRAMES);
@@ -196,9 +198,15 @@ export class ViewerEngine {
   }
 
   readonly requestRender = (): void => {
+    this.sceneChanged = true;
+    this.requestAnimation();
+  };
+
+  /** Energy only. A pending scene or camera update always takes precedence. */
+  requestAnimation(): void {
     if (this.destroyed || !this.contextAvailable || this.viewportHeight === 0) return;
     this.frameRequest ??= requestAnimationFrame(this.renderFrame);
-  };
+  }
 
   /** Releases all GPU resources and the graphics context. The engine cannot be used again. */
   destroy(): void {
@@ -227,6 +235,7 @@ export class ViewerEngine {
     const gl = renderer.getContext();
     const samples = gl.getParameter(gl.SAMPLES) as number;
     return {
+      activity: this.activity,
       frameMs: { mean: frameTimes.mean, p95: frameTimes.p95 },
       workP95Ms: this.workTimes.p95,
       drawCalls: calls,
@@ -243,15 +252,21 @@ export class ViewerEngine {
     const started = performance.now();
     // Clear this first: a camera that is still moving requests the next frame during update().
     this.frameRequest = null;
-    this.rig.update();
-    this.options.onFrame?.();
+    const sceneChanged = this.sceneChanged;
+    this.sceneChanged = false;
+    if (sceneChanged) this.rig.update();
+    // Only the rig can request another frame during update. Streaming and animation
+    // also schedule frames, but neither should lower the stationary resolution.
     const moving = this.hasFrameRequest();
-    const frameMs = this.movingSince === null ? 0 : time - this.movingSince;
-    this.movingSince = moving ? time : null;
+    this.options.onFrame?.(sceneChanged);
+    const frameMs = this.activeSince === null ? 0 : time - this.activeSince;
     if (frameMs > 0 && frameMs < MAX_FRAME_MS) {
       this.frameTimes.add(frameMs);
-      this.resolution.add(frameMs);
+      if (this.activity === 'Navigating') this.resolution.add(frameMs);
     }
+    const animating = this.hasFrameRequest() && !this.sceneChanged;
+    this.activity = moving ? 'Navigating' : animating ? 'Animating' : 'Idle';
+    this.activeSince = moving || animating ? time : null;
     // The last frame of a movement is always sharp.
     this.setPixelRatio(this.fullPixelRatio * (moving ? this.resolution.scale : 1));
     this.renderer.info.reset();
@@ -297,7 +312,7 @@ export class ViewerEngine {
 
   private drawNow(): void {
     if (!this.contextAvailable) return;
-    this.movingSince = null;
+    this.sceneChanged = true;
     this.cancelFrame();
     this.renderFrame();
   }
@@ -322,6 +337,8 @@ export class ViewerEngine {
   };
 
   private cancelFrame(): void {
+    this.activeSince = null;
+    this.activity = 'Idle';
     if (this.frameRequest !== null) cancelAnimationFrame(this.frameRequest);
     this.frameRequest = null;
   }
