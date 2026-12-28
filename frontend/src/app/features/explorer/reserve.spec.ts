@@ -79,6 +79,30 @@ describe('modular reserve', () => {
     expect(smallestTownMargin).toBeGreaterThanOrEqual(-1e-10);
   });
 
+  it('dispatches exactly the output that a request needs at a whole MW', () => {
+    // At 21 GW, losses are 0.6615 GW. After computing, 75% of 15.3385 GW serves the city.
+    expect(reserveTarget(20, 4.8, 5, 11.503875)).toBe(1);
+    expect(reserveTarget(20, 4.8, 5, 11.5038750001)).toBe(1.001);
+    expect(reserveTarget(20, 4.8, 5, 10.800704998875)).toBe(0.001);
+  });
+
+  it('selects the smallest whole MW below, at and above all 4,801 thresholds', () => {
+    const wrong: object[] = [];
+    for (let mw = 0; mw <= 4800; mw++) {
+      const output = 20 + mw / 1000;
+      const threshold = (output - 0.0015 * output ** 2 - 5) * 0.75;
+      for (const [shift, expected] of [
+        [-1e-10, mw],
+        [0, mw],
+        [1e-10, Math.min(4800, mw + 1)],
+      ] as const) {
+        const reserve = reserveTarget(20, 4.8, 5, threshold + shift);
+        if (reserve !== expected / 1000) wrong.push({ mw, shift, reserve });
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
   it('keeps the original base and caps dispatch when a request exceeds the reserve', () => {
     expect(reserveTarget(20, 4.8, 5.15, cityDemand(STANDARD_CITY).requested)).toBe(0);
     expect(reserveTarget(20, 0, 5.15, peak)).toBe(0);
