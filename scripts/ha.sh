@@ -101,10 +101,6 @@ configMapGenerator:
 patches:
   - path: $resource-patch.yaml
 YAML
-  if [[ $resource == app ]]; then
-    cp "$dir/service-patch.yaml" "$work/"
-    echo '  - path: service-patch.yaml' >> "$work/kustomization.yaml"
-  fi
   kubectl kustomize "$work"
 }
 
@@ -129,12 +125,37 @@ initialize() {
   done
 }
 
+gateway() {
+  local service
+  service=$(k get service koowayy -o jsonpath='{.spec.type}')
+  cp "$dir/gateway.yaml" "$dir/haproxy.cfg" "$work/"
+  cat > "$work/kustomization.yaml" <<YAML
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: koowayy
+resources: [gateway.yaml]
+configMapGenerator:
+  - name: gateway
+    options:
+      immutable: true
+    files: [haproxy.cfg]
+YAML
+  k apply -k "$work"
+  k rollout status deployment/gateway --timeout=180s
+  # Existing installations may already expose the application on port 30950.
+  if [[ $service == NodePort ]]; then
+    k patch service koowayy --type=merge -p '{"spec":{"type":"ClusterIP","externalTrafficPolicy":null}}'
+  fi
+  k apply -f "$dir/gateway-service.yaml"
+  curl -fsS --retry 10 --retry-all-errors --retry-delay 1 --max-time 5 \
+    "http://127.0.0.1:$port/actuator/health/readiness"
+}
+
 serve() {
   k apply -f "$dir/budget.yaml"
   render app | k apply -f -
   k rollout status deployment/koowayy --timeout=300s
-  curl -fsS --retry 10 --retry-all-errors --retry-delay 1 --max-time 5 \
-    "http://127.0.0.1:$port/actuator/health/readiness"
+  gateway
 }
 
 if [[ ${1:-} == render ]]; then
@@ -155,10 +176,11 @@ kind get kubeconfig --name "$cluster" > "$KUBECONFIG"
 source scripts/ha-data.sh
 case "${1:-}" in
   deploy) build; database; initialize; verify_access; serve ;;
+  gateway) gateway ;;
   status) k get cluster,pods,svc,jobs,pvc,deploy,pdb -o wide ;;
   verify-rollback) source scripts/ha-rollback.sh ;;
   rollback) k rollout undo deployment/koowayy; k rollout status deployment/koowayy --timeout=300s ;;
   backup) backup "${2:?Provide a new private archive directory}" ;;
   restore) restore "${2:?Provide a trusted archive directory}" ;;
-  *) echo 'Usage: scripts/ha.sh create|deploy|status|rollback|verify-rollback|backup DIR|restore DIR' >&2; exit 2 ;;
+  *) echo 'Usage: scripts/ha.sh create|deploy|status|gateway|rollback|verify-rollback|backup DIR|restore DIR' >&2; exit 2 ;;
 esac
